@@ -1,0 +1,120 @@
+# 方案 A：QAT 5.2-bit + Splash + RadixArk DFlash2
+
+> English: [Plan A deployment & results](../en/plan-a-qat-splash.md)
+
+这是本机推荐的日常配置。
+
+## 1. 组合
+
+| 部分 | 选择 | 链接 |
+|---|---|---|
+| 引擎 | Splash 1.8.0 | <https://github.com/incoai/splash> |
+| 主模型 | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
+| 草稿 | `RadixArk/Qwen4-35B-A3B-Dflash2`（753 MiB） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
+| KV | `nvfp4`（训练时的 4-bit KV） | — |
+| 上下文 | 日常 128K，256K 手动临时 | — |
+| 内存预算 | 24 GiB | — |
+
+主模型权重约 34.5 GiB：4/6-bit QAT 专家、敏感层更高精度、BF16 视觉塔（本机不加载）和 MTP head。`--language-only` 会skip视觉塔。投机解码用 DFlash2；这条路线不使用模型自带的 MTP head。
+
+## 2. 安装与下载
+
+```bash
+brew install incoai/tap/splash
+python3 -m pip install -U "huggingface_hub[cli]"
+
+mkdir -p models/qat-5.2bit models/dflash2-radixark
+hf download Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX \
+  --local-dir models/qat-5.2bit
+hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
+  --local-dir models/dflash2-radixark
+```
+
+国内可用 ModelScope 镜像，速度通常比 HF 直连稳定；只要能校验哈希即可。
+
+## 3. 启动
+
+```bash
+SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
+```
+
+等价的核心命令：
+
+```bash
+splash serve \
+  --model local/qwen4-qat-5.2 \
+  --model-dir "$PWD/models/qat-5.2bit" \
+  --draft-model "$PWD/models/dflash2-radixark" \
+  --language-only --offline \
+  --host 0.0.0.0 --port 18800 \
+  --max-memory 24G --max-context 128K \
+  --kv-format nvfp4 --cached-states exact \
+  --persistent-cache --cache-dir cache/splash --max-cache-disk 24G \
+  --served-model-name qwen4 --announce-served-name
+```
+
+参数理由：
+
+- `--max-memory 24G`：32 GB Mac 上传更高会被压回 24 GiB；24G 给 macOS 留出空间。
+- `--kv-format nvfp4`：本机 8K 下明显快于 int8（见下表）。
+- `--cached-states exact`：bf16 state 实测会降低 16K 的草稿接受率，不用。
+- `--persistent-cache`：跨重启保留前缀，热 TTFT 0.1–0.3 s。
+- `--language-only`：把内存让给专家；本机只做文本。
+
+## 4. 结果（512 输出，temperature 0）
+
+中位数来自 `results/plan-a-daily.tsv`，每个尺寸 3 轮；128K/256K 是 320 输出 token 的单次长上下文样本。
+
+| 输入 | 冷 TTFT | 冷 Prefill | 冷 Decode | 热 TTFT | 热 Decode | 接受率 冷/热 |
+|---|---:|---:|---:|---:|---:|---:|
+| 2K | 5.7 s | 384 tok/s | 47.4 tok/s | 0.10 s | 43.9 tok/s | 0.47 / 0.40 |
+| 4K | 11.3 s | 374 tok/s | 47.9 tok/s | 0.11 s | 42.7 tok/s | 0.49 / 0.40 |
+| 8K | 25.4 s | 327 tok/s | 46.4 tok/s | 0.11 s | 45.6 tok/s | 0.52 / 0.51 |
+| 16K | 52.3 s | 316 tok/s | 41.5 tok/s | 0.21 s | 45.2 tok/s | 0.46 / 0.49 |
+| 32K | 108.9 s | 303 tok/s | 37.2 tok/s | 0.31 s | 38.9 tok/s | 0.41 / 0.41 |
+| 64K | 224.5 s | 294 tok/s | 42.8 tok/s | 0.21 s | 45.6 tok/s | 0.48 / 0.51 |
+| 128K | 418.2 s | 315 tok/s | 27.8 tok/s | — | — | — |
+| 256K | 981.1 s | 264 tok/s | 30.5 tok/s | — | — | — |
+
+瓶颈是冷 prefill，不是 Decode：50K 约 2.5 分钟，128K 约 7 分钟，256K 约 16 分钟。Prefill 速度基本平稳（264–384 tok/s），所以 TTFT 几乎随实际输入长度线性增长。
+
+## 5. KV 格式 A/B（8K，512 输出）
+
+| KV | 冷 Decode | 热 Decode | 冷接受率 |
+|---|---:|---:|---:|
+| `nvfp4` | 50.8 tok/s | 57.9 tok/s | 0.55–0.70 |
+| `int8` | 40.3 tok/s | 41.7 tok/s | 0.42–0.49 |
+
+这是默认用 `nvfp4` 的原因。原始行：`results/plan-a-kv-nvfp4.tsv`、`results/plan-a-kv-int8.tsv`。
+
+## 6. 调优实验（负结果）
+
+全部使用 256K 上下文、512 输出；每种配置都重启服务，并在同一时段跑基准。
+
+| 配置 | 8K 冷 / 热 | 16K 冷 / 热 | 结论 |
+|---|---|---|---|
+| 默认 | 35.2 / 43.9 | 39.0 / 43.1 | 基线 |
+| `--ple-file-cache on --ple-memory 512M --max-concurrent-requests 1` | 36.2–48.5 / 34.5–39.4 | 40.9 / 42.8 | 噪声，无稳定收益 |
+| 上者 + `--state-format bf16` | 40.9 / 43.4 | **31.8 / 34.0** | ❌ 接受率 0.563 → 0.358 |
+
+`--state-format bf16` 虽然把 state 减半，但恢复出的状态与 DFlash2 草稿失配，16K 明显掉速；已弃用。PLE 缓存/内存只把专家槽从 9,090 抬到 9,116，8K/16K 差异仍在波动范围内。原始数据：`results/plan-a-tuning.tsv`。
+
+实际结论：**日常启动不要加这些调优参数**。这台无风扇 M4 已经接近带宽/量化上限。
+
+## 7. 真实 Agent 使用
+
+48–86K 真实 prompt、12 个 tools、`reasoning_effort` high/xhigh：
+
+- 48K/49K 前缀命中：TTFT **1.2–2.9 s**，Decode **35–57 tok/s**。
+- 无缓存：50K 以上首字分钟级；尽量保持 system prompt 和工具列表稳定。
+- 工具调用：参数 JSON 合法，工具结果回填通过。
+- IAM Policy / SCP：JSON 合法，`jq` 可校验。
+- 代码生成：可运行，但一次 3 个 unittest 里有 1 个断言与自身规格矛盾。不要把模型自己写的测试当证明。
+- Thinking：默认开启，会吃小 `max_tokens`；≤256 时可能空回答或没有 tool_call。工具任务至少给 800–1,000 tokens。
+
+## 8. 限制
+
+- 24 GiB 工作集上限：128K 时 `pressure=warning`，余量约 0.9 GiB；浏览器或 Docker 会让请求等待。
+- 无风扇：持续压测进入 `thermal_state=fair`。
+- 冷长上下文不可交互；256K 是批处理模式，不适合日常。
+- DFlash 接受率在 0.36–0.65 波动，同一配置下 Decode 也能差 ±20–40%。

@@ -1,0 +1,120 @@
+# Plan A: QAT 5.2-bit + Splash + RadixArk DFlash2
+
+> 中文版：[方案 A 部署与结果](../zh-CN/plan-a-qat-splash.md)
+
+This is the recommended daily configuration on this machine.
+
+## 1. Stack
+
+| Part | Choice | Link |
+|---|---|---|
+| Engine | Splash 1.8.0 | <https://github.com/incoai/splash> |
+| Main model | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
+| Draft | `RadixArk/Qwen4-35B-A3B-Dflash2` (753 MiB) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
+| KV | `nvfp4` (trained 4-bit KV) | — |
+| Context | 128K daily, 256K manual | — |
+| Memory budget | 24 GiB | — |
+
+The main model is ~34.5 GiB of weights: 4/6-bit QAT experts, higher-precision sensitive layers, BF16 vision tower (not loaded here) and an MTP head. With `--language-only` the vision tower is skipped. DFlash2 is used for speculative decoding; the model’s own MTP head is not used by this path.
+
+## 2. Install and download
+
+```bash
+brew install incoai/tap/splash
+python3 -m pip install -U "huggingface_hub[cli]"
+
+mkdir -p models/qat-5.2bit models/dflash2-radixark
+hf download Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX \
+  --local-dir models/qat-5.2bit
+hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
+  --local-dir models/dflash2-radixark
+```
+
+In mainland China, ModelScope mirrors are faster and more stable than direct HF downloads. The original HF links are above; use any mirror whose hashes match.
+
+## 3. Launch
+
+```bash
+SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
+```
+
+Equivalent core command:
+
+```bash
+splash serve \
+  --model local/qwen4-qat-5.2 \
+  --model-dir "$PWD/models/qat-5.2bit" \
+  --draft-model "$PWD/models/dflash2-radixark" \
+  --language-only --offline \
+  --host 0.0.0.0 --port 18800 \
+  --max-memory 24G --max-context 128K \
+  --kv-format nvfp4 --cached-states exact \
+  --persistent-cache --cache-dir cache/splash --max-cache-disk 24G \
+  --served-model-name qwen4 --announce-served-name
+```
+
+Why these flags:
+
+- `--max-memory 24G`: higher values are clamped on a 32 GB Mac; 24G leaves macOS enough room.
+- `--kv-format nvfp4`: clearly faster than int8 at 8K on this machine (table below).
+- `--cached-states exact`: bf16 state was tested and hurt draft acceptance at 16K; see tuning.
+- `--persistent-cache`: keeps prefixes across restarts; hot TTFT 0.1–0.3 s.
+- `--language-only`: frees memory for experts; this machine only serves text.
+
+## 4. Results (512 output, temperature 0)
+
+Medians from `results/plan-a-daily.tsv`, three rounds per size; 128K/256K are single long-context samples with 320 output tokens.
+
+| Input | Cold TTFT | Cold prefill | Cold decode | Hot TTFT | Hot decode | Accept cold/hot |
+|---|---:|---:|---:|---:|---:|---:|
+| 2K | 5.7 s | 384 tok/s | 47.4 tok/s | 0.10 s | 43.9 tok/s | 0.47 / 0.40 |
+| 4K | 11.3 s | 374 tok/s | 47.9 tok/s | 0.11 s | 42.7 tok/s | 0.49 / 0.40 |
+| 8K | 25.4 s | 327 tok/s | 46.4 tok/s | 0.11 s | 45.6 tok/s | 0.52 / 0.51 |
+| 16K | 52.3 s | 316 tok/s | 41.5 tok/s | 0.21 s | 45.2 tok/s | 0.46 / 0.49 |
+| 32K | 108.9 s | 303 tok/s | 37.2 tok/s | 0.31 s | 38.9 tok/s | 0.41 / 0.41 |
+| 64K | 224.5 s | 294 tok/s | 42.8 tok/s | 0.21 s | 45.6 tok/s | 0.48 / 0.51 |
+| 128K | 418.2 s | 315 tok/s | 27.8 tok/s | — | — | — |
+| 256K | 981.1 s | 264 tok/s | 30.5 tok/s | — | — | — |
+
+Cold prefill is the bottleneck, not decode: 50K takes ~2.5 minutes, 128K ~7 minutes, 256K ~16 minutes. Prefill speed is roughly flat (264–384 tok/s), so TTFT grows almost linearly with the actual prompt length.
+
+## 5. KV format A/B (8K, 512 output)
+
+| KV | Cold decode | Hot decode | Cold acceptance |
+|---|---:|---:|---:|
+| `nvfp4` | 50.8 tok/s | 57.9 tok/s | 0.55–0.70 |
+| `int8` | 40.3 tok/s | 41.7 tok/s | 0.42–0.49 |
+
+This is why `nvfp4` is the default. Raw rows: `results/plan-a-kv-nvfp4.tsv`, `results/plan-a-kv-int8.tsv`.
+
+## 6. Tuning experiments (negative results)
+
+All experiments used 256K context and 512 output; each configuration was restarted and benchmarked in the same session.
+
+| Configuration | 8K cold / hot | 16K cold / hot | Verdict |
+|---|---|---|---|
+| Default | 35.2 / 43.9 | 39.0 / 43.1 | baseline |
+| `--ple-file-cache on --ple-memory 512M --max-concurrent-requests 1` | 36.2–48.5 / 34.5–39.4 | 40.9 / 42.8 | noise, no stable gain |
+| Above + `--state-format bf16` | 40.9 / 43.4 | **31.8 / 34.0** | ❌ acceptance 0.563 → 0.358 |
+
+`--state-format bf16` halves per-lane state but changes restored states enough to mismatch DFlash2 drafts; it is not used. PLE cache/memory changes only moved expert slots from 9,090 to 9,116, and the 8K/16K differences stayed inside run-to-run noise. Details: `results/plan-a-tuning.tsv`.
+
+Practical implication: **do not add tuning flags to the daily launch**. The model is already close to the bandwidth/quantization ceiling of this fanless M4.
+
+## 7. Real agent use
+
+With 48–86K real prompts, 12 tools and `reasoning_effort` high/xhigh:
+
+- Prefix hit at 48K/49K: TTFT **1.2–2.9 s**, decode **35–57 tok/s**.
+- No cache: first token takes minutes at 50K+; keep the system prompt and tool list stable.
+- Tool calls: valid JSON arguments and tool-result follow-up pass.
+- IAM policy / SCP: valid JSON, `jq`-checkable.
+- Code generation: runnable, but one 3-case unittest had one assertion contradicting its own spec. Do not treat self-written tests as proof.
+- Thinking: on by default and can consume a small `max_tokens` budget; ≤256 tokens can yield an empty answer or no tool call. Give at least 800–1,000 tokens for tool tasks.
+
+## 8. Limits
+
+- 24 GiB working-set cap: `pressure=warning`, ~0.9 GiB headroom at 128K; browsers or Docker can make requests wait.
+- Fanless: sustained runs drop to `thermal_state=fair`.
+- Cold long context is not interactive; 256K is a batch mode, not daily use.
+- DFlash acceptance varies 0.36–0.65, so decode varies ±20–40% between runs with identical flags.

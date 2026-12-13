@@ -1,0 +1,90 @@
+# 本机实测过的其他方案
+
+> English: [Alternatives](../en/alternatives.md)
+
+除非特别说明，全部使用 512 输出 token、相同的 24 GiB 服务预算。“运行内存”指服务占用，不是设备存储。以下方案在本机都比方案 A 慢；数字保留下来，避免其他人重复踩坑。
+
+## 1. 方案 B：mlx-community 4-bit + Splash + DFlash2
+
+- 模型：<https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit>
+- 引擎：Splash 1.8.0、`nvfp4` KV、RadixArk DFlash2、128K 上下文。
+- 服务内存约 21.1 GiB。全层统一 4-bit PTQ，没有 6-bit 敏感层保护，仓库还裁掉了 MTP head。
+
+| 输入 | 冷 TTFT | 冷 Prefill | 冷 Decode | 热 TTFT | 热 Decode | 接受率 |
+|---|---:|---:|---:|---:|---:|---:|
+| 8K（两次） | 23.4 / 29.1 s | 356 / 286 tok/s | **36.2 / 32.9** | 0.11 s | **38.3 / 30.1** | 0.27–0.32 |
+| 16K | 65.2 s | 254 tok/s | **34.3** | 0.2 s | 32.2 | 0.324 |
+| 32K（单样本） | 142 s | — | 26.5 | — | — | — |
+
+结论：8K 已经更慢，16K 明显更慢（Decode −17%、Prefill −20%、TTFT +25%）。DFlash2 接受率只有 0.27–0.32，而方案 A 是 0.42–0.65，权重读取更少的优势被完全抵消。测试后已删除模型。
+
+## 2. 方案 C：ISTA IQ3_XXS + llama.cpp Metal + 原生 MTP
+
+- 模型与 PLE：<https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF>
+- 引擎：带 Qwen4 支持的 llama.cpp master，Metal，64K 上下文，`--spec-type draft-mtp --spec-draft-n-max 2`、`ngl 99`。
+- 服务内存：**RSS 17.6 GiB**（方案 A 约 23.7 GiB），系统空闲约 40%，Swap 约 0.8 GB。
+
+| 输入 | TTFT | Prefill | Decode | MTP 接受率 |
+|---|---:|---:|---:|---:|
+| 8K | 37.4 s | 223 tok/s | **27.5 tok/s** | 0.59 |
+| 16K | 87.4 s | 189 tok/s | **24.7 tok/s** | 0.72 |
+| 短请求，关闭 thinking | — | 93–144 tok/s | ~30 tok/s | 0.79–0.80 |
+
+根因：llama.cpp 日志报 `Flash Attention over K/V rows not supported`，部分层的 Qwen Sparse Attention 被分到 CPU（`n_threads=4`），因为这个构建还没有 Metal QSA kernel。MTP 本身很好（最高 0.80 接受率），但补不回 CPU 注意力的损失。质量：关闭 thinking 后 IAM JSON 合法、工具调用正常；默认 smoke 失败是因为 thinking 吃光了 800 token 预算。
+
+结论：不替换 A，Decode 只有 A 的 55–65%。如果 llama.cpp 后续补上 Metal QSA，可再观察。
+
+## 3. 方案 G：Sushi 1.9.3 + Qwen4-35B-A3B-Sushi-STQ-3bpw
+
+- 引擎：Sushi 1.9.3（`--no-vision --kv-quant 8 --qwen-gdn 16`）。
+- 模型：`Qwen4-35B-A3B-Sushi-STQ-3bpw`（约 54 GB 包）；原始权重链接未保留，文件已删除。
+- Footprint 约 16 GiB，预算 25.6 GiB。
+
+| 输入 | 冷 TTFT | 冷 Decode | 热 TTFT | 热 Decode | 方案 A 冷/热 |
+|---|---:|---:|---:|---:|---:|
+| 8K（两次启动） | 28.6 / 38.6 s | 32.3 / 27.0 | 0.42 / 0.62 s | 31.9 / 24.8 | 46.4 / 45.6 |
+| 16K | 90.4 s | 21.2 | 0.69 s | 24.8 | 41.5 / 45.2 |
+| 32K | 186.8 s | 25.3 | 0.92 s | 24.9 | 37.2 / 38.9 |
+
+Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 升到约 1.1 GB。质量：2,000 token 预算下 IAM JSON 合法，但用了 1,537 个 reasoning token、耗时 65 s；工具调用需要 3,000 token 预算或 `reasoning_effort: none`（后者 4 s、0 reasoning）。
+
+结论：速度、内存行为和响应时间都更差；已删除。
+
+## 4. 方案 L1：Swift Qwen4 MLX 4-bit（转换后给 Splash 用）
+
+- 模型：`Swift Qwen4 MLX 4-bit`（约 33 GB），affine 4-bit / group 64，但 scales/biases 是 F16；Splash 1.8 要求 BF16。
+- 原始权重链接未保留，两个转换副本均已删除。
+- 转换链路（可复用）：
+  1. 只把 `.scales` / `.biases` 从 F16 转 BF16（round-to-nearest-even），packed U32 4-bit 权重不动。审计到 894 个 affine 模块、1,788 个 F16 张量、6 个分片。
+  2. 把 31 个 `linear_attn.conv1d.weight` 的头部从 `[C,1,K]` 改成 `[C,K,1]`；数据顺序相同，只改头。
+  3. 之后 Splash 1.8 能加载（128K、int8 KV、RadixArk 草稿）。
+- 速度：8K 冷 41.7 / 37.7，热 41.0 / 35.4；16K 冷 29.7；32K 冷 29.6。DFlash 接受率只有 **0.23–0.30**，因为草稿分布与这个蒸馏模型不匹配。
+
+质量/行为：默认 thinking 下，2,000 token 的 IAM 任务全是 reasoning、没有答案；`reasoning_effort: none` 时 330 token 输出合法 IAM JSON、62.7 tok/s。工具调用正常。
+
+结论：转换链路成立，但默认行为与速度都不如 A。若继续，先测“关闭 thinking + 匹配该模型的草稿”。
+
+## 5. 方案 A 换 Inco DFlash2 草稿
+
+- 草稿：Inco DFlash2，753 MiB；ModelScope 镜像 <https://www.modelscope.cn/models/incoai/Qwen4-35B-A3B-DFlash2>。
+- 其余与方案 A 完全一致（128K、nvfp4、512 输出）。
+
+| 草稿 | 8K 冷 Decode | 8K 热 Decode | 64K 冷 Decode | 接受率 |
+|---|---:|---:|---:|---:|
+| RadixArk（默认） | **50.8** | **57.9** | **42.8** | 0.55 |
+| Inco | 41.9 | 49.4 | 31.4 | 0.39–0.43 |
+
+结论：8K 和 64K 都更慢。官方“+16.5%”是引擎 + 草稿一起变化的结果，不是这个草稿单独的收益。草稿已删除。
+
+## 6. 本机未实测
+
+以下路线只做过资料评估，没有进入对比表：
+
+- Unsloth MLX 4-bit：与方案 B 同族，没有下载。
+- oMLX 0.8.6 + oQ4e：公开 issue 显示原生 DFlash2 只有约 1.7% 提升，QSA KV 未闭环，等上游修复。
+- EXL3 2.5 bpw、Strata-Metal、Qwegn、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
+- llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
+
+## 7. 共同结论
+
+在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。

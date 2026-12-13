@@ -1,0 +1,110 @@
+# Qwen4-35B-A3B：MacBook Air M4 32GB 本地部署与实测
+
+一台无风扇 **MacBook Air（M4，13 英寸，32 GB 统一内存，10 核 CPU/GPU）** 跑 35B-A3B MoE。这个仓库记录本机**真实跑过的配置、完整启动参数和 512-token 冷/热基准**，以及另外几条实测路线的结果。**不包含任何模型权重或缓存文件**，模型只给原始链接；已删除的会明确说明。
+
+> English: [README.md](README.md)
+
+**结论：方案 A 胜出。** Splash 1.8 + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV：**8K 冷/热 Decode 46.4/45.6 tok/s，16K 41.5/45.2 tok/s**。本机实测过的其他路线都更慢。
+
+### 从哪里开始
+- **直接部署推荐方案：** [方案 A](docs/zh-CN/plan-a-qat-splash.md)
+- **先看为什么是它：** [一眼对比](#一眼对比) 和 [为什么是 A](#为什么是-a)
+- **看已经排除的路线：** [其他方案](docs/zh-CN/alternatives.md)
+- **复现数字：** [测评方法](docs/zh-CN/hardware-and-methodology.md) 和 [`results/`](results/)
+
+## 一眼对比
+
+| 方案 | 组合 | 8K 冷 / 热 Decode | 16K 冷 / 热 Decode | 运行内存 | 结论 |
+|---|---|---|---:|---:|---|
+| **A** | QAT 5.2-bit MLX + Splash 1.8 + RadixArk DFlash2 | **46.4 / 45.6** | **41.5 / 45.2** | 23.7 GiB | ✅ 推荐 |
+| B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ 更慢，已删除 |
+| C | ISTA IQ3_XXS + llama.cpp Metal + 原生 MTP | 27.5 / — | 24.7 / — | 17.6 GiB | ⚠️ 很省内存，但只有 A 的 55–65% |
+| G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ 更慢，已删除 |
+| L1 | Swift MLX 4-bit（转换 scales/biases 后） | 41.7–37.7 / 41.0–35.4 | 29.7 / — | — | ❌ 更慢，已删除 |
+| — | 方案 A 换 Inco DFlash2 草稿 | 41.9 / 49.4 | — | — | ❌ 仅换草稿，更慢 |
+
+口径：512 输出 token、`temperature=0`。“冷/热”是首次请求 vs 立刻用相同前缀缓存重放。完整分尺寸表、TTFT、prefill、接受率和注意事项在详细文档里。这台无风扇机器单次波动 ±20–40%，单条样本只看趋势，不当分数。
+
+## 为什么是 A
+
+1. **草稿接受率更高。** QAT 5.2-bit + RadixArk DFlash2 的接受率是 0.42–0.65；4-bit 社区模型只有 0.27–0.32，把它权重更小的优势全部抵消。
+2. **敏感层保留更高精度。** QAT 使用 6-bit 专家层，不是全层统一 PTQ，并且保留了 MTP head。
+3. **Splash 的流式卸载更有效。** 24 GiB 预算下 10,240 个专家槽常驻 9,090–9,142 个（约 89%），Decode 专家命中率约 99%，12.2 GiB 的 PLE 表从本地存储流式读取；128K 是日常容量，256K 仅手动临时用。
+
+## 快速开始（方案 A）
+
+```bash
+git clone https://github.com/YOUR_GITHUB_NAME/qwen4-35b-a3b-m4-32gb-bench.git
+cd qwen4-35b-a3b-m4-32gb-bench
+
+brew install incoai/tap/splash
+python3 -m pip install -U "huggingface_hub[cli]"
+
+hf download Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX \
+  --local-dir models/qat-5.2bit
+hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
+  --local-dir models/dflash2-radixark
+
+SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
+```
+
+任何 OpenAI 兼容客户端指向 `http://127.0.0.1:18800/v1`，模型名 `qwen4`。
+
+- 日常 128K：`./scripts/start-plan-a.sh`
+- 大上下文临时模式：`./scripts/start-plan-a.sh 256K`；256K 冷 prefill 约 16 分钟，必须依赖前缀缓存。
+- 停止：`./scripts/start-plan-a.sh stop`
+
+### 跑基准
+
+```bash
+export SPLASH_API_KEY='change-me'
+BASE=http://127.0.0.1:18800 MODEL=qwen4 SIZES="8 16 32" ROUNDS=3 \
+  ./scripts/bench-daily.sh
+```
+
+输出 TSV：prompt/cached/completion tokens、TTFT、prefill tok/s、decode tok/s、总耗时、drafted/accepted、接受率、内存压力和 swap。口径见[硬件与测评方法](docs/zh-CN/hardware-and-methodology.md)。
+
+## 仓库结构
+
+```
+README.md / README.zh-CN.md       英文 / 中文总览
+docs/en/, docs/zh-CN/             硬件与口径、方案 A、其他方案
+results/                          512-token 基准原始 TSV
+scripts/start-plan-a.sh       可复现的方案 A 启动器
+scripts/bench-daily.sh        冷/热基准脚本
+```
+
+- [硬件与测评方法](docs/zh-CN/hardware-and-methodology.md) · [Hardware & methodology](docs/en/hardware-and-methodology.md)
+- [方案 A 部署与结果](docs/zh-CN/plan-a-qat-splash.md) · [Plan A deployment & results](docs/en/plan-a-qat-splash.md)
+- [其他方案：B/C/G/L1 与草稿](docs/zh-CN/alternatives.md) · [Alternatives](docs/en/alternatives.md)
+
+## 模型与引擎
+
+| 项目 | 原始链接 |
+|---|---|
+| 方案 A 主模型 | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
+| DFlash2 草稿（RadixArk） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
+| Splash | <https://github.com/incoai/splash> |
+| 方案 B 模型 | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
+| 方案 C 模型 / PLE | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
+| Inco DFlash2 草稿 | <https://www.modelscope.cn/models/incoai/Qwen4-35B-A3B-DFlash2> |
+
+Sushi 和 Swift 的权重仓库在测试后已删除，原始链接没有保留；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
+
+## 测评范围
+
+- 机器：MacBook Air（M4，13 英寸），32 GB 统一内存，10 核 CPU / 10 核 GPU，无风扇，macOS 27.2.1。
+- 服务预算：`--max-memory 24G`；日常上下文 128K。
+- 512 输出 token，`temperature=0`，流式；Decode 不含 TTFT。
+- 冷缓存：用唯一 nonce 打断前缀匹配；热缓存：同一请求立刻重放。
+- 有条件的尺寸跑 3 轮取中位；128K/256K 是 320 输出 token 的单次长上下文样本。
+- 不记录存储、序列号、机器名、局域网地址、user名或 API key。
+
+## 注意事项
+
+- 这是单台无风扇笔记本；`thermal_state` 会在 `nominal` 和 `fair` 之间变化，持续跑会掉 10–20%。
+- DFlash 接受率在 0.36–0.65 波动，配置不变 Decode 也能差 ±20–40%。
+- 长上下文冷 prefill 才是瓶颈：50K 约 2.5 分钟，128K 约 7 分钟，256K 约 16 分钟。
+- Thinking 会吃 `max_tokens`；预算 ≤256 时可能出现空回答或没有 tool_calls，这是预算问题，不是模型能力问题。
+
+模型与引擎遵循各自许可证；本仓库只包含笔记、脚本和实测数字，可自由参考。

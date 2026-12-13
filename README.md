@@ -1,0 +1,110 @@
+# Qwen4-35B-A3B on a 32 GB MacBook Air M4
+
+One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**; one 35B-A3B MoE model. This repository records what actually ran on the machine, the exact server flags, and 512-token cold/hot benchmarks. **No model weights or cache files are included**; every model with a public source links to it; removed ones are noted.
+
+> 中文版：[README.zh-CN.md](README.zh-CN.md)
+
+**TL;DR — Plan A wins.** Splash 1.8 + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV: **8K cold/hot decode 46.4/45.6 tok/s, 16K 41.5/45.2 tok/s**. Every alternative tested on this machine was slower.
+
+### Where to start
+- **Deploy the recommended setup:** [Plan A](docs/en/plan-a-qat-splash.md)
+- **See why it wins:** [At a glance](#at-a-glance) and [Why Plan A](#why-plan-a)
+- **Compare the dead ends:** [Alternatives](docs/en/alternatives.md)
+- **Reproduce the numbers:** [Methodology](docs/en/hardware-and-methodology.md) and [`results/`](results/)
+
+## At a glance
+
+| Plan | Stack | 8K cold / hot decode | 16K cold / hot decode | Server memory | Verdict |
+|---|---|---|---:|---:|---|
+| **A** | QAT 5.2-bit MLX + Splash 1.8 + RadixArk DFlash2 | **46.4 / 45.6** | **41.5 / 45.2** | 23.7 GiB | ✅ recommended |
+| B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ slower, removed |
+| C | ISTA IQ3_XXS + llama.cpp Metal + native MTP | 27.5 / — | 24.7 / — | 17.6 GiB | ⚠️ much lighter, 55–65% of A |
+| G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ slower, removed |
+| L1 | Swift MLX 4-bit, converted to BF16 scales/biases | 41.7–37.7 / 41.0–35.4 | 29.7 / — | — | ❌ slower, removed |
+| — | Plan A with an Inco DFlash2 draft | 41.9 / 49.4 | — | — | ❌ draft only, slower |
+
+Numbers are 512-output-token decode, temperature 0. “Cold/hot” means first request vs. the same request immediately replayed with a matching prefix cache. Full per-size tables, TTFT, prefill, acceptance rates and caveats are in the linked documents. Single-run noise on this fanless machine is ±20–40%; treat one sample as a trend, not a score.
+
+## Why Plan A
+
+1. **Higher draft acceptance.** QAT 5.2-bit + RadixArk DFlash2 accepts 0.42–0.65 of drafted tokens; the 4-bit community model only reaches 0.27–0.32, which erases its smaller weight-read advantage.
+2. **Sensitive layers keep higher precision.** QAT keeps 6-bit expert tiers instead of uniform PTQ, and the model still ships the MTP head.
+3. **Splash streams the rest well.** With a 24 GiB budget it keeps 9,090–9,142 of 10,240 expert slots resident (~89%) and streams the 12.2 GiB PLE table from local storage; 128K is the daily context, 256K is a manual mode.
+
+## Quick start (Plan A)
+
+```bash
+git clone https://github.com/YOUR_GITHUB_NAME/qwen4-35b-a3b-m4-32gb-bench.git
+cd qwen4-35b-a3b-m4-32gb-bench
+
+brew install incoai/tap/splash
+python3 -m pip install -U "huggingface_hub[cli]"
+
+hf download Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX \
+  --local-dir models/qat-5.2bit
+hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
+  --local-dir models/dflash2-radixark
+
+SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
+```
+
+Then point any OpenAI-compatible client at `http://127.0.0.1:18800/v1` with model name `qwen4`.
+
+- Daily context: **128K** (`./scripts/start-plan-a.sh`).
+- Large-context mode: `./scripts/start-plan-a.sh 256K`; 256K cold prefill is ~16 minutes, so prefix caching matters.
+- Stop: `./scripts/start-plan-a.sh stop`.
+
+### Run the benchmark
+
+```bash
+export SPLASH_API_KEY='change-me'
+BASE=http://127.0.0.1:18800 MODEL=qwen4 SIZES="8 16 32" ROUNDS=3 \
+  ./scripts/bench-daily.sh
+```
+
+The script writes a TSV: prompt/cached/completion tokens, TTFT, prefill tok/s, decode tok/s, total seconds, drafted/accepted tokens, acceptance rate, memory pressure and swap. See [methodology](docs/en/hardware-and-methodology.md).
+
+## Repository layout
+
+```
+README.md / README.zh-CN.md       English / 中文 overview
+docs/en/, docs/zh-CN/             hardware + methodology, Plan A, alternatives
+results/                          raw 512-token benchmark TSVs
+scripts/start-plan-a.sh       reproducible Plan A launcher
+scripts/bench-daily.sh        cold/hot benchmark harness
+```
+
+- [Hardware & methodology](docs/en/hardware-and-methodology.md) · [硬件与测评口径](docs/zh-CN/hardware-and-methodology.md)
+- [Plan A deployment & results](docs/en/plan-a-qat-splash.md) · [方案 A 部署与结果](docs/zh-CN/plan-a-qat-splash.md)
+- [Alternatives: B/C/G/L1 and drafts](docs/en/alternatives.md) · [其他方案：B/C/G/L1 与草稿](docs/zh-CN/alternatives.md)
+
+## Models and engines
+
+| Item | Original link |
+|---|---|
+| Plan A model | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
+| DFlash2 draft (RadixArk) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
+| Splash | <https://github.com/incoai/splash> |
+| Plan B model | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
+| Plan C model / PLE | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
+| Inco DFlash2 draft | <https://www.modelscope.cn/models/incoai/Qwen4-35B-A3B-DFlash2> |
+
+The Sushi and Swift weight repositories were removed after testing and their original URLs were not retained; their measurements and configuration are still recorded in [alternatives](docs/en/alternatives.md).
+
+## Measurement scope
+
+- Machine: MacBook Air (M4, 13-inch), 32 GB unified memory, 10-core CPU / 10-core GPU, fanless, macOS 27.2.1.
+- Server budget: `--max-memory 24G`; context 128K for daily runs.
+- 512 completion tokens, `temperature=0`, streaming; decode excludes TTFT.
+- Cold: unique nonce breaks prefix matching; hot: identical request replayed immediately.
+- Three rounds per size where available; medians reported. 128K/256K rows are single long-context samples with 320 output tokens.
+- No hardware identifiers, network addresses, user names or API keys are recorded.
+
+## Caveats
+
+- This is one fanless laptop. Thermal state moves between `nominal` and `fair`; sustained runs lose 10–20%.
+- DFlash acceptance fluctuates 0.36–0.65 between rounds, so decode can move ±20–40% without any config change.
+- Long-context cold prefill is the real bottleneck: 50K ≈ 2.5 min, 128K ≈ 7 min, 256K ≈ 16 min.
+- Thinking tokens consume `max_tokens`; small budgets (≤256) can produce empty answers or missing tool calls. That is a budget issue, not a model capability issue.
+
+Models and engines keep their own licenses; this repository only contains notes, scripts and measured numbers. Reuse freely.

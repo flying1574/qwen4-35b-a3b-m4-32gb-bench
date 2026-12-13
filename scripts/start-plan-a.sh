@@ -1,0 +1,157 @@
+#!/bin/bash
+# Plan A launcher: QAT 5.2-bit MLX + Splash 1.8 + RadixArk DFlash2.
+#
+# Usage:
+#   ./scripts/start-plan-a.sh              # 128K daily context
+#   ./scripts/start-plan-a.sh 256K         # temporary large context
+#   ./scripts/start-plan-a.sh stop         # stop the listener
+#   ./scripts/start-plan-a.sh --print-config
+#
+# Environment:
+#   SPLASH_API_KEY=...   require Bearer auth on /v1/*
+#   BIND=0.0.0.0 PORT=18800 MEM=24G
+#   MODEL_DIR=... DRAFT_DIR=... MODEL_ID=local/qwen4-qat-5.2 SERVED=qwen4
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+export PATH="/opt/homebrew/bin:$PATH"
+
+BIND=${BIND:-0.0.0.0}
+PORT=${PORT:-18800}
+MEM=${MEM:-24G}
+MODEL_ID=${MODEL_ID:-local/qwen4-qat-5.2}
+SERVED=${SERVED:-qwen4}
+MODEL_DIR=${MODEL_DIR:-$ROOT/models/qat-5.2bit}
+DRAFT_DIR=${DRAFT_DIR:-$ROOT/models/dflash2-radixark}
+CACHE_DIR=${CACHE_DIR:-$ROOT/cache/splash}
+CACHE_QUOTA=${CACHE_QUOTA:-24G}
+KV=${KV:-nvfp4}
+
+listener() { lsof -nP -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true; }
+
+usage() {
+  cat <<'EOF'
+Usage:
+  ./scripts/start-plan-a.sh [128K|256K|272K|...]   start (default 128K)
+  ./scripts/start-plan-a.sh stop                 stop the server
+  ./scripts/start-plan-a.sh --print-config       print parsed config
+Environment: BIND PORT MEM MODEL_ID SERVED MODEL_DIR DRAFT_DIR CACHE_DIR KV
+             SPLASH_API_KEY (optional Bearer auth)
+EOF
+}
+
+MODE="${1:-}"
+PRINT=0
+case "$MODE" in
+  -h|--help) usage; exit 0 ;;
+  --print-config) PRINT=1; CTX="128K" ;;
+  stop)
+    pids=$(listener | awk 'NR>1{print $2}' | sort -u)
+    [ -z "$pids" ] && { echo "No listener on port $PORT"; exit 0; }
+    echo "Stopping listener(s) on port $PORT: $pids"
+    kill $pids 2>/dev/null || true
+    for _ in $(seq 1 30); do
+      [ -z "$(listener)" ] && { echo "Stopped"; exit 0; }
+      sleep 1
+    done
+    kill -9 $pids 2>/dev/null || true
+    echo "Force-stopped"
+    exit 0 ;;
+  ""|128k|128K) CTX="128K" ;;
+  *)
+    if printf '%s' "$MODE" | grep -qE '^[0-9]+[KkMm]$'; then
+      CTX="$(printf '%s' "$MODE" | tr '[:lower:]' '[:upper:]')"
+    else
+      echo "Unknown argument: $MODE"; usage; exit 2
+    fi ;;
+esac
+
+if ! printf '%s' "$CTX" | grep -qE '^[0-9]+[KM]$'; then
+  echo "CTX must look like 64K/128K/256K/1M, got: $CTX"; exit 2
+fi
+if [ "${CTX: -1}" = "K" ]; then TOKENS=$(( ${CTX%K} * 1024 )); else TOKENS=$(( ${CTX%M} * 1000000 )); fi
+if [ "$TOKENS" -gt 1048576 ] || [ "$TOKENS" -lt 1024 ]; then
+  echo "CTX out of range (1K..1M): $CTX"; exit 2
+fi
+
+if [ "$PRINT" = 1 ]; then
+  echo "CTX=$CTX ($TOKENS tokens)"
+  echo "BIND=$BIND PORT=$PORT MEM=$MEM"
+  echo "MODEL_ID=$MODEL_ID SERVED=$SERVED"
+  echo "MODEL_DIR=$MODEL_DIR"
+  echo "DRAFT_DIR=$DRAFT_DIR"
+  echo "KV=$KV CACHE_DIR=$CACHE_DIR CACHE_QUOTA=$CACHE_QUOTA"
+  [ -n "${SPLASH_API_KEY:-}" ] && echo "AUTH=enabled" || echo "AUTH=disabled"
+  exit 0
+fi
+
+[ -x /opt/homebrew/bin/splash ] || { echo "Splash not found; run: brew install incoai/tap/splash"; exit 1; }
+[ -f "$MODEL_DIR/config.json" ] || { echo "Missing model config: $MODEL_DIR/config.json"; exit 1; }
+[ -f "$DRAFT_DIR/model.safetensors" ] || { echo "Missing draft weights: $DRAFT_DIR/model.safetensors"; exit 1; }
+if [ -n "$(listener)" ]; then
+  echo "Port $PORT is already in use:"
+  listener
+  echo "Stop it first: $0 stop"
+  exit 1
+fi
+
+mkdir -p "$CACHE_DIR" "$ROOT/logs"
+LOG="$ROOT/logs/serve-$(date +%Y%m%d-%H%M%S).log"
+
+echo "[start] $(date '+%F %T') context=$CTX bind=$BIND:$PORT mem=$MEM log=$LOG"
+if [ "$CTX" != "128K" ]; then
+  echo "[note] Large-context mode. Cold prefill at 256K is ~16 minutes; keep prefixes stable and close memory-heavy apps."
+fi
+
+ARGS=(
+  --model "$MODEL_ID"
+  --model-dir "$MODEL_DIR"
+  --draft-model "$DRAFT_DIR"
+  --language-only
+  --offline
+  --host "$BIND"
+  --port "$PORT"
+  --max-memory "$MEM"
+  --max-context "$CTX"
+  --kv-format "$KV"
+  --cached-states exact
+  --persistent-cache
+  --cache-dir "$CACHE_DIR"
+  --max-cache-disk "$CACHE_QUOTA"
+  --served-model-name "$SERVED"
+  --announce-served-name
+)
+
+splash serve "${ARGS[@]}" >"$LOG" 2>&1 &
+SPID=$!
+cleanup() {
+  local pids
+  pids=$(listener | awk 'NR>1{print $2}' | sort -u)
+  [ -n "$pids" ] && kill -TERM $pids 2>/dev/null || true
+  kill -TERM "$SPID" 2>/dev/null || true
+}
+trap cleanup INT TERM
+
+ready=0
+dead=0
+for _ in $(seq 1 300); do
+  if curl -fsS -m 2 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then ready=1; break; fi
+  if [ -z "$(listener)" ] && ! kill -0 "$SPID" 2>/dev/null; then dead=$((dead + 1)); else dead=0; fi
+  if [ "$dead" -ge 5 ]; then
+    echo "[failed] process exited; last 20 log lines:"; tail -20 "$LOG"; exit 1
+  fi
+  sleep 1
+done
+if [ "$ready" != 1 ]; then echo "[failed] not ready in 300 s; see $LOG"; tail -20 "$LOG"; exit 1; fi
+
+echo
+echo "================ ready ================"
+echo "model:  $MODEL_ID (API: $SERVED)"
+echo "ctx:    $CTX    KV: $KV    mem: $MEM"
+echo "local:  http://127.0.0.1:$PORT"
+echo "openai: http://127.0.0.1:$PORT/v1"
+if [ -n "${SPLASH_API_KEY:-}" ]; then echo "auth:   enabled (Authorization: Bearer ...)"; else echo "auth:   disabled"; fi
+echo "stop:   $0 stop"
+echo "======================================="
+
+wait "$SPID"
