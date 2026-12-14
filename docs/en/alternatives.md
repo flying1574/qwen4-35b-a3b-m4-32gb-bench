@@ -76,15 +76,35 @@ Verdict: conversion path works, but default behavior and speed are worse than Pl
 
 Verdict: slower at both 8K and 64K. The vendor’s “+16.5%” claim comes from an engine + draft change together, not this draft alone. Draft was removed.
 
-## 6. Not tested on this machine
+## 6. Strata 0.2.30 — Qwen4 Compact on Mac Metal (tested, No-Go)
+
+- Download: <https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata> (public); Terminal 0.2.29 / Control 0.1.77 / engine **0.1.77 metal** (`strata-q4-lite`).
+- The current Strata repo does ship a macOS arm64 Metal engine for the Qwen4 `.strata` shape; earlier this was only a candidate because no auditable Mac runtime was public.
+- Install plan on this 32 GB Mac: **Compact**, 23.4 GB download (Compact 11 GB + PLE-Q4 11.5 GB + MTP 0.36 GB), 128K context, pictures off. Balanced is 34.5 GB and warns “may run slower”.
+- The model loads in ~15 s; PLE is on, VRAM free 8.9 GB, but Control starts the engine with **`--expert-cache 64` for 10,240 experts**; only 64 experts stay resident.
+
+Measured with MTP off, because MTP-on crashed immediately at 8K:
+
+| Input | Cold prompt | Cold decode | Hot prompt | Hot decode |
+|---|---:|---:|---:|---:|
+| 2K | 57.0 s / **38.3 tok/s** | **17.6 tok/s** | 0.105 s (2,180 cached) | **17.6 tok/s** |
+| 8K | **no valid run** | — | — | — |
+
+- MTP on: 8K request aborts with `SIGABRT` at position 38.
+- MTP off: 8K request makes no progress after position 2,694 for 60 s; Strata’s watchdog kills the engine (`reading the prompt, from token 0`, verify window at layer step 1).
+- At 2K, Plan A is ~8× faster in prefill and ~2.5× in decode; 8K is not usable at all.
+
+Verdict: **No-Go**. The 64-slot expert cache explains part of the 17.6 tok/s decode, but the 8K stall is in the Qwen4 Metal prompt path and is independent of MTP. The 28 GB model/engine was removed; only Plan A remains. Revisit when Strata fixes the Qwen4 Metal prompt path or exposes a sane expert-cache size.
+
+## 7. Not tested on this machine
 
 These were considered but not benchmarked, so they are not part of the comparison table:
 
 - Unsloth MLX 4-bit: same family as Plan B; not downloaded.
 - oMLX 0.8.6 + oQ4e: reported native DFlash2 gain of only ~1.7%, and QSA KV not settled; blocked on upstream fixes.
-- EXL3 2.5 bpw, Strata-Metal, Qwegn, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
+- EXL3 2.5 bpw, Qwegn, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
 - llama.cpp + IQ4_XS: a reasonable low-risk baseline, but the tested ISTA IQ3_XXS already showed the Metal attention bottleneck.
 
-## 7. Common lesson
+## 8. Common lesson
 
 On a 32 GB M4 Air, decode is limited by memory bandwidth and draft acceptance more than by nominal bit-width. A smaller or lower-bit checkpoint only wins if the draft still matches the target model; otherwise the loss of acceptance costs more than the bytes saved.

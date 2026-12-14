@@ -76,15 +76,35 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 
 结论：8K 和 64K 都更慢。官方“+16.5%”是引擎 + 草稿一起变化的结果，不是这个草稿单独的收益。草稿已删除。
 
-## 6. 本机未实测
+## 6. Strata 0.2.30 — Qwen4 Compact（Mac Metal，已实测，No-Go）
+
+- 权重：<https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata>（公开）；Terminal 0.2.29 / Control 0.1.77 / 引擎 **0.1.77 metal**（`strata-q4-lite`）。
+- 当前 Strata 仓库确实提供 macOS arm64 Metal 引擎，支持 Qwen4 `.strata` 形状；之前只是候选，因为没有可审计的 Mac runtime。
+- 本机 32GB 的安装计划：**Compact**，下载 23.4 GB（Compact 11GB + PLE-Q4 11.5GB + MTP 0.36GB），128K 上下文，关闭图片。Balanced 34.5GB，会提示 “may run slower”。
+- 模型约 15 秒加载；PLE 开启，剩余 VRAM 8.9GB，但 Control 对 10,240 个专家只传了 **`--expert-cache 64`**，只有 64 个专家常驻。
+
+关闭 MTP 后实测（MTP 开启时 8K 立即崩溃）：
+
+| 输入 | 冷 Prompt | 冷 Decode | 热 Prompt | 热 Decode |
+|---|---:|---:|---:|---:|
+| 2K | 57.0 s / **38.3 tok/s** | **17.6 tok/s** | 0.105 s（命中 2,180） | **17.6 tok/s** |
+| 8K | **没有有效结果** | — | — | — |
+
+- MTP 开启：8K 请求在 position 38 触发 `SIGABRT`。
+- MTP 关闭：8K 读到 position 2,694 后 60 秒无进展，被 Strata watchdog 杀掉（`reading the prompt, from token 0`，verify window layer step 1）。
+- 2K 下方案 A 的 Prefill 快约 8 倍、Decode 快约 2.5 倍；8K 完全不可用。
+
+结论：**No-Go**。64 个专家槽解释了部分 17.6 tok/s 的 Decode，但 8K 卡死发生在 Qwen4 Metal prompt 路径，和 MTP 无关。28GB 的模型/引擎已删除，只保留方案 A。等 Strata 修复 Qwen4 Metal prompt 路径或提供合理的专家缓存大小后再看。
+
+## 7. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：
 
 - Unsloth MLX 4-bit：与方案 B 同族，没有下载。
 - oMLX 0.8.6 + oQ4e：公开 issue 显示原生 DFlash2 只有约 1.7% 提升，QSA KV 未闭环，等上游修复。
-- EXL3 2.5 bpw、Strata-Metal、Qwegn、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
+- EXL3 2.5 bpw、Qwegn、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
 - llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
 
-## 7. 共同结论
+## 8. 共同结论
 
 在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。
