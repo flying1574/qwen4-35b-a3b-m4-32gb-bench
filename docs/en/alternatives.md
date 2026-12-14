@@ -96,15 +96,31 @@ Measured with MTP off, because MTP-on crashed immediately at 8K:
 
 Verdict: **No-Go**. The 64-slot expert cache explains part of the 17.6 tok/s decode, but the 8K stall is in the Qwen4 Metal prompt path and is independent of MTP. The 28 GB model/engine was removed; only Plan A remains. Revisit when Strata fixes the Qwen4 Metal prompt path or exposes a sane expert-cache size.
 
-## 7. Not tested on this machine
+## 7. oMLX 0.8.6rc2 — Qwen4 oQ4e on the native Mac engine (tested, No-Go)
+
+- Release: <https://github.com/jundot/omlx/releases/tag/v0.8.6rc2>; model: <https://huggingface.co/mlx-community/Qwen4-35B-A3B-oQ4e-mtp> (35.2 GB download).
+- The rc2 app/CLI was run native (not its Splash backend), 25 GB memory ceiling, PLE SSD offload forced, MTP and DFlash2 tested separately.
+- oQ4e: full model 34.44 GB, actual load 20.86 GB. oMLX logged: `Qwen4-Exp PLE forced to SSD ... Decode will be roughly 2.5x slower than a resident load.`
+
+| Mode at 8K | Prefill | Decode | TTFT |
+|---|---:|---:|---:|
+| oQ4e + Lightning MTP | 257 tok/s | **20.5 tok/s** | 32.3 s |
+| oQ4e + DFlash2 | — | **16.4 tok/s** (warm prefix) | 4.4 s (8,312 cached) |
+| Plan A (QAT 5.2-bit) | **327 tok/s** | **46.4 tok/s** | **25.4 s** |
+
+- DFlash2 was slower than Lightning MTP in this base-M4 run; the rc2 “up to 16%” gain was measured on an M2 Max and does not fix the PLE-SSD bottleneck.
+- **oQ3h** is 28.86 GiB total / 16.94 GiB without n-gram, KL 0.092 versus oQ4e's 0.073. It buys about 4 GiB of headroom, but the 11.9 GiB PLE table still cannot stay resident under the 25 GB ceiling, so it would still stream from SSD. Not downloaded after oQ4e failed.
+
+Verdict: **No-Go**. oQ4e was the right quality-first choice, but 20.5 tok/s at 8K is ~44% of Plan A. The 33 GB model and oMLX were removed; only Plan A remains. Revisit if oMLX makes Qwen4 PLE resident on 32 GB or fixes SSD-PLE decode speed.
+
+## 8. Not tested on this machine
 
 These were considered but not benchmarked, so they are not part of the comparison table:
 
 - Unsloth MLX 4-bit: same family as Plan B; not downloaded.
-- oMLX 0.8.6 + oQ4e: reported native DFlash2 gain of only ~1.7%, and QSA KV not settled; blocked on upstream fixes.
 - EXL3 2.5 bpw, Qwegn, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
 - llama.cpp + IQ4_XS: a reasonable low-risk baseline, but the tested ISTA IQ3_XXS already showed the Metal attention bottleneck.
 
-## 8. Common lesson
+## 9. Common lesson
 
 On a 32 GB M4 Air, decode is limited by memory bandwidth and draft acceptance more than by nominal bit-width. A smaller or lower-bit checkpoint only wins if the draft still matches the target model; otherwise the loss of acceptance costs more than the bytes saved.

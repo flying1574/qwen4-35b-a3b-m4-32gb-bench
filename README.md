@@ -11,6 +11,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 - **See why it wins:** [At a glance](#at-a-glance) and [Why Plan A](#why-plan-a)
 - **Compare the dead ends:** [Alternatives](docs/en/alternatives.md)
 - **Read the Strata (Mac Metal) test:** [loads, but 8K stalls — No-Go](docs/en/alternatives.md)
+- **Read the oMLX 0.8.6rc2 test:** [oQ4e, 20.5 tok/s at 8K — No-Go](docs/en/alternatives.md)
 - **Reproduce the numbers:** [Methodology](docs/en/hardware-and-methodology.md) and [`results/`](results/)
 - **Read the BF16 PLE experiment:** [BF16 PLE experiment](docs/en/bf16-ple-experiment.md) (no measurable quality/speed gain; not adopted)
 
@@ -28,6 +29,8 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 A’s range spans the original 1.8.0 benchmark and a 1.8.1 retest; the fanless machine moves ±20–40% between sessions, so do not compare one sample across versions. Numbers are 512-output-token decode, temperature 0. “Cold/hot” means first request vs. the same request immediately replayed with a matching prefix cache. Full per-size tables, TTFT, prefill, acceptance rates and caveats are in the linked documents. Single-run noise on this fanless machine is ±20–40%; treat one sample as a trend, not a score.
 
 **Strata 0.2.30 (Qwen4 Compact, Mac Metal)** was tested after the table: it loads, but 2K runs at only 17.6 tok/s decode and 8K stalls the Qwen4 Metal prompt path; it is not a candidate. Details: [alternatives](docs/en/alternatives.md).
+
+**oMLX 0.8.6rc2 (native Mac engine, oQ4e)** was also tested: 8K reaches 20.5 tok/s with Lightning MTP and 16.4 with DFlash2, because the 34.4 GB model forces PLE to SSD; Plan A is 46.4. oQ3h would only add ~4 GB headroom and does not fix the PLE bottleneck. Details: [alternatives](docs/en/alternatives.md).
 
 ## Why Plan A
 

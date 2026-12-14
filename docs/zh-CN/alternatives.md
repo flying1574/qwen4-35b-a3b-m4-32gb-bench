@@ -96,15 +96,31 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 
 结论：**No-Go**。64 个专家槽解释了部分 17.6 tok/s 的 Decode，但 8K 卡死发生在 Qwen4 Metal prompt 路径，和 MTP 无关。28GB 的模型/引擎已删除，只保留方案 A。等 Strata 修复 Qwen4 Metal prompt 路径或提供合理的专家缓存大小后再看。
 
-## 7. 本机未实测
+## 7. oMLX 0.8.6rc2 — Qwen4 oQ4e（Mac 原生引擎，已实测，No-Go）
+
+- 发布：<https://github.com/jundot/omlx/releases/tag/v0.8.6rc2>；模型：<https://huggingface.co/mlx-community/Qwen4-35B-A3B-oQ4e-mtp>（下载 35.2GB）。
+- 使用 rc2 的 app/CLI **原生引擎**（不是 Splash 后端），25GB 内存上限，强制 PLE SSD 卸载，分别测 MTP 和 DFlash2。
+- oQ4e：完整模型 34.44GB，实际加载 20.86GB。oMLX 日志明确写出：`Qwen4-Exp PLE forced to SSD ... Decode will be roughly 2.5x slower than a resident load.`
+
+| 8K 模式 | Prefill | Decode | TTFT |
+|---|---:|---:|---:|
+| oQ4e + Lightning MTP | 257 tok/s | **20.5 tok/s** | 32.3 s |
+| oQ4e + DFlash2 | — | **16.4 tok/s**（热前缀） | 4.4 s（命中 8,312） |
+| 方案 A（QAT 5.2bit） | **327 tok/s** | **46.4 tok/s** | **25.4 s** |
+
+- 这次 base M4 上 DFlash2 反而比 Lightning MTP 慢；rc2 的“最多 +16%”是 M2 Max 数据，补不上 PLE 走 SSD 的损失。
+- **oQ3h** 为 28.86GiB 总大小 / 去掉 n-gram 16.94GiB，KL 0.092，oQ4e 是 0.073。它只多约 4GiB 余量，而 11.9GiB 的 PLE 仍放不进 25GB 预算，还是 SSD 流式；oQ4e 失败后没有再下载 oQ3h。
+
+结论：**No-Go**。oQ4e 是质量优先下正确的测试选择，但 8K 只有 20.5 tok/s，约为方案 A 的 44%。33GB 模型和 oMLX 已删除，只保留方案 A。等 oMLX 能让 32GB 上的 Qwen4 PLE 常驻，或解决 SSD PLE 的 Decode 速度后再看。
+
+## 8. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：
 
 - Unsloth MLX 4-bit：与方案 B 同族，没有下载。
-- oMLX 0.8.6 + oQ4e：公开 issue 显示原生 DFlash2 只有约 1.7% 提升，QSA KV 未闭环，等上游修复。
 - EXL3 2.5 bpw、Qwegn、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
 - llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
 
-## 8. 共同结论
+## 9. 共同结论
 
 在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。

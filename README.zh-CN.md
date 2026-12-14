@@ -11,6 +11,7 @@
 - **先看为什么是它：** [一眼对比](#一眼对比) 和 [为什么是 A](#为什么是-a)
 - **看已经排除的路线：** [其他方案](docs/zh-CN/alternatives.md)
 - **看 Strata（Mac Metal）实测：** [能加载，但 8K 卡死 — No-Go](docs/zh-CN/alternatives.md)
+- **看 oMLX 0.8.6rc2 实测：** [oQ4e，8K 只有 20.5 tok/s — No-Go](docs/zh-CN/alternatives.md)
 - **复现数字：** [测评方法](docs/zh-CN/hardware-and-methodology.md) 和 [`results/`](results/)
 - **看 BF16 PLE 实验：** [BF16 PLE 实验](docs/zh-CN/bf16-ple-experiment.md)（没有测到质量/速度收益，未采用）
 
@@ -28,6 +29,8 @@
 A 的区间包含原始 1.8.0 基准和 1.8.1 复测；这台无风扇机器会话间波动 ±20–40%，不要拿单次样本跨版本比较。口径：512 输出 token、`temperature=0`。“冷/热”是首次请求 vs 立刻用相同前缀缓存重放。完整分尺寸表、TTFT、prefill、接受率和注意事项在详细文档里。这台无风扇机器单次波动 ±20–40%，单条样本只看趋势，不当分数。
 
 **Strata 0.2.30（Qwen4 Compact，Mac Metal）** 在此表之后实测：能加载，但 2K 只有 17.6 tok/s Decode，8K 卡死 Qwen4 Metal prompt 路径，不构成候选。详情：[其他方案](docs/zh-CN/alternatives.md)。
+
+**oMLX 0.8.6rc2（Mac 原生引擎，oQ4e）** 也测了：8K 下 Lightning MTP 只有 20.5 tok/s，DFlash2 16.4 tok/s，因为 34.4GB 模型迫使 PLE 走 SSD；方案 A 是 46.4。oQ3h 只多约 4GB 余量，也解决不了 PLE 瓶颈。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 ## 为什么是 A
 
