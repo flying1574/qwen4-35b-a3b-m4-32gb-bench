@@ -4,26 +4,27 @@
 
 > English: [README.md](README.md)
 
-**结论：方案 A 胜出。** Splash 1.8 + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV：**8K 冷/热 Decode 46.4/45.6 tok/s，16K 41.5/45.2 tok/s**。本机实测过的其他路线都更慢。
+**结论：方案 A 胜出。** Splash 1.8.x + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV。1.8.0/1.8.1 多轮结果：**8K 冷 Decode 39.8–46.4 tok/s，16K 37.3–41.5 tok/s**（512 输出）。本机实测过的其他路线都更慢。
 
 ### 从哪里开始
 - **直接部署推荐方案：** [方案 A](docs/zh-CN/plan-a-qat-splash.md)
 - **先看为什么是它：** [一眼对比](#一眼对比) 和 [为什么是 A](#为什么是-a)
 - **看已经排除的路线：** [其他方案](docs/zh-CN/alternatives.md)
 - **复现数字：** [测评方法](docs/zh-CN/hardware-and-methodology.md) 和 [`results/`](results/)
+- **看 BF16 PLE 实验：** [BF16 PLE 实验](docs/zh-CN/bf16-ple-experiment.md)（没有测到质量/速度收益，未采用）
 
 ## 一眼对比
 
 | 方案 | 组合 | 8K 冷 / 热 Decode | 16K 冷 / 热 Decode | 运行内存 | 结论 |
 |---|---|---|---:|---:|---|
-| **A** | QAT 5.2-bit MLX + Splash 1.8 + RadixArk DFlash2 | **46.4 / 45.6** | **41.5 / 45.2** | 23.7 GiB | ✅ 推荐 |
+| **A** | QAT 5.2-bit MLX + Splash 1.8.x + RadixArk DFlash2 | **39.8–46.4 / 38.2–45.6** | **37.3–41.5 / 39.1–45.2** | 23.7 GiB | ✅ 推荐 |
 | B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ 更慢，已删除 |
 | C | ISTA IQ3_XXS + llama.cpp Metal + 原生 MTP | 27.5 / — | 24.7 / — | 17.6 GiB | ⚠️ 很省内存，但只有 A 的 55–65% |
 | G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ 更慢，已删除 |
 | L1 | Swift MLX 4-bit（转换 scales/biases 后） | 41.7–37.7 / 41.0–35.4 | 29.7 / — | — | ❌ 更慢，已删除 |
 | — | 方案 A 换 Inco DFlash2 草稿 | 41.9 / 49.4 | — | — | ❌ 仅换草稿，更慢 |
 
-口径：512 输出 token、`temperature=0`。“冷/热”是首次请求 vs 立刻用相同前缀缓存重放。完整分尺寸表、TTFT、prefill、接受率和注意事项在详细文档里。这台无风扇机器单次波动 ±20–40%，单条样本只看趋势，不当分数。
+A 的区间包含原始 1.8.0 基准和 1.8.1 复测；这台无风扇机器会话间波动 ±20–40%，不要拿单次样本跨版本比较。口径：512 输出 token、`temperature=0`。“冷/热”是首次请求 vs 立刻用相同前缀缓存重放。完整分尺寸表、TTFT、prefill、接受率和注意事项在详细文档里。这台无风扇机器单次波动 ±20–40%，单条样本只看趋势，不当分数。
 
 ## 为什么是 A
 

@@ -8,7 +8,7 @@
 
 | 部分 | 选择 | 链接 |
 |---|---|---|
-| 引擎 | Splash 1.8.0 | <https://github.com/incoai/splash> |
+| 引擎 | Splash 1.8.1 | <https://github.com/incoai/splash> |
 | 主模型 | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | 草稿 | `RadixArk/Qwen4-35B-A3B-Dflash2`（753 MiB） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4`（训练时的 4-bit KV） | — |
@@ -63,7 +63,7 @@ splash serve \
 
 ## 4. 结果（512 输出，temperature 0）
 
-中位数来自 `results/plan-a-daily.tsv`，每个尺寸 3 轮；128K/256K 是 320 输出 token 的单次长上下文样本。
+中位数来自 `results/plan-a-daily.tsv`，每个尺寸 3 轮；128K/256K 是 320 输出 token 的单次长上下文样本。这些行是在 **Splash 1.8.0** 上测的；本机引擎已升级到 1.8.1，复测见下。
 
 | 输入 | 冷 TTFT | 冷 Prefill | 冷 Decode | 热 TTFT | 热 Decode | 接受率 冷/热 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -77,6 +77,18 @@ splash serve \
 | 256K | 981.1 s | 264 tok/s | 30.5 tok/s | — | — | — |
 
 瓶颈是冷 prefill，不是 Decode：50K 约 2.5 分钟，128K 约 7 分钟，256K 约 16 分钟。Prefill 速度基本平稳（264–384 tok/s），所以 TTFT 几乎随实际输入长度线性增长。
+
+### Splash 1.8.1 复测（4-bit PLE）
+
+Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺寸 2 轮，512 输出。
+
+| 输入 | 冷 TTFT | 冷 Prefill | 冷 Decode | 热 TTFT | 热 Decode |
+|---|---:|---:|---:|---:|---:|
+| 8K | 22.4 s | 371 tok/s | 39.8 tok/s | 0.12 s | 38.2 tok/s |
+| 16K | 48.9 s | 338 tok/s | 37.3 tok/s | 0.24 s | 39.1 tok/s |
+| 32K | 105.2 s | 314 tok/s | 34.8 tok/s | 0.28 s | 42.2 tok/s |
+
+1.8.1 下 4-bit PLE 正常工作，速度与 1.8.0 同区间。8K 比上面的 46.4/45.6 低，是会话/热降频波动，不是引擎退化；这台无风扇 Air 的单次波动为 ±20–40%。BF16 PLE 实验（必须用 1.8.1）见[这里](bf16-ple-experiment.md)；没有测到速度或质量收益，所以日常继续用 4-bit PLE。
 
 ## 5. KV 格式 A/B（8K，512 输出）
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Plan A launcher: QAT 5.2-bit MLX + Splash 1.8 + RadixArk DFlash2.
+# Plan A launcher: QAT 5.2-bit MLX + Splash 1.8.x + RadixArk DFlash2.
 #
 # Usage:
 #   ./scripts/start-plan-a.sh              # 128K daily context

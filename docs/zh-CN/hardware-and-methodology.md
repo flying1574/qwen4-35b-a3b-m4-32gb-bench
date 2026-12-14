@@ -27,7 +27,7 @@
 
 | 组件 | 版本 |
 |---|---|
-| 引擎 | Splash 1.8.0（`brew install incoai/tap/splash`） |
+| 引擎 | Splash 1.8.1（`brew install incoai/tap/splash`） |
 | 方案 A 模型 | QAT 5.2-bit MLX，权重约 34.5 GiB |
 | 草稿 | RadixArk DFlash2，753 MiB |
 | KV 缓存 | `nvfp4`（Qwen4 训练时使用的 4-bit KV） |

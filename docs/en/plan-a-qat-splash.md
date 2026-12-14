@@ -8,7 +8,7 @@ This is the recommended daily configuration on this machine.
 
 | Part | Choice | Link |
 |---|---|---|
-| Engine | Splash 1.8.0 | <https://github.com/incoai/splash> |
+| Engine | Splash 1.8.1 | <https://github.com/incoai/splash> |
 | Main model | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | Draft | `RadixArk/Qwen4-35B-A3B-Dflash2` (753 MiB) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4` (trained 4-bit KV) | — |
@@ -63,7 +63,7 @@ Why these flags:
 
 ## 4. Results (512 output, temperature 0)
 
-Medians from `results/plan-a-daily.tsv`, three rounds per size; 128K/256K are single long-context samples with 320 output tokens.
+Medians from `results/plan-a-daily.tsv`, three rounds per size; 128K/256K are single long-context samples with 320 output tokens. These rows were measured on **Splash 1.8.0**; the local engine is now 1.8.1, and its retest follows.
 
 | Input | Cold TTFT | Cold prefill | Cold decode | Hot TTFT | Hot decode | Accept cold/hot |
 |---|---:|---:|---:|---:|---:|---:|
@@ -77,6 +77,18 @@ Medians from `results/plan-a-daily.tsv`, three rounds per size; 128K/256K are si
 | 256K | 981.1 s | 264 tok/s | 30.5 tok/s | — | — | — |
 
 Cold prefill is the bottleneck, not decode: 50K takes ~2.5 minutes, 128K ~7 minutes, 256K ~16 minutes. Prefill speed is roughly flat (264–384 tok/s), so TTFT grows almost linearly with the actual prompt length.
+
+### Splash 1.8.1 retest (4-bit PLE)
+
+Homebrew now installs 1.8.1. Same model, flags and 128K context; two rounds per size, 512 output.
+
+| Input | Cold TTFT | Cold prefill | Cold decode | Hot TTFT | Hot decode |
+|---|---:|---:|---:|---:|---:|
+| 8K | 22.4 s | 371 tok/s | 39.8 tok/s | 0.12 s | 38.2 tok/s |
+| 16K | 48.9 s | 338 tok/s | 37.3 tok/s | 0.24 s | 39.1 tok/s |
+| 32K | 105.2 s | 314 tok/s | 34.8 tok/s | 0.28 s | 42.2 tok/s |
+
+1.8.1 works normally with the 4-bit PLE and stays in the same range as 1.8.0. The lower 8K numbers than the 46.4/45.6 above are session/thermal variance, not an engine regression; run-to-run spread on this fanless Air is ±20–40%. The BF16 PLE experiment (which needs 1.8.1) is [here](bf16-ple-experiment.md); it found no measurable speed or quality gain, so 4-bit PLE remains daily.
 
 ## 5. KV format A/B (8K, 512 output)
 
