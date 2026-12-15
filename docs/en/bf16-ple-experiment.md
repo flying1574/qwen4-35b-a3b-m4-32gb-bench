@@ -76,7 +76,7 @@ The quiz answers were identical in substance; the single “FAIL” in both runs
 ## 6. Decision
 
 - Daily Plan A keeps **4-bit PLE**: smaller model, more expert slots, no measured quality loss, no speed loss.
-- Splash stays at **1.8.1**, which is a superset of 1.8.0 and supports BF16 PLE if the experiment is repeated.
+- Splash stays at **1.8.2**; this experiment was run on 1.8.1, which supports BF16 PLE if the experiment is repeated.
 - The 60.69 GiB BF16 copy and its caches were deleted after the test; only Plan A artifacts remain.
 
 ## 7. If you repeat it

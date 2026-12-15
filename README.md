@@ -4,7 +4,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 
 > 中文版：[README.zh-CN.md](README.zh-CN.md)
 
-**TL;DR — Plan A wins.** Splash 1.8.x + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV. Across 1.8.0/1.8.1 runs: **8K cold decode 39.8–46.4 tok/s, 16K 37.3–41.5 tok/s** (512 output). Every alternative tested on this machine was slower.
+**TL;DR — Plan A wins.** Splash 1.8.x + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV. Across 1.8.0/1.8.1/1.8.2 runs: **8K cold decode 39.8–51.1 tok/s, 16K 37.3–47.4 tok/s** (512 output). In the latest Splash 1.8.2 3-round retest (256K manual mode, thermal `fair` from 16K onward): 8K cold **22.3 s TTFT / 49.6 tok/s**, 16K **53.4 s / 45.7 tok/s**, 32K **121.7 s / 34.7 tok/s**, 64K **259.9 s / 36.7 tok/s**. Every alternative tested on this machine was slower.
 
 ### Where to start
 - **Deploy the recommended setup:** [Plan A](docs/en/plan-a-qat-splash.md)
@@ -21,14 +21,15 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 
 | Plan | Stack | 8K cold / hot decode | 16K cold / hot decode | Server memory | Verdict |
 |---|---|---|---:|---:|---|
-| **A** | QAT 5.2-bit MLX + Splash 1.8.x + RadixArk DFlash2 | **39.8–46.4 / 38.2–45.6** | **37.3–41.5 / 39.1–45.2** | 23.7 GiB | ✅ recommended |
+| **A** | QAT 5.2-bit MLX + Splash 1.8.x + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | ✅ recommended |
 | B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ slower, removed |
 | C | ISTA IQ3_XXS + llama.cpp Metal + native MTP | 27.5 / — | 24.7 / — | 17.6 GiB | ⚠️ much lighter, 55–65% of A |
 | G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ slower, removed |
 | L1 | Swift MLX 4-bit, converted to BF16 scales/biases | 41.7–37.7 / 41.0–35.4 | 29.7 / — | — | ❌ slower, removed |
 | — | Plan A with an Inco DFlash2 draft | 41.9 / 49.4 | — | — | ❌ draft only, slower |
 
-A’s range spans the original 1.8.0 benchmark and a 1.8.1 retest; the fanless machine moves ±20–40% between sessions, so do not compare one sample across versions. Numbers are 512-output-token decode, temperature 0. “Cold/hot” means first request vs. the same request immediately replayed with a matching prefix cache. Full per-size tables, TTFT, prefill, acceptance rates and caveats are in the linked documents. Single-run noise on this fanless machine is ±20–40%; treat one sample as a trend, not a score.
+A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3-round retest; the fanless machine moves ±20–40% between sessions, so do not compare one sample across versions. The 1.8.2 retest used the 256K manual mode, 24G budget and default concurrency; raw rows are in `results/plan-a-1.8.2-256k.tsv`. Numbers are 512-output-token decode, temperature 0. “Cold/hot” means first request vs. the same request immediately replayed with a matching prefix cache. Full per-size tables, TTFT, prefill, acceptance rates and caveats are in the linked documents. Single-run noise on this fanless machine is ±20–40%; treat one sample as a trend, not a score.
+
 
 **Strata 0.2.30 (Qwen4 Compact, Mac Metal)** was tested after the table: it loads, but 2K runs at only 17.6 tok/s decode and 8K stalls the Qwen4 Metal prompt path; it is not a candidate. Details: [alternatives](docs/en/alternatives.md).
 

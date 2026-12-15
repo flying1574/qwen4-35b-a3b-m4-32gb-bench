@@ -8,7 +8,7 @@ This is the recommended daily configuration on this machine.
 
 | Part | Choice | Link |
 |---|---|---|
-| Engine | Splash 1.8.1 | <https://github.com/incoai/splash> |
+| Engine | Splash 1.8.2 | <https://github.com/incoai/splash> |
 | Main model | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | Draft | `RadixArk/Qwen4-35B-A3B-Dflash2` (753 MiB) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4` (trained 4-bit KV) | — |
@@ -63,7 +63,7 @@ Why these flags:
 
 ## 4. Results (512 output, temperature 0)
 
-Medians from `results/plan-a-daily.tsv`, three rounds per size; 128K/256K are single long-context samples with 320 output tokens. These rows were measured on **Splash 1.8.0**; the local engine is now 1.8.1, and its retest follows.
+Medians from `results/plan-a-daily.tsv`, three rounds per size; 128K/256K are single long-context samples with 320 output tokens. These rows were measured on **Splash 1.8.0**; the 1.8.1 and latest 1.8.2 retests follow.
 
 | Input | Cold TTFT | Cold prefill | Cold decode | Hot TTFT | Hot decode | Accept cold/hot |
 |---|---:|---:|---:|---:|---:|---:|
@@ -89,6 +89,20 @@ Homebrew now installs 1.8.1. Same model, flags and 128K context; two rounds per 
 | 32K | 105.2 s | 314 tok/s | 34.8 tok/s | 0.28 s | 42.2 tok/s |
 
 1.8.1 works normally with the 4-bit PLE and stays in the same range as 1.8.0. The lower 8K numbers than the 46.4/45.6 above are session/thermal variance, not an engine regression; run-to-run spread on this fanless Air is ±20–40%. The BF16 PLE experiment (which needs 1.8.1) is [here](bf16-ple-experiment.md); it found no measurable speed or quality gain, so 4-bit PLE remains daily.
+
+### Splash 1.8.2 retest (256K manual mode, 3 rounds)
+
+The server used the 24G budget, default concurrency and 256K manual context; three rounds per size for 8K/16K/32K/64K with 512 output. TTFT and decode are medians; prefill and acceptance are averages:
+
+| Input | Cold TTFT | Cold prefill | Cold decode | Hot TTFT | Hot decode | Acceptance cold/hot |
+|---|---:|---:|---:|---:|---:|---:|
+| 8K | 22.29 s | 373 tok/s | 49.6 tok/s | 0.10 s | 51.3 tok/s | 0.525 / 0.532 |
+| 16K | 53.38 s | 318 tok/s | 45.7 tok/s | 0.19 s | 48.5 tok/s | 0.515 / 0.520 |
+| 32K | 121.69 s | 269 tok/s | 34.7 tok/s | 0.32 s | 34.1 tok/s | 0.399 / 0.426 |
+| 64K | 259.94 s | 254 tok/s | 36.7 tok/s | 0.25 s | 31.2 tok/s | 0.475 / 0.402 |
+
+The server started with `memory_pressure=normal` and `thermal_state=nominal`; the first 8K cold request measured 21.60 s TTFT / 385 tok/s prefill / 47.6 tok/s decode. `thermal_state` moved to `fair` at 22:22:47, 16K–64K all ran under `fair`, and it returned to `nominal` at the end while `memory_pressure` became `warning` (about 689 MB headroom); 64K cold decode ranged 29.1–40.5 tok/s. The 32K/64K cold TTFT is about 12–16% slower than the historical 128K nominal baseline, mainly reflecting sustained-run thermal state rather than a 1.8.2 regression. No extra tuning flags were retained; this table is the default launch configuration. Raw rows: `results/plan-a-1.8.2-256k.tsv`.
+
 
 ## 5. KV format A/B (8K, 512 output)
 

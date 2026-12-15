@@ -8,7 +8,7 @@
 
 | 部分 | 选择 | 链接 |
 |---|---|---|
-| 引擎 | Splash 1.8.1 | <https://github.com/incoai/splash> |
+| 引擎 | Splash 1.8.2 | <https://github.com/incoai/splash> |
 | 主模型 | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | 草稿 | `RadixArk/Qwen4-35B-A3B-Dflash2`（753 MiB） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4`（训练时的 4-bit KV） | — |
@@ -63,7 +63,7 @@ splash serve \
 
 ## 4. 结果（512 输出，temperature 0）
 
-中位数来自 `results/plan-a-daily.tsv`，每个尺寸 3 轮；128K/256K 是 320 输出 token 的单次长上下文样本。这些行是在 **Splash 1.8.0** 上测的；本机引擎已升级到 1.8.1，复测见下。
+中位数来自 `results/plan-a-daily.tsv`，每个尺寸 3 轮；128K/256K 是 320 输出 token 的单次长上下文样本。这些行是在 **Splash 1.8.0** 上测的；1.8.1 复测和 1.8.2 最新复测见下。
 
 | 输入 | 冷 TTFT | 冷 Prefill | 冷 Decode | 热 TTFT | 热 Decode | 接受率 冷/热 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -89,6 +89,20 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 | 32K | 105.2 s | 314 tok/s | 34.8 tok/s | 0.28 s | 42.2 tok/s |
 
 1.8.1 下 4-bit PLE 正常工作，速度与 1.8.0 同区间。8K 比上面的 46.4/45.6 低，是会话/热降频波动，不是引擎退化；这台无风扇 Air 的单次波动为 ±20–40%。BF16 PLE 实验（必须用 1.8.1）见[这里](bf16-ple-experiment.md)；没有测到速度或质量收益，所以日常继续用 4-bit PLE。
+
+### Splash 1.8.2 复测（256K 手动模式，3 轮）
+
+服务使用 24G 预算、默认并发和 256K 手动上下文；8K/16K/32K/64K 各 3 轮，512 输出。TTFT 与 Decode 取中位数，Prefill 与接受率取均值：
+
+| 输入 | 冷 TTFT | 冷 Prefill | 冷 Decode | 热 TTFT | 热 Decode | 接受率 冷/热 |
+|---|---:|---:|---:|---:|---:|---:|
+| 8K | 22.29 s | 373 tok/s | 49.6 tok/s | 0.10 s | 51.3 tok/s | 0.525 / 0.532 |
+| 16K | 53.38 s | 318 tok/s | 45.7 tok/s | 0.19 s | 48.5 tok/s | 0.515 / 0.520 |
+| 32K | 121.69 s | 269 tok/s | 34.7 tok/s | 0.32 s | 34.1 tok/s | 0.399 / 0.426 |
+| 64K | 259.94 s | 254 tok/s | 36.7 tok/s | 0.25 s | 31.2 tok/s | 0.475 / 0.402 |
+
+测试开始时 `memory_pressure=normal`、`thermal_state=nominal`；8K 第 1 轮冷请求为 21.60 s TTFT / 385 tok/s Prefill / 47.6 tok/s Decode。22:22:47 起 `thermal_state` 进入 `fair`，16K–64K 全程在 `fair` 下完成，结束后恢复 `nominal`，同时 `memory_pressure` 变为 `warning`（余量约 689 MB）；64K 冷 Decode 实际波动 29.1–40.5 tok/s。因此 32K/64K 冷 TTFT 比历史 128K 正常状态基线慢约 12–16%，主要反映持续测试下的热状态，不是 1.8.2 回归。没有保留额外调优启动参数；本表就是默认启动配置的结果。原始数据：`results/plan-a-1.8.2-256k.tsv`。
+
 
 ## 5. KV 格式 A/B（8K，512 输出）
 
