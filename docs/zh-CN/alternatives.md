@@ -2,7 +2,7 @@
 
 > English: [Alternatives](../en/alternatives.md)
 
-除非特别说明，全部使用 512 输出 token、相同的 24 GiB 服务预算。“运行内存”指服务占用，不是设备存储。以下方案在本机都比方案 A 慢；数字保留下来，避免其他人重复踩坑。
+除非特别说明，全部使用 512 输出 token、相同的 24 GiB 服务预算。“运行内存”指服务占用，不是设备存储。以下方案在本机都没有整体超过方案 A；数字保留下来，避免其他人重复踩坑。
 
 ## 1. 方案 B：mlx-community 4-bit + Splash + DFlash2
 
@@ -113,14 +113,33 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 
 结论：**No-Go**。oQ4e 是质量优先下正确的测试选择，但 8K 只有 20.5 tok/s，约为方案 A 的 44%。33GB 模型和 oMLX 已删除，只保留方案 A。等 oMLX 能让 32GB 上的 Qwen4 PLE 常驻，或解决 SSD PLE 的 Decode 速度后再看。
 
-## 8. 本机未实测
+## 8. Qwegn 0.53.0 — QAT QWP_4 + DFlash2（Apple Silicon 原生，已实测，No-Go）
+
+- 引擎：Qwegn 0.53.0 macOS arm64（<https://github.com/qwegnai/qwegn/releases/tag/v0.53.0>），`qwg serve`。
+- 模型：<https://huggingface.co/qwegnai/Qwen4-35B-A3B-QAT-QWP_4>（`20.73 GiB` `model.qwp` + `10.90 GiB` `ngram.bin`，共 `31.6 GiB`）；DFlash2 草稿：<https://huggingface.co/qwegnai/Qwen4-35B-A3B-DFlash2-QWP_4>（`401.73 MiB`）。
+- 服务参数：`--context-tokens 131072 --kv-mode q4 --stream-ngrams --no-load-vision --memory-policy safe --max-concurrent-sessions 1 --warm-cache-limit 1 --ssd-cache-limit 8 --mtp-backend dflash2 --dflash-window 6 --mtp-drafts 7 --temperature 0 --no-thinking`。
+- Qwegn 日志报告工作集预算 `24.96 GB`；PLE 通过 SSD 流式读取，上下文容量 128K。
+- 前缀缓存：`qwg serve` 拒绝 `--prefix-cache`（`not honoured by qwg serve; qwg run honours it`）。实际需用 `--warm-cache-limit 1 --ssd-cache-limit 8` 才能命中；不设置时 `cached_tokens` 一直为 0，热请求仍会重新 prefill。
+
+| 任务 | 冷 TTFT | 热 TTFT | Decode | 说明 |
+|---|---:|---:|---:|---|
+| 约 50K 构建日志 + 工具调用（49,915 prompt，25 输出） | **250.7 s** | **0.96 s**（命中 49,915） | 约 29.8 tok/s | Qwegn 日志：`dflash2=18/27`，`mean=3.57 tok/rnd` |
+| 8K 构建日志（15,767 prompt，1 输出） | **71.3 s**（prefill 约 221 tok/s） | **0.16 s**（命中 15,767） | — | 原样重放同一请求 |
+| 代码生成（99 prompt，177 输出） | 0.84 s | — | **32.2 tok/s** | 生成的 3 个 unittest 通过 |
+| 工具 + IAM/SCP 烟测 | — | — | — | 4/4 PASS；`get_weather` 参数正确 |
+
+方案 A 基线：8K Decode 39.8–46.4 tok/s；50K 冷 Prefill 约 2.5 分钟；48K/49K 前缀命中 TTFT 1.2–2.9 s，Decode 35–57 tok/s。Qwegn 的 50K 热缓存更快，但冷 Prefill 和 Decode 在这台 M4 Air 上更慢。Qwegn 模型卡上的 M5 Max 数据（301–433 tok/s DFlash2）不能套到这台 10 核 M4 Air + 32GB 上。
+
+结论：**No-Go**。Qwegn CLI、模型、草稿和缓存均已删除，只保留方案 A。等 Qwegn 改善 M4/32GB 流式读取或出现能常驻内存的配置后再看。
+
+## 9. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：
 
 - Unsloth MLX 4-bit：与方案 B 同族，没有下载。
-- EXL3 2.5 bpw、Qwegn、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
+- EXL3 2.5 bpw、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
 - llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
 
-## 9. 共同结论
+## 10. 共同结论
 
 在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。

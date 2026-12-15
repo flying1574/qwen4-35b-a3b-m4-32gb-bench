@@ -2,7 +2,7 @@
 
 > 中文版：[其他方案](../zh-CN/alternatives.md)
 
-All plans use 512-output-token requests and the same 24 GiB server budget unless noted. “Memory” is server memory. Every plan below was slower than Plan A on this M4 Air; the numbers are kept so others do not repeat the same dead ends.
+All plans use 512-output-token requests and the same 24 GiB server budget unless noted. “Memory” is server memory. None of the plans below was a better overall fit than Plan A on this M4 Air; the numbers are kept so others do not repeat the same dead ends.
 
 ## 1. Plan B — mlx-community 4-bit + Splash + DFlash2
 
@@ -113,14 +113,33 @@ Verdict: **No-Go**. The 64-slot expert cache explains part of the 17.6 tok/s dec
 
 Verdict: **No-Go**. oQ4e was the right quality-first choice, but 20.5 tok/s at 8K is ~44% of Plan A. The 33 GB model and oMLX were removed; only Plan A remains. Revisit if oMLX makes Qwen4 PLE resident on 32 GB or fixes SSD-PLE decode speed.
 
-## 8. Not tested on this machine
+## 8. Qwegn 0.53.0 — QAT QWP_4 + DFlash2 on Apple Silicon (tested, No-Go)
+
+- Engine: Qwegn 0.53.0 macOS arm64 (<https://github.com/qwegnai/qwegn/releases/tag/v0.53.0>), `qwg serve`.
+- Model: <https://huggingface.co/qwegnai/Qwen4-35B-A3B-QAT-QWP_4> (`20.73 GiB` `model.qwp` + `10.90 GiB` `ngram.bin`, `31.6 GiB` total); DFlash2 draft: <https://huggingface.co/qwegnai/Qwen4-35B-A3B-DFlash2-QWP_4> (`401.73 MiB`).
+- Server flags: `--context-tokens 131072 --kv-mode q4 --stream-ngrams --no-load-vision --memory-policy safe --max-concurrent-sessions 1 --warm-cache-limit 1 --ssd-cache-limit 8 --mtp-backend dflash2 --dflash-window 6 --mtp-drafts 7 --temperature 0 --no-thinking`.
+- Qwegn reported a `24.96 GB` working-set budget; PLE stayed on SSD streaming, and the context budget was 128K.
+- Prefix-cache note: `qwg serve` rejects `--prefix-cache` (`not honoured by qwg serve; qwg run honours it`). With `--warm-cache-limit 1 --ssd-cache-limit 8`, exact replays hit; without them, `cached_tokens` stayed 0 and the replay repeated the full prefill.
+
+| Workload | Cold TTFT | Hot TTFT | Decode | Notes |
+|---|---:|---:|---:|---|
+| ~50K build log + tool call (49,915 prompt, 25 output) | **250.7 s** | **0.96 s** (49,915 cached) | ~29.8 tok/s | Qwegn log: `dflash2=18/27`, `mean=3.57 tok/rnd` |
+| 8K build log (15,767 prompt, 1 output) | **71.3 s** (~221 tok/s prefill) | **0.16 s** (15,767 cached) | — | same request replayed |
+| Code generation (99 prompt, 177 output) | 0.84 s | — | **32.2 tok/s** | 3 generated unittest cases passed |
+| Tool + IAM/SCP smoke | — | — | — | 4/4 PASS; `get_weather` arguments correct |
+
+Plan A reference: 8K decode 39.8–46.4 tok/s; 50K cold prefill about 2.5 min; 48K/49K prefix hits 1.2–2.9 s, decode 35–57 tok/s. Qwegn's hot cache is faster at 50K, but cold prefill and decode are slower on this M4 Air. Qwegn's M5 Max card results (301–433 tok/s DFlash2) do not carry over to this 10-core M4 Air with 32 GB.
+
+Verdict: **No-Go** for this machine. Qwegn CLI, model, draft and cache were removed; only Plan A remains. Revisit only if Qwegn improves M4/32 GB streaming or a resident-memory path fits.
+
+## 9. Not tested on this machine
 
 These were considered but not benchmarked, so they are not part of the comparison table:
 
 - Unsloth MLX 4-bit: same family as Plan B; not downloaded.
-- EXL3 2.5 bpw, Qwegn, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
+- EXL3 2.5 bpw, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
 - llama.cpp + IQ4_XS: a reasonable low-risk baseline, but the tested ISTA IQ3_XXS already showed the Metal attention bottleneck.
 
-## 9. Common lesson
+## 10. Common lesson
 
 On a 32 GB M4 Air, decode is limited by memory bandwidth and draft acceptance more than by nominal bit-width. A smaller or lower-bit checkpoint only wins if the draft still matches the target model; otherwise the loss of acceptance costs more than the bytes saved.

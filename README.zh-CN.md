@@ -12,6 +12,7 @@
 - **看已经排除的路线：** [其他方案](docs/zh-CN/alternatives.md)
 - **看 Strata（Mac Metal）实测：** [能加载，但 8K 卡死 — No-Go](docs/zh-CN/alternatives.md)
 - **看 oMLX 0.8.6rc2 实测：** [oQ4e，8K 只有 20.5 tok/s — No-Go](docs/zh-CN/alternatives.md)
+- **看 Qwegn 0.53.0 实测：** [50K 冷 TTFT 250.7s，代码 32.2 tok/s — No-Go](docs/zh-CN/alternatives.md)
 - **复现数字：** [测评方法](docs/zh-CN/hardware-and-methodology.md) 和 [`results/`](results/)
 - **看 BF16 PLE 实验：** [BF16 PLE 实验](docs/zh-CN/bf16-ple-experiment.md)（没有测到质量/速度收益，未采用）
 
@@ -31,6 +32,8 @@ A 的区间包含原始 1.8.0 基准和 1.8.1 复测；这台无风扇机器会�
 **Strata 0.2.30（Qwen4 Compact，Mac Metal）** 在此表之后实测：能加载，但 2K 只有 17.6 tok/s Decode，8K 卡死 Qwen4 Metal prompt 路径，不构成候选。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 **oMLX 0.8.6rc2（Mac 原生引擎，oQ4e）** 也测了：8K 下 Lightning MTP 只有 20.5 tok/s，DFlash2 16.4 tok/s，因为 34.4GB 模型迫使 PLE 走 SSD；方案 A 是 46.4。oQ3h 只多约 4GB 余量，也解决不了 PLE 瓶颈。详情：[其他方案](docs/zh-CN/alternatives.md)。
+
+**Qwegn 0.53.0（QAT QWP_4 + DFlash2，Apple Silicon 原生）** 也测了 128K：50K 工具任务冷 TTFT **250.7s**，热重放 **0.96s**；8K 冷 **71.3s**，热 **0.16s**；177-token 代码生成 **32.2 tok/s**。工具/IAM/SCP 烟测 4/4 通过，生成的 unittest 也通过，但冷 Prefill 和 Decode 仍慢于方案 A。Qwegn 的 M5 Max 数据不能套到这台 10 核 M4 Air。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 ## 为什么是 A
 
@@ -83,7 +86,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 
 - [硬件与测评方法](docs/zh-CN/hardware-and-methodology.md) · [Hardware & methodology](docs/en/hardware-and-methodology.md)
 - [方案 A 部署与结果](docs/zh-CN/plan-a-qat-splash.md) · [Plan A deployment & results](docs/en/plan-a-qat-splash.md)
-- [其他方案：B/C/G/L1 与草稿](docs/zh-CN/alternatives.md) · [Alternatives](docs/en/alternatives.md)
+- [其他方案：B/C/G/L1、草稿与其他引擎](docs/zh-CN/alternatives.md) · [Alternatives](docs/en/alternatives.md)
 
 ## 模型与引擎
 
@@ -95,8 +98,11 @@ scripts/bench-daily.sh        冷/热基准脚本
 | 方案 B 模型 | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
 | 方案 C 模型 / PLE | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
 | Inco DFlash2 草稿 | <https://www.modelscope.cn/models/incoai/Qwen4-35B-A3B-DFlash2> |
+| Qwegn 模型 | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-QAT-QWP_4> |
+| Qwegn DFlash2 草稿 | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-DFlash2-QWP_4> |
+| Qwegn 引擎 | <https://github.com/qwegnai/qwegn/releases/tag/v0.53.0> |
 
-Sushi 和 Swift 的权重仓库在测试后已删除，原始链接没有保留；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
+Sushi、Swift 和 Qwegn 的权重仓库在测试后已删除；Sushi 和 Swift 的原始链接没有保留，Qwegn 链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
 
 ## 测评范围
 
