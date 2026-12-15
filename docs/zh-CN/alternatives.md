@@ -132,7 +132,34 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 
 结论：**No-Go**。Qwegn CLI、模型、草稿和缓存均已删除，只保留方案 A。等 Qwegn 改善 M4/32GB 流式读取或出现能常驻内存的配置后再看。
 
-## 9. 本机未实测
+## 9. 方案 A 上的 Pi-Agent v4.0 LoRA — Splash 运行时 `--lora`（已实测，No-Go）
+
+- 适配器：<https://huggingface.co/jamesarslan/Qwen4-35B-A3B-Pi-Agent-LoRA> — PEFT `adapter_config.json` + `adapter_model.safetensors`（下载 `162 MiB`；310 个适配模块、620 个 A/B 张量，rank 32、alpha 64）。Splash 1.8.1 的 `serve ... --lora DIR` 已将其载入准备后的模型（存在 `lora/` 目录），所以这是针对方案 A QAT 5.2-bit MLX 的真实运行时 LoRA 测试，不是 GGUF/llama.cpp 路线；不需要 `108 MiB` 的 GGUF LoRA。
+- 配置：方案 A + RadixArk DFlash2，`--max-memory 24G`、`--max-context 256K`、`nvfp4` KV（测试时正在运行的配置）。
+- 方法：两个配置连续各跑一轮；`bench-daily.sh` 测 8K/16K（512 输出），`bench-agent.sh` 测 50K 工具任务、代码生成和工具/IAM/SCP 烟测。单轮无风扇噪声 ±20–40%，但下面的 Prefill/Decode 退化方向一致。
+
+| 测试 | 无 LoRA | + Pi-Agent v4.0 LoRA | 变化 |
+|---|---:|---:|---:|
+| 8K 冷 TTFT | 23.51 s | 36.72 s | +56% |
+| 8K 冷 Prefill | 354 tok/s | 227 tok/s | −36% |
+| 8K 冷 Decode | 47.6 tok/s | 31.2 tok/s | −34% |
+| 8K 热 Decode | 50.0 tok/s | 37.2 tok/s | −26% |
+| 16K 冷 TTFT | 50.82 s | 101.25 s | +99% |
+| 16K 冷 Prefill | 325 tok/s | 163 tok/s | −50% |
+| 16K 冷 Decode | 35.6 tok/s | 30.2 tok/s | −15% |
+| 16K 热 Decode | 32.0 tok/s | 30.5 tok/s | −5% |
+| 50K 工具任务 冷 TTFT | 234.36 s | 316.29 s | +35% |
+| 50K 工具任务 冷 Decode | 31.4 tok/s | 20.9 tok/s | −33% |
+| 50K 工具任务 热 TTFT | 0.38 s | 0.44 s | +16% |
+| 代码生成 Decode | 48.3 tok/s | 46.1 tok/s | −5% |
+| DFlash2 接受率（8K 冷 / 热） | 0.663 / 0.650 | 0.360 / 0.569 | 更低 |
+
+- 质量烟测：两边 `get_weather` 工具调用参数都正确；工具结果回填和 SCP JSON 都通过；IAM 最小权限 JSON 两边都失败（各 3/4 PASS）。代码生成内置检查在单样本中从无 LoRA 的 FAIL 变为有 LoRA 的 PASS，但不能据此认定普遍质量提升。
+- 内存：pressure 8–11%，swap 约 2.0–2.27 GiB，没有 OOM；代价是速度。
+- 原因：Pi-Agent 的 310 个适配模块包含 `mlp.shared_expert.*`；Splash 的 LoRA 路径会把适配后的共享专家放到 GPU 单独执行，可能增加每 token 工作量。适配器确实加载成功；这是推理开销，不是格式失败。
+- 结论：**No-Go**。适配器、准备后的模型目录、KV 缓存和临时文件均已删除；方案 A 已恢复为无 LoRA 的 256K 配置。若重新考虑 Pi-Agent，应走独立的 GGUF + llama.cpp 路线和独立质量评测，而不是在 256K 的方案 A 上常驻运行时 LoRA。
+
+## 10. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：
 
@@ -140,6 +167,6 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - EXL3 2.5 bpw、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
 - llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
 
-## 10. 共同结论
+## 11. 共同结论
 
 在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。

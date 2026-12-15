@@ -13,6 +13,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 - **Read the Strata (Mac Metal) test:** [loads, but 8K stalls — No-Go](docs/en/alternatives.md)
 - **Read the oMLX 0.8.6rc2 test:** [oQ4e, 20.5 tok/s at 8K — No-Go](docs/en/alternatives.md)
 - **Read the Qwegn 0.53.0 test:** [50K cold 250.7 s, code 32.2 tok/s — No-Go](docs/en/alternatives.md)
+- **Read the Pi-Agent v4.0 LoRA test:** [Splash `--lora`: 16K cold TTFT 50.8→101.3 s — No-Go](docs/en/alternatives.md)
 - **Reproduce the numbers:** [Methodology](docs/en/hardware-and-methodology.md) and [`results/`](results/)
 - **Read the BF16 PLE experiment:** [BF16 PLE experiment](docs/en/bf16-ple-experiment.md) (no measurable quality/speed gain; not adopted)
 
@@ -34,6 +35,8 @@ A’s range spans the original 1.8.0 benchmark and a 1.8.1 retest; the fanless m
 **oMLX 0.8.6rc2 (native Mac engine, oQ4e)** was also tested: 8K reaches 20.5 tok/s with Lightning MTP and 16.4 with DFlash2, because the 34.4 GB model forces PLE to SSD; Plan A is 46.4. oQ3h would only add ~4 GB headroom and does not fix the PLE bottleneck. Details: [alternatives](docs/en/alternatives.md).
 
 **Qwegn 0.53.0 (QAT QWP_4 + DFlash2, native Apple Silicon)** was tested at 128K: 50K tool task cold TTFT **250.7 s**, hot replay **0.96 s**; 8K cold **71.3 s**, hot **0.16 s**; 177-token code generation **32.2 tok/s**. Tool/IAM/SCP smoke passed 4/4 and generated unittests passed, but cold prefill and decode are slower than Plan A. Qwegn’s M5 Max numbers do not carry over to this 10-core M4 Air. Details: [alternatives](docs/en/alternatives.md).
+
+**Pi-Agent v4.0 LoRA on Plan A via Splash 1.8.1 `--lora`** was also tested at 256K: the PEFT adapter loaded into the runtime model on the QAT 5.2-bit base, but 8K cold TTFT rose **23.51→36.72 s**, 8K cold decode fell **47.6→31.2 tok/s**, 16K cold TTFT rose **50.82→101.25 s**, and 50K tool cold TTFT rose **234.36→316.29 s**. Tool/IAM/SCP smoke stayed 3/4 (IAM JSON failed in both arms); one code-generation check went FAIL→PASS. Verdict: **No-Go**; the adapter was removed and Plan A restored. Details: [alternatives](docs/en/alternatives.md).
 
 ## Why Plan A
 
@@ -86,7 +89,7 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 
 - [Hardware & methodology](docs/en/hardware-and-methodology.md) · [硬件与测评口径](docs/zh-CN/hardware-and-methodology.md)
 - [Plan A deployment & results](docs/en/plan-a-qat-splash.md) · [方案 A 部署与结果](docs/zh-CN/plan-a-qat-splash.md)
-- [Alternatives: B/C/G/L1, drafts and engines](docs/en/alternatives.md) · [其他方案：B/C/G/L1、草稿与其他引擎](docs/zh-CN/alternatives.md)
+- [Alternatives: B/C/G/L1, drafts, engines and runtime LoRA](docs/en/alternatives.md) · [其他方案：B/C/G/L1、草稿、其他引擎与运行时 LoRA](docs/zh-CN/alternatives.md)
 
 ## Models and engines
 
@@ -101,8 +104,9 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Qwegn model | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-QAT-QWP_4> |
 | Qwegn DFlash2 draft | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-DFlash2-QWP_4> |
 | Qwegn engine | <https://github.com/qwegnai/qwegn/releases/tag/v0.53.0> |
+| Pi-Agent v4.0 LoRA | <https://huggingface.co/jamesarslan/Qwen4-35B-A3B-Pi-Agent-LoRA> |
 
-The Sushi, Swift and Qwegn repositories were removed after testing; the Sushi and Swift original URLs were not retained. Qwegn links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md).
+The Sushi, Swift, Qwegn and Pi-Agent test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. Qwegn and Pi-Agent links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md).
 
 ## Measurement scope
 

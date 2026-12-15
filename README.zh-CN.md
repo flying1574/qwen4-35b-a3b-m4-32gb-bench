@@ -13,6 +13,7 @@
 - **看 Strata（Mac Metal）实测：** [能加载，但 8K 卡死 — No-Go](docs/zh-CN/alternatives.md)
 - **看 oMLX 0.8.6rc2 实测：** [oQ4e，8K 只有 20.5 tok/s — No-Go](docs/zh-CN/alternatives.md)
 - **看 Qwegn 0.53.0 实测：** [50K 冷 TTFT 250.7s，代码 32.2 tok/s — No-Go](docs/zh-CN/alternatives.md)
+- **看 Pi-Agent v4.0 LoRA 实测：** [Splash `--lora`：16K 冷 TTFT 50.8→101.3s — No-Go](docs/zh-CN/alternatives.md)
 - **复现数字：** [测评方法](docs/zh-CN/hardware-and-methodology.md) 和 [`results/`](results/)
 - **看 BF16 PLE 实验：** [BF16 PLE 实验](docs/zh-CN/bf16-ple-experiment.md)（没有测到质量/速度收益，未采用）
 
@@ -34,6 +35,8 @@ A 的区间包含原始 1.8.0 基准和 1.8.1 复测；这台无风扇机器会�
 **oMLX 0.8.6rc2（Mac 原生引擎，oQ4e）** 也测了：8K 下 Lightning MTP 只有 20.5 tok/s，DFlash2 16.4 tok/s，因为 34.4GB 模型迫使 PLE 走 SSD；方案 A 是 46.4。oQ3h 只多约 4GB 余量，也解决不了 PLE 瓶颈。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 **Qwegn 0.53.0（QAT QWP_4 + DFlash2，Apple Silicon 原生）** 也测了 128K：50K 工具任务冷 TTFT **250.7s**，热重放 **0.96s**；8K 冷 **71.3s**，热 **0.16s**；177-token 代码生成 **32.2 tok/s**。工具/IAM/SCP 烟测 4/4 通过，生成的 unittest 也通过，但冷 Prefill 和 Decode 仍慢于方案 A。Qwegn 的 M5 Max 数据不能套到这台 10 核 M4 Air。详情：[其他方案](docs/zh-CN/alternatives.md)。
+
+**方案 A 通过 Splash 1.8.1 `--lora` 加载 Pi-Agent v4.0 LoRA** 也测了 256K：PEFT 适配器能载入 QAT 5.2-bit 运行时模型，但 8K 冷 TTFT 从 **23.51s 升到 36.72s**，8K 冷 Decode 从 **47.6 降到 31.2 tok/s**，16K 冷 TTFT 从 **50.82s 升到 101.25s**，50K 工具冷 TTFT 从 **234.36s 升到 316.29s**。工具/IAM/SCP 烟测两边都是 3/4（IAM JSON 两边均失败）；一个代码生成内置检查从 FAIL 变成 PASS。结论：**No-Go**；适配器已删除，方案 A 恢复。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 ## 为什么是 A
 
@@ -86,7 +89,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 
 - [硬件与测评方法](docs/zh-CN/hardware-and-methodology.md) · [Hardware & methodology](docs/en/hardware-and-methodology.md)
 - [方案 A 部署与结果](docs/zh-CN/plan-a-qat-splash.md) · [Plan A deployment & results](docs/en/plan-a-qat-splash.md)
-- [其他方案：B/C/G/L1、草稿与其他引擎](docs/zh-CN/alternatives.md) · [Alternatives](docs/en/alternatives.md)
+- [其他方案：B/C/G/L1、草稿、其他引擎与运行时 LoRA](docs/zh-CN/alternatives.md) · [Alternatives](docs/en/alternatives.md)
 
 ## 模型与引擎
 
@@ -101,8 +104,9 @@ scripts/bench-daily.sh        冷/热基准脚本
 | Qwegn 模型 | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-QAT-QWP_4> |
 | Qwegn DFlash2 草稿 | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-DFlash2-QWP_4> |
 | Qwegn 引擎 | <https://github.com/qwegnai/qwegn/releases/tag/v0.53.0> |
+| Pi-Agent v4.0 LoRA | <https://huggingface.co/jamesarslan/Qwen4-35B-A3B-Pi-Agent-LoRA> |
 
-Sushi、Swift 和 Qwegn 的权重仓库在测试后已删除；Sushi 和 Swift 的原始链接没有保留，Qwegn 链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
+Sushi、Swift、Qwegn 和 Pi-Agent 的测试产物在测试后已删除；Sushi 和 Swift 的原始链接没有保留，Qwegn 和 Pi-Agent 链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
 
 ## 测评范围
 

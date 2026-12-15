@@ -132,7 +132,34 @@ Plan A reference: 8K decode 39.8–46.4 tok/s; 50K cold prefill about 2.5 min; 4
 
 Verdict: **No-Go** for this machine. Qwegn CLI, model, draft and cache were removed; only Plan A remains. Revisit only if Qwegn improves M4/32 GB streaming or a resident-memory path fits.
 
-## 9. Not tested on this machine
+## 9. Pi-Agent v4.0 LoRA on Plan A — Splash runtime `--lora` (tested, No-Go)
+
+- Adapter: <https://huggingface.co/jamesarslan/Qwen4-35B-A3B-Pi-Agent-LoRA> — PEFT `adapter_config.json` + `adapter_model.safetensors` (`162 MiB` download; 310 adapted modules, 620 A/B tensors, rank 32, alpha 64). Splash 1.8.1 `serve ... --lora DIR` loaded it into the prepared model (`lora/` directory present), so this was a real runtime-LoRA test against Plan A QAT 5.2-bit MLX, not the GGUF/llama.cpp route. The `108 MiB` GGUF LoRA was not needed.
+- Setup: Plan A + RadixArk DFlash2, `--max-memory 24G`, `--max-context 256K`, `nvfp4` KV (the configuration running at test time).
+- Method: one round per arm, back-to-back; `bench-daily.sh` at 8K/16K (512 output) and `bench-agent.sh` (50K tool task, code generation, tool/IAM/SCP smoke). Single-round fanless noise is ±20–40%, but the Prefill/Decode regressions below were consistent.
+
+| Test | No LoRA | + Pi-Agent v4.0 LoRA | Change |
+|---|---:|---:|---:|
+| 8K cold TTFT | 23.51 s | 36.72 s | +56% |
+| 8K cold prefill | 354 tok/s | 227 tok/s | −36% |
+| 8K cold decode | 47.6 tok/s | 31.2 tok/s | −34% |
+| 8K hot decode | 50.0 tok/s | 37.2 tok/s | −26% |
+| 16K cold TTFT | 50.82 s | 101.25 s | +99% |
+| 16K cold prefill | 325 tok/s | 163 tok/s | −50% |
+| 16K cold decode | 35.6 tok/s | 30.2 tok/s | −15% |
+| 16K hot decode | 32.0 tok/s | 30.5 tok/s | −5% |
+| 50K tool task cold TTFT | 234.36 s | 316.29 s | +35% |
+| 50K tool task cold decode | 31.4 tok/s | 20.9 tok/s | −33% |
+| 50K tool task hot TTFT | 0.38 s | 0.44 s | +16% |
+| Code generation decode | 48.3 tok/s | 46.1 tok/s | −5% |
+| DFlash2 acceptance (8K cold / hot) | 0.663 / 0.650 | 0.360 / 0.569 | lower |
+
+- Quality smoke: `get_weather` tool-call arguments were correct in both arms; tool-result fill and SCP JSON passed in both; IAM minimum-privilege JSON failed in both (3/4 PASS each). The code-generation benchmark's built-in check reported FAIL without LoRA and PASS with LoRA in this single sample; that does not establish a general quality gain.
+- Memory: pressure 8–11%, swap ~2.0–2.27 GiB, no OOM; the cost was speed.
+- Cause: Pi-Agent's 310 adapted modules include `mlp.shared_expert.*`; Splash's LoRA path runs adapted shared experts separately on the GPU, which can add work per token. The adapter loaded successfully; this is inference overhead, not a format failure.
+- Verdict: **No-Go** on this 32 GB M4 Air. Adapter, prepared model directory, KV cache and temporary files were removed; Plan A was restored to 256K without LoRA. If Pi-Agent is revisited, use the separate GGUF + llama.cpp route and an independent quality suite, not runtime LoRA on the 256K Plan A configuration.
+
+## 10. Not tested on this machine
 
 These were considered but not benchmarked, so they are not part of the comparison table:
 
@@ -140,6 +167,6 @@ These were considered but not benchmarked, so they are not part of the compariso
 - EXL3 2.5 bpw, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
 - llama.cpp + IQ4_XS: a reasonable low-risk baseline, but the tested ISTA IQ3_XXS already showed the Metal attention bottleneck.
 
-## 10. Common lesson
+## 11. Common lesson
 
 On a 32 GB M4 Air, decode is limited by memory bandwidth and draft acceptance more than by nominal bit-width. A smaller or lower-bit checkpoint only wins if the draft still matches the target model; otherwise the loss of acceptance costs more than the bytes saved.
