@@ -11,6 +11,11 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 | `plan-a-kv-nvfp4.tsv` | Plan A，8K，`nvfp4` KV，3 轮 |
 | `plan-a-kv-int8.tsv` | Plan A，8K，`int8` KV，3 轮 |
 | `plan-a-tuning.tsv` | 256K A/B：基线 vs PLE 缓存 vs `--state-format bf16`；增加了 `config` 列 |
+| `plan-a-tuning-1.8.2-default.tsv` | Splash 1.8.2 调优基线：256K、8K、单轮，512 输出 |
+| `plan-a-tuning-1.8.2-ple-file-cache.tsv` | Splash 1.8.2 `--ple-file-cache on`：256K、8K、单轮，512 输出 |
+| `plan-a-tuning-1.8.2-weights-auto.tsv` | Splash 1.8.2 `--weights auto`：256K、8K、单轮，512 输出 |
+| `plan-a-tuning-1.8.2-128k.tsv` | Splash 1.8.2 `--max-context 128K`：8K、单轮，512 输出 |
+| `plan-a-tuning-1.8.2-no-ssd-cache.tsv` | Splash 1.8.2 `--max-cache-disk 0`（关闭 SSD 缓存）：128K、8K、单轮，512 输出 |
 
 列含义：`size_k, round, kind (cold/hot), prompt_tokens, cached_tokens, completion, ttft_s, prefill_tps, decode_tps, total_s, drafted, accepted, accept_rate, pressure, swap`。
 

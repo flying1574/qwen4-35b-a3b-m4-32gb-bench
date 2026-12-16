@@ -127,6 +127,27 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 
 实际结论：**日常启动不要加这些调优参数**。这台无风扇 M4 已经接近带宽/量化上限。
 
+### Splash 1.8.2 复测（Phollama 思路，8K 筛选，单轮）
+
+参考 Phollama 的持久 Radix KV、MoE 专家缓存、文件缓存和线程余量思路，在 Splash 1.8.2 上逐一验证可对应的参数。每项都重启服务并使用隔离缓存目录，原始 `cache/splash` 未改动；除 `128K` 行外均为 256K、8K prompt、512 输出、单轮。筛选阶段没有候选超过基线，因此未继续做 32K/64K 多轮验证。
+
+| 配置 | 冷 TTFT / Prefill / Decode | 热 TTFT / Decode | 专家槽位 | 结论 |
+|---|---:|---:|---:|---|
+| 默认基线 | 21.91 s / 380 tok/s / 50.5 tok/s | 0.10 s / 54.6 tok/s | 9,090 | 基线 |
+| `--ple-file-cache on` | 22.38 s / 372 / 46.6 | 0.10 s / 48.4 | 9,090 | 文件缓存生效（约 12.8GB）但无收益 |
+| `--weights auto` | 22.24 s / 374 / 49.1 | 0.10 s / 53.0 | 9,090 | 16-bit 投影转 Q8_0；无收益且增加质量风险 |
+| `--max-context 128K` | 22.28 s / 374 / 46.1 | 0.10 s / 58.4 | 9,142 | 多 52 个专家槽，冷速度无收益；热 Decode 是单样本波动 |
+| `--max-cache-disk 0` | 22.46 s / 371 / 44.0 | 0.17 s / 53.7 | 7,886→8,234 | 更差；失去持久缓存且专家槽减少 |
+| `--expert-memory 19G` | 启动失败 | — | — | 强制加载全部 10,240 专家，上下文上限 32,753，无法满足 256K |
+| `--expert-memory 18G` | 启动失败 | — | 9,478 | PLE 缓存降到 16 MiB（1 行），上下文上限 90,097，无法满足 256K |
+
+补充：
+
+- Splash 没有 Phollama 的 `--threads` 参数；`--gpu-share` 只是主动降 GPU 占空比，不是提速选项。
+- `--sparse-kv-memory` 只影响溢写到 SSD 的长上下文 KV；日常 100K/128K 请求仍在常驻 KV 内，未纳入本轮筛选。
+- `--cache-history-spacing` 影响长对话编辑/分支后的重算范围，不改变单次请求速度。
+- 原始数据：`results/plan-a-tuning-1.8.2-default.tsv`、`-ple-file-cache.tsv`、`-weights-auto.tsv`、`-128k.tsv`、`-no-ssd-cache.tsv`；早期 1.8.0 数据仍为 `results/plan-a-tuning.tsv`。
+
 ## 7. 真实 Agent 使用
 
 48–86K 真实 prompt、12 个 tools、`reasoning_effort` high/xhigh：

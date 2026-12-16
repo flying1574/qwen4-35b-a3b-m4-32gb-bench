@@ -127,6 +127,27 @@ All experiments used 256K context and 512 output; each configuration was restart
 
 Practical implication: **do not add tuning flags to the daily launch**. The model is already close to the bandwidth/quantization ceiling of this fanless M4.
 
+### Splash 1.8.2 retest (Phollama ideas, 8K screen, one round)
+
+Following Phollama's persistent Radix KV, MoE expert cache, file-cache and thread-headroom ideas, we tested the corresponding Splash 1.8.2 options one at a time. Every run restarted the server with an isolated cache directory; the original `cache/splash` was untouched. All rows used 256K context (except the `128K` row), an 8K prompt, 512 output tokens and one round. No candidate beat the baseline in the screen, so 32K/64K multi-round validation was not run.
+
+| Configuration | Cold TTFT / Prefill / Decode | Hot TTFT / Decode | Expert slots | Verdict |
+|---|---:|---:|---:|---|
+| Default baseline | 21.91 s / 380 tok/s / 50.5 tok/s | 0.10 s / 54.6 tok/s | 9,090 | baseline |
+| `--ple-file-cache on` | 22.38 s / 372 / 46.6 | 0.10 s / 48.4 | 9,090 | file cache active (~12.8GB), no gain |
+| `--weights auto` | 22.24 s / 374 / 49.1 | 0.10 s / 53.0 | 9,090 | 16-bit projections became Q8_0; no gain and quality risk |
+| `--max-context 128K` | 22.28 s / 374 / 46.1 | 0.10 s / 58.4 | 9,142 | +52 expert slots, no cold gain; hot Decode is one-sample noise |
+| `--max-cache-disk 0` | 22.46 s / 371 / 44.0 | 0.17 s / 53.7 | 7,886→8,234 | worse; loses persistent cache and fewer expert slots |
+| `--expert-memory 19G` | failed to start | — | — | loads all 10,240 experts (19,201 MiB), context capped at 32,753; cannot hold 256K |
+| `--expert-memory 18G` | failed to start | — | 9,478 | PLE cache collapses to 16 MiB (1 row), context capped at 90,097; cannot hold 256K |
+
+Notes:
+
+- Splash has no Phollama-style `--threads` option; `--gpu-share` only deliberately throttles the GPU and is not a speed option.
+- `--sparse-kv-memory` only affects long-context KV spilled to SSD; daily 100K/128K requests stay in resident KV and were not included in this screen.
+- `--cache-history-spacing` changes recomputation after conversation edits/branches, not single-request speed.
+- Raw rows: `results/plan-a-tuning-1.8.2-default.tsv`, `-ple-file-cache.tsv`, `-weights-auto.tsv`, `-128k.tsv`, `-no-ssd-cache.tsv`; the earlier 1.8.0 data remains `results/plan-a-tuning.tsv`.
+
 ## 7. Real agent use
 
 With 48–86K real prompts, 12 tools and `reasoning_effort` high/xhigh:
