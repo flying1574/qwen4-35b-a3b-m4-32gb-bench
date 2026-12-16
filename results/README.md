@@ -8,6 +8,8 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 | `plan-a-1.8.2-256k.tsv` | Plan A，Splash 1.8.2，256K 手动上下文，8K–64K，3 轮，512 输出；冷/热、TTFT、Prefill、Decode、接受率与内存压力 |
 | `oxil-0.1.7-qat5.2-24g.tsv` | OXIL 0.1.7 加载方案 A QAT 5.2-bit + RadixArk DFlash2；8K/32K/64K/128K 单轮，512 输出，`reasoning_effort=high`，24G ceiling、TQ4 KV、PLE mmap、MTP off |
 | `litert-q3-daily.tsv` | LiteRT-LM 0.21.0.dev20261213 + Qwen4 Q3 Balanced；8K/16K/32K/64K/128K 单轮，512 输出，`reasoning_effort=none`；冷=新会话，热=同会话追加多轮 KV；TTFT/Prefill/Decode/RSS/swap |
+| `anemll-forge-iq2s-daily.tsv` | Anemll Forge 0.2.1（qwen4-35B）+ GSQ-RCO IQ2_S + ANE ShExp + MTP5；8K/32K/64K 单轮，512 输出，`reasoning_effort=none`，128K 上下文；TTFT/Prefill/Decode/内存空闲百分比/swap |
+| `anemll-forge-quality.json` | Anemll Forge 工具调用（read_file、s3_list_objects）、IAM 策略 JSON、Go 越界修复功能烟测；4/4 通过（关闭思考，足够输出预算） |
 | `plan-a-kv-nvfp4.tsv` | Plan A，8K，`nvfp4` KV，3 轮 |
 | `plan-a-kv-int8.tsv` | Plan A，8K，`int8` KV，3 轮 |
 | `plan-a-tuning.tsv` | 256K A/B：基线 vs PLE 缓存 vs `--state-format bf16`；增加了 `config` 列 |
@@ -23,4 +25,6 @@ OXIL 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, compl
 
 LiteRT 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, completion, reasoning_tokens, finish_reason, ttft_s, prefill_tps, decode_tps, total_s, pressure, swap, rss_mb, rc`。
 
-128K/256K 长上下文样本和其他方案大多是用单独的一次性脚本测的，数字记录在文档里，不在这些 TSV 中；OXIL 和 LiteRT 的原始单轮样本已列入上表。
+Anemll 原始行使用：`size_k, round, kind, prompt_tokens, completion, reasoning_tokens, ttft_s, prefill_tps, decode_tps, total_s, pressure, swap`（`pressure` 列为 `memory_pressure -Q` 的系统空闲百分比）。
+
+128K/256K 长上下文样本和其他方案大多是用单独的一次性脚本测的，数字记录在文档里，不在这些 TSV 中；OXIL、LiteRT 和 Anemll 的原始单轮样本已列入上表。

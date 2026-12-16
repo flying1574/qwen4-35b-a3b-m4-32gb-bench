@@ -16,6 +16,7 @@
 - **看 Pi-Agent v4.0 LoRA 实测：** [Splash `--lora`：16K 冷 TTFT 50.8→101.3s — No-Go](docs/zh-CN/alternatives.md)
 - **看 OXIL 0.1.7 实测：** [能加载 QAT 5.2-bit，但 8K Decode 24.0 vs 49.6 tok/s、128K 硬内存压力 — No-Go](docs/zh-CN/alternatives.md)
 - **看 LiteRT-LM Q3 实测：** [能跑 128K 和事实检索，但 Decode 19–25 tok/s vs 方案 A 28–50 — No-Go](docs/zh-CN/alternatives.md)
+- **看 Anemll Forge 0.2.1 实测：** [8K→64K Decode 24.3→6.5 tok/s，工具/IAM/Go 4/4 — No-Go](docs/zh-CN/alternatives.md)
 - **复现数字：** [测评方法](docs/zh-CN/hardware-and-methodology.md) 和 [`results/`](results/)
 - **看 BF16 PLE 实验：** [BF16 PLE 实验](docs/zh-CN/bf16-ple-experiment.md)（没有测到质量/速度收益，未采用）
 
@@ -31,6 +32,7 @@
 | — | 方案 A 换 Inco DFlash2 草稿 | 41.9 / 49.4 | — | — | ❌ 仅换草稿，更慢 |
 | — | OXIL 0.1.7 + 现有 QAT 5.2-bit + RadixArk DFlash2 | 24.0 / 24.2 | — | 21.9 GiB 空闲 | ❌ 更慢，已删除 |
 | — | LiteRT-LM 0.21 Qwen4 Q3 Balanced（单文件 `.litertlm`） | 24.8 / 25.0 | 23.0 / 22.7 | 14.1 GiB GPU + PLE SSD | ❌ 更慢，已删除 |
+| — | Anemll Forge 0.2.1 + GSQ-RCO IQ2_S + ANE ShExp + MTP5 | 24.3 / 23.4 | — | 0.3–1.5 GiB dirty（mmap/UBC） | ❌ 更慢，已删除 |
 
 A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这台无风扇机器会话间波动 ±20–40%，不要拿单次样本跨版本比较。1.8.2 复测使用 256K 手动模式、24G 预算和默认并发；原始行在 `results/plan-a-1.8.2-256k.tsv`。口径：512 输出 token、`temperature=0`。“冷/热”是首次请求 vs 立刻用相同前缀缓存重放（LiteRT 的热数据是同一会话追加一轮，即多轮 KV 复用）。完整分尺寸表、TTFT、prefill、接受率和注意事项在详细文档里。这台无风扇机器单次波动 ±20–40%，单条样本只看趋势，不当分数。
 
@@ -46,6 +48,8 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 **OXIL 0.1.7 加载方案 A 现有 QAT 5.2-bit + RadixArk DFlash2**：权重能载入（`qwen4_moe`，DFlash2 开启、MTP 关闭），工具调用、IAM JSON 与代码生成烟测通过；但按 24 GiB 上限运行时，8K 冷 Decode 只有 **24.0 vs 49.6 tok/s**，32K **20.7 vs 34.7**，64K **19.4 vs 36.7**，128K **18.4 vs 27.8 tok/s**。128K 冷 TTFT 为 **761.5s**，且触发 `status=degraded` / `memory_pressure=hard`，swap 达 3.36GB。结论：在这台 32GB M4 Air 上 **No-Go**；OXIL 及其依赖已清理，方案 A 恢复。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 **LiteRT-LM 0.21 + Qwen4 Q3 Balanced** 通过原生 Metal 成功加载，128K 会话缓存检索、工具调用和代码生成通过，内存也稳定（加载后系统空闲约 30%，swap 不增长）；但即使关闭思考（`reasoning_effort=none`）仍全面慢于方案 A：8K 冷 Decode **24.8 vs 49.6 tok/s**，16K **23.0 vs 45.7**，64K **21.1 vs 36.7**，128K **19.0 vs 27.8**（冷 TTFT **826.3s vs 418.2s**）。当前模型没有投机解码。结论：在这台 32GB M4 Air 上作为方案 A 替代品 **No-Go**；模型和运行时已清理。详情：[其他方案](docs/zh-CN/alternatives.md)。
+
+**Anemll Forge 0.2.1（Qwen4-35B-A3B GSQ-RCO IQ2_S + ANE ShExp + MTP5）** 加载 26.99GB 权重约 20 秒（含一次性 ANE 编译），通过 zero-copy mmap/UBC 保持较低 dirty 占用（0.3–1.5GiB，swap 稳定约 886MiB，系统空闲 38–90%）；关闭思考时工具/IAM/Go 烟测 4/4 通过。但在这台 10 核 M4 Air（Metal 4 NAX=0）上 Decode 从 **8K 24.3 tok/s 降到 32K 13.5、64K 6.5**（方案 A：49.6 / 34.7 / 36.7），冷 TTFT 为 **36.1 / 208.0 / 608.8 秒**（方案 A：22.3 / 121.7 / 259.9 秒）。64K 结果已经足够判定，128K 未再测。结论：**No-Go**；引擎和 27GB 模型已删除。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 ## 为什么是 A
 
@@ -116,8 +120,10 @@ scripts/bench-daily.sh        冷/热基准脚本
 | Pi-Agent v4.0 LoRA | <https://huggingface.co/jamesarslan/Qwen4-35B-A3B-Pi-Agent-LoRA> |
 | OXIL 引擎 | <https://github.com/zach0028/oxil/releases/tag/v0.1.7> |
 | LiteRT-LM Qwen4 Q3 Balanced | <https://huggingface.co/litert-community/Qwen4-35B-A3B> |
+| Anemll Forge 引擎（qwen4-35B 分支） | <https://github.com/Anemll/anemll-forge/tree/qwen4-35B> |
+| Anemll Forge Qwen4 权重 | <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> |
 
-Sushi、Swift、Qwegn、Pi-Agent、OXIL 和 LiteRT 的测试产物在测试后已删除；Sushi 和 Swift 的原始链接没有保留，Qwegn、Pi-Agent、OXIL 和 LiteRT 链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
+Sushi、Swift、Qwegn、Pi-Agent、OXIL、LiteRT 和 Anemll 的测试产物在测试后已删除；Sushi 和 Swift 的原始链接没有保留，Qwegn、Pi-Agent、OXIL、LiteRT 和 Anemll 链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
 
 
 

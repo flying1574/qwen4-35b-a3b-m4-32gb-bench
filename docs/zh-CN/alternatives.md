@@ -200,7 +200,26 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 限制：每个尺寸 1 轮而不是 3 轮；16K 为后来补测的 1 轮；没有测视觉；没有测 256K（128K 冷 Prefill 已耗时 826 秒）；该构建没有投机解码；方案 A 基线来自另一天。
 - 结论：在这台 32GB M4 Air 上作为方案 A 替代品 **No-Go**。它能运行、支持 128K 检索与工具，内存也稳定，但 Decode 约为方案 A 的一半，128K 冷 Prefill 慢约 2 倍，高思考+512 输出可能没有任何回答。模型、uv 工具/Python 运行时、LiteRT-LM 包和缓存均已删除；方案 A 及其 24G 缓存未改动。原始行：`results/litert-q3-daily.tsv`。
 
-## 12. 本机未实测
+## 12. Anemll Forge 0.2.1 — Qwen4-35B-A3B GSQ-RCO IQ2_S + ANE ShExp + MTP5（已实测，No-Go）
+
+- 引擎：<https://github.com/Anemll/anemll-forge/tree/qwen4-35B>，分支提交 `01eb6cf`（0.2.1 版本，2026-12-16）；Swift release 构建 headless server，参数 `ANEMLL_FORGE_DATA_DIR=models/anemll-qwen4 ANEMLL_SERVER_PORT=18802 ANEMLL_SERVER_LAN=0 ANEMLL_CTX=131072 ./build/anemll/anemll-headless`。
+- 权重：<https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE>（`qwen4-35B` 资源）；共约 27GB：`Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf`（13.39GB）、`Qwen4-35B-A3B-engram-IQ4_NL.gguf_file`（11.52GB PLE）、`mtp-Qwen4-35B-A3B-Q4_K.gguf`（1.58GB）、`small_weights.bin`（491MiB）以及 `ane_universal_shexp40_int8/shexp_all40_t6.aimodel`（126MB ANE 共享专家包）。主模型和小文件来自模型镜像并校验了仓库 SHA-256。
+- 运行时：Apple M4 `h16g`，Mode-1 ANE **40L Shared Expert**，Metal 4 GPU 但 **NAX=0**（这台 10 核 M4 Air 没有 Metal 4 NAX），128K 上下文，fp16 QSA KV（约 2.8GB），MTP5 `Q4_K` 草稿，Resident MoE 预设（`SLRU 10240/10240` 槽位），41×256 专家和 PLE 均为 zero-copy mmap。首次加载含一次性 CoreAI ANE 编译约 20 秒；之后启动 3.41 秒。
+- 口径：与 `bench-daily.sh` 相同的生成日志语料；512 输出、`temperature=0`、流式、`reasoning_effort=none`；每个尺寸 1 轮；冷=唯一 nonce，热=同一请求立即重放。16K 和 128K 未跑（64K 已足够判定）。
+
+| 输入 | Anemll 冷 TTFT | 冷 Prefill | 冷 Decode | 热 TTFT / Decode | 方案 A 冷 TTFT / Decode |
+|---|---:|---:|---:|---:|---:|
+| 8K | 36.06 s | 231 tok/s | **24.3 tok/s** | 0.11 s / 23.4 | 22.29 s / 49.6 |
+| 32K | 208.04 s | 159 tok/s | **13.5 tok/s** | 0.20 s / 11.3 | 121.69 s / 34.7 |
+| 64K | 608.76 s | 108 tok/s | **6.5 tok/s** | 0.33 s / 6.6 | 259.94 s / 36.7 |
+
+- 内存：服务报告的 dirty footprint 仅 0.3–1.5GiB（MoE/PLE 走 zero-copy mmap/UBC）；系统空闲内存 38–90%，swap 稳定在约 886MiB，较长运行 thermal 从 `nominal` 变为 `fair`。内存比方案 A（空闲约 14%）轻得多，但速度是失败点。
+- 投机/遥测：`/health` 显示 MTP5 `tokens_per_call` 在 8K/32K/64K 分别为 1.83 / 1.93 / 1.94；在这台没有 Metal 4 NAX 的 10 核 M4 上，实际 Decode 仍随上下文迅速崩塌。
+- 功能烟测：关闭思考且输出预算充足时 4/4 通过：`read_file` 返回 `{"path":"services/billing/iam-policy.json"}`；`s3_list_objects` 返回正确 bucket/prefix；IAM JSON 正确指出 `DangerousAdmin`、`iam:PassRole`、`ec2:RunInstances`、`*`、resource `*`；Go 前缀和 panic 用 `i < len(s)` 正确修复。`reasoning_effort=high` 且 `max_tokens=256` 时思考吃光预算，正文为空（和其他运行时一样的预算限制）。原始结果：`results/anemll-forge-iq2s-daily.tsv`、`results/anemll-forge-quality.json`。
+- 限制：每个尺寸 1 轮；未测 16K/128K/256K；质量测试是仓库上下文烟测，不是完整 Agent 基准；未测视觉。
+- 结论：作为这台 32GB M4 Air 的方案 A 替代品 **No-Go**。它 8K 就已经更慢（Decode 24.3 vs 49.6 tok/s；冷 TTFT 36.1 vs 22.3 秒），32K/64K 进一步恶化（Decode 13.5/6.5 vs 34.7/36.7；冷 TTFT 208/609 vs 122/260 秒），虽然内存表现很好且功能烟测通过。Anemll Forge 源码/构建、27GB 权重和 ANE 缓存已删除；方案 A 已恢复。
+
+## 13. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：
 
@@ -208,6 +227,6 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - EXL3 2.5 bpw、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
 - llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
 
-## 13. 共同结论
+## 14. 共同结论
 
 在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。

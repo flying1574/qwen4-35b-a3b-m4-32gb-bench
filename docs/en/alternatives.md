@@ -200,7 +200,26 @@ Verdict: **No-Go** for this machine. Qwegn CLI, model, draft and cache were remo
 - Limits: one round per size rather than three; 16K was added as a single round; no vision test; no 256K test (128K cold prefill already took 826 s); no speculative decoding available in this build; Plan A baseline was measured on another day.
 - Verdict: **No-Go** as a Plan A replacement on this 32 GB M4 Air. It runs, supports 128K retrieval and tools, and has stable memory, but decode is about half of Plan A, 128K cold TTFT is ~2x slower, and high-thinking 512-token requests can return no answer. The model, uv tool/Python runtime, LiteRT-LM package and caches were removed; Plan A and its 24G cache were not modified. Raw rows: `results/litert-q3-daily.tsv`.
 
-## 12. Not tested on this machine
+## 12. Anemll Forge 0.2.1 — Qwen4-35B-A3B GSQ-RCO IQ2_S + ANE ShExp + MTP5 (tested, No-Go)
+
+- Engine: <https://github.com/Anemll/anemll-forge/tree/qwen4-35B>, branch commit `01eb6cf` (version 0.2.1, 2026-12-16); headless server built with Swift release and run with `ANEMLL_FORGE_DATA_DIR=models/anemll-qwen4 ANEMLL_SERVER_PORT=18802 ANEMLL_SERVER_LAN=0 ANEMLL_CTX=131072 ./build/anemll/anemll-headless`.
+- Weights: <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> (`qwen4-35B` assets); ~27 GB total: `Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf` (13.39 GB), `Qwen4-35B-A3B-engram-IQ4_NL.gguf_file` (11.52 GB PLE), `mtp-Qwen4-35B-A3B-Q4_K.gguf` (1.58 GB), `small_weights.bin` (491 MiB), and `ane_universal_shexp40_int8/shexp_all40_t6.aimodel` (126 MB ANE shared-expert bundle). Main and small files came from ModelScope/HF, verified against the repository SHA-256 values.
+- Runtime: Apple M4 `h16g`, Mode-1 ANE **40L Shared Expert**, Metal 4 GPU with **NAX=0** (this 10-core M4 Air has no Metal 4 NAX), 128K context, fp16 QSA KV (~2.8 GB), MTP5 `Q4_K` draft, Resident MoE preset (`SLRU 10240/10240` slots), zero-copy mmap for 41×256 experts and mmap PLE. First load and one-time CoreAI ANE compile finished in ~20 s; subsequent boot was 3.41 s.
+- Method: same generated log corpus as `bench-daily.sh`; 512 output, `temperature=0`, streaming, `reasoning_effort=none`; one round per size; cold = unique nonce, hot = identical request replayed immediately. 16K and 128K were not run (64K already decisive).
+
+| Input | Anemll cold TTFT | Cold prefill | Cold decode | Hot TTFT / decode | Plan A cold TTFT / decode |
+|---|---:|---:|---:|---:|---:|
+| 8K | 36.06 s | 231 tok/s | **24.3 tok/s** | 0.11 s / 23.4 | 22.29 s / 49.6 |
+| 32K | 208.04 s | 159 tok/s | **13.5 tok/s** | 0.20 s / 11.3 | 121.69 s / 34.7 |
+| 64K | 608.76 s | 108 tok/s | **6.5 tok/s** | 0.33 s / 6.6 | 259.94 s / 36.7 |
+
+- Memory: server-reported dirty footprint was 0.3–1.5 GiB because MoE/PLE weights are zero-copy mmap/UBC; system memory free was 38–90%, swap stayed flat at ~886 MiB, thermal moved `nominal` → `fair` during longer runs. Memory was much lighter than Plan A (~14% free), but speed was the failure.
+- Speculation/telemetry: `/health` reported MTP5 `tokens_per_call` 1.83 at 8K, 1.93 at 32K, 1.94 at 64K; effective decode still collapsed with context on this 10-core M4 without Metal 4 NAX.
+- Functional smoke: 4/4 with thinking off and sufficient output budget: `read_file` tool call returned `{"path":"services/billing/iam-policy.json"}`; `s3_list_objects` returned the correct bucket/prefix; IAM JSON identified `DangerousAdmin`, `iam:PassRole`, `ec2:RunInstances`, `*`, resource `*`; Go prefix-sum panic was fixed with `i < len(s)` and returned correct values. With `reasoning_effort=high` and `max_tokens=256`, reasoning consumed the budget and visible content was empty (same budget caveat seen in other runtimes). Raw results: `results/anemll-forge-iq2s-daily.tsv`, `results/anemll-forge-quality.json`.
+- Limits: one round per size; no 16K/128K/256K benchmark; quality prompt was a repository-context smoke suite, not a full Agent benchmark; no vision.
+- Verdict: **No-Go** as a Plan A replacement on this 32 GB M4 Air. It is already slower at 8K (decode 24.3 vs 49.6 tok/s; cold TTFT 36.1 vs 22.3 s) and degrades sharply at 32K/64K (decode 13.5/6.5 vs 34.7/36.7; cold TTFT 208/609 vs 122/260 s), despite excellent memory behavior and passing functional smoke checks. The Anemll Forge source/build, 27 GB weights and ANE caches were removed; Plan A was restored.
+
+## 13. Not tested on this machine
 
 These were considered but not benchmarked, so they are not part of the comparison table:
 
@@ -208,7 +227,7 @@ These were considered but not benchmarked, so they are not part of the compariso
 - EXL3 2.5 bpw, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
 - llama.cpp + IQ4_XS: a reasonable low-risk baseline, but the tested ISTA IQ3_XXS already showed the Metal attention bottleneck.
 
-## 13. Common lesson
+## 14. Common lesson
 
 
 

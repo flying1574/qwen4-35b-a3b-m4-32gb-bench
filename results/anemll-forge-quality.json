@@ -1,0 +1,26 @@
+{
+  "engine": "Anemll Forge 0.2.1 (branch qwen4-35B, commit 01eb6cf)",
+  "config": "MacBook Air M4 32GB; Apple M4 h16g; Mode-1 ANE 40L Shared Expert + Metal 4 GPU (NAX=0); 128K context; fp16 KV; Resident MoE preset (SLRU 10240/10240); PLE mmap; MTP5; reasoning_effort=none unless noted",
+  "method": "OpenAI /v1/chat/completions against 127.0.0.1:18802, temperature=0; repository-context prompt with iam-policy.json and buggy.go; tool definitions read_file and s3_list_objects",
+  "results": {
+    "tool_read_file": {
+      "pass": true,
+      "request": "Use tool to read services/billing/iam-policy.json",
+      "observed": "tool_calls: read_file({\"path\":\"services/billing/iam-policy.json\"})"
+    },
+    "tool_s3_list_objects": {
+      "pass": true,
+      "request": "List bucket prod-backups-2026 prefix 2026-12-",
+      "observed": "tool_calls: s3_list_objects({\"bucket\":\"prod-backups-2026\",\"prefix\":\"2026-12-\"})"
+    },
+    "iam_analysis": {
+      "pass": true,
+      "notes": "reasoning_effort=high with max_tokens=256 produced reasoning only (empty content); reasoning_effort=none with max_tokens=512 returned valid JSON: risky=true, dangerous_sid=DangerousAdmin, actions=[iam:PassRole, ec2:RunInstances, *], resource=*, with least-privilege fix."
+    },
+    "go_fix": {
+      "pass": true,
+      "notes": "reasoning_effort=high with max_tokens=256 produced reasoning only (empty content); reasoning_effort=none with max_tokens=512 returned fixed Go code using i < len(s) and correct prefix sums for \"abc\"."
+    }
+  },
+  "summary": "4/4 functional checks passed with reasoning_effort=none and sufficient output budget; high-thinking requests with a 256-token cap returned no visible answer (budget issue)."
+}

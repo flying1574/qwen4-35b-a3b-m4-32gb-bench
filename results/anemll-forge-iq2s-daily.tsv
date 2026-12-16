@@ -1,0 +1,7 @@
+size_k	round	kind	prompt_tokens	completion	reasoning_tokens	ttft_s	prefill_tps	decode_tps	total_s	pressure	swap
+8	1	cold	8326	512	0	36.06	231	24.3	57.08	90%	885.88M
+8	1	hot	8326	512	0	0.11	73681	23.4	21.98	40%	885.88M
+32	1	cold	32995	512	0	208.04	159	13.5	245.98	90%	885.88M
+32	1	hot	32995	512	0	0.20	163341	11.3	45.26	38%	885.88M
+64	1	cold	65913	512	0	608.76	108	6.5	686.81	38%	885.88M
+64	1	hot	65913	512	0	0.33	202809	6.6	77.50	38%	885.88M
