@@ -159,7 +159,27 @@ Verdict: **No-Go** for this machine. Qwegn CLI, model, draft and cache were remo
 - Cause: Pi-Agent's 310 adapted modules include `mlp.shared_expert.*`; Splash's LoRA path runs adapted shared experts separately on the GPU, which can add work per token. The adapter loaded successfully; this is inference overhead, not a format failure.
 - Verdict: **No-Go** on this 32 GB M4 Air. Adapter, prepared model directory, KV cache and temporary files were removed; Plan A was restored to 256K without LoRA. If Pi-Agent is revisited, use the separate GGUF + llama.cpp route and an independent quality suite, not runtime LoRA on the 256K Plan A configuration.
 
-## 10. Not tested on this machine
+## 10. OXIL 0.1.7 on Plan A's QAT 5.2-bit + RadixArk DFlash2 (tested, No-Go)
+
+- Engine: official OXIL v0.1.7 arm64 release, running against the existing `models/qat-5.2bit` and `models/dflash2-radixark`; no new model download. The Homebrew tap formula checksum was stale, so the release archive was verified against the GitHub Release API digest and the published `.sha256` before installing.
+- Command: `oxil-server --model-dir models/qat-5.2bit --dflash-dir models/dflash2-radixark --port 18801 --host 127.0.0.1 --memory-ceiling-gib 24 --kv-quant tq4 --ple-offload mmap --vision off --no-mtp`.
+- Load: recognized `qwen4_moe` and its 786 quantization overrides; `dflash_loaded=true`, `mtp_loaded=false`; advertised 1,048,576 context; startup 12–17 s; idle footprint ~21.9 GiB.
+- Method: 512 output, `temperature=0`, `reasoning_effort=high`, fresh generated log text per round (so OXIL's HYPIC suffix/chunk cache cannot reuse a previous cold prompt); one round per size. 16K was not separately run because 8K/32K already showed a large deficit.
+- Results (Plan A columns are the 1.8.2 8K–64K medians; 128K is the historical 320-output single sample and is not protocol-identical):
+
+| Input | Cold TTFT | Cold prefill | Cold decode | Hot TTFT / decode | Accept cold/hot | Plan A cold TTFT / decode |
+|---|---:|---:|---:|---:|---:|---:|
+| 8K | 27.76 s | 300 tok/s | 24.0 tok/s | 0.21 s / 24.2 tok/s | 0.366 / 0.323 | 22.29 s / 49.6 tok/s |
+| 32K | 139.71 s | 236 tok/s | 20.7 tok/s | 0.36 s / 22.0 tok/s | 0.281 / 0.399 | 121.69 s / 34.7 tok/s |
+| 64K | 335.61 s | 196 tok/s | 19.4 tok/s | 0.48 s / 18.6 tok/s | 0.340 / 0.236 | 259.94 s / 36.7 tok/s |
+| 128K | 761.53 s | 173 tok/s | 18.4 tok/s | 1.10 s / 17.5 tok/s | 0.423 / 0.326 | 418.2 s / 27.8 tok/s |
+
+- Memory: OXIL was ~21.9 GiB idle; during the 128K request it reached roughly 24–25 GiB (`phys_footprint`), `/health` became `degraded` with `memory_pressure=hard`, and swap use rose from ~0.8 GiB to 3.36 GiB on the 32 GB machine. The 128K request did finish: TTFT 761.53 s and 18.4 tok/s cold decode.
+- Smoke checks passed: `get_weather` tool call with valid JSON arguments, least-privilege S3 read-only IAM JSON, runnable `two_sum` code with three passing assertions, and `17*23=391` with high thinking. No full long-context recall or Agent quality suite was run after the 128K hard-pressure result.
+- Controls: default reasoning-off 8K was ~23.9 tok/s; `--no-dflash-q8` lowered acceptance to 0.161 / 21.9 tok/s, and that run reused 4,161 HYPIC suffix tokens, so it is not a clean cold comparison and was not used.
+- Verdict: **No-Go** as a Plan A replacement on this 32 GB M4 Air: roughly half of Plan A's decode speed, 15–82% slower cold TTFT, and worse memory pressure at 128K. OXIL, its Homebrew dependencies/tap, caches and temporary results were removed; Plan A weights and cache were not modified. Raw rows: `results/oxil-0.1.7-qat5.2-24g.tsv`.
+
+## 11. Not tested on this machine
 
 These were considered but not benchmarked, so they are not part of the comparison table:
 
@@ -167,6 +187,7 @@ These were considered but not benchmarked, so they are not part of the compariso
 - EXL3 2.5 bpw, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
 - llama.cpp + IQ4_XS: a reasonable low-risk baseline, but the tested ISTA IQ3_XXS already showed the Metal attention bottleneck.
 
-## 11. Common lesson
+## 12. Common lesson
+
 
 On a 32 GB M4 Air, decode is limited by memory bandwidth and draft acceptance more than by nominal bit-width. A smaller or lower-bit checkpoint only wins if the draft still matches the target model; otherwise the loss of acceptance costs more than the bytes saved.

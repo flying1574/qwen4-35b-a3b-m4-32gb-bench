@@ -14,6 +14,7 @@
 - **看 oMLX 0.8.6rc2 实测：** [oQ4e，8K 只有 20.5 tok/s — No-Go](docs/zh-CN/alternatives.md)
 - **看 Qwegn 0.53.0 实测：** [50K 冷 TTFT 250.7s，代码 32.2 tok/s — No-Go](docs/zh-CN/alternatives.md)
 - **看 Pi-Agent v4.0 LoRA 实测：** [Splash `--lora`：16K 冷 TTFT 50.8→101.3s — No-Go](docs/zh-CN/alternatives.md)
+- **看 OXIL 0.1.7 实测：** [能加载 QAT 5.2-bit，但 8K Decode 24.0 vs 49.6 tok/s、128K 硬内存压力 — No-Go](docs/zh-CN/alternatives.md)
 - **复现数字：** [测评方法](docs/zh-CN/hardware-and-methodology.md) 和 [`results/`](results/)
 - **看 BF16 PLE 实验：** [BF16 PLE 实验](docs/zh-CN/bf16-ple-experiment.md)（没有测到质量/速度收益，未采用）
 
@@ -27,6 +28,7 @@
 | G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ 更慢，已删除 |
 | L1 | Swift MLX 4-bit（转换 scales/biases 后） | 41.7–37.7 / 41.0–35.4 | 29.7 / — | — | ❌ 更慢，已删除 |
 | — | 方案 A 换 Inco DFlash2 草稿 | 41.9 / 49.4 | — | — | ❌ 仅换草稿，更慢 |
+| — | OXIL 0.1.7 + 现有 QAT 5.2-bit + RadixArk DFlash2 | 24.0 / 24.2 | — | 21.9 GiB 空闲 | ❌ 更慢，已删除 |
 
 A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这台无风扇机器会话间波动 ±20–40%，不要拿单次样本跨版本比较。1.8.2 复测使用 256K 手动模式、24G 预算和默认并发；原始行在 `results/plan-a-1.8.2-256k.tsv`。口径：512 输出 token、`temperature=0`。“冷/热”是首次请求 vs 立刻用相同前缀缓存重放。完整分尺寸表、TTFT、prefill、接受率和注意事项在详细文档里。这台无风扇机器单次波动 ±20–40%，单条样本只看趋势，不当分数。
 
@@ -38,6 +40,8 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 **Qwegn 0.53.0（QAT QWP_4 + DFlash2，Apple Silicon 原生）** 也测了 128K：50K 工具任务冷 TTFT **250.7s**，热重放 **0.96s**；8K 冷 **71.3s**，热 **0.16s**；177-token 代码生成 **32.2 tok/s**。工具/IAM/SCP 烟测 4/4 通过，生成的 unittest 也通过，但冷 Prefill 和 Decode 仍慢于方案 A。Qwegn 的 M5 Max 数据不能套到这台 10 核 M4 Air。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 **方案 A 通过 Splash 1.8.1 `--lora` 加载 Pi-Agent v4.0 LoRA** 也测了 256K：PEFT 适配器能载入 QAT 5.2-bit 运行时模型，但 8K 冷 TTFT 从 **23.51s 升到 36.72s**，8K 冷 Decode 从 **47.6 降到 31.2 tok/s**，16K 冷 TTFT 从 **50.82s 升到 101.25s**，50K 工具冷 TTFT 从 **234.36s 升到 316.29s**。工具/IAM/SCP 烟测两边都是 3/4（IAM JSON 两边均失败）；一个代码生成内置检查从 FAIL 变成 PASS。结论：**No-Go**；适配器已删除，方案 A 恢复。详情：[其他方案](docs/zh-CN/alternatives.md)。
+
+**OXIL 0.1.7 加载方案 A 现有 QAT 5.2-bit + RadixArk DFlash2**：权重能载入（`qwen4_moe`，DFlash2 开启、MTP 关闭），工具调用、IAM JSON 与代码生成烟测通过；但按 24 GiB 上限运行时，8K 冷 Decode 只有 **24.0 vs 49.6 tok/s**，32K **20.7 vs 34.7**，64K **19.4 vs 36.7**，128K **18.4 vs 27.8 tok/s**。128K 冷 TTFT 为 **761.5s**，且触发 `status=degraded` / `memory_pressure=hard`，swap 达 3.36GB。结论：在这台 32GB M4 Air 上 **No-Go**；OXIL 及其依赖已清理，方案 A 恢复。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 ## 为什么是 A
 
@@ -106,8 +110,10 @@ scripts/bench-daily.sh        冷/热基准脚本
 | Qwegn DFlash2 草稿 | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-DFlash2-QWP_4> |
 | Qwegn 引擎 | <https://github.com/qwegnai/qwegn/releases/tag/v0.53.0> |
 | Pi-Agent v4.0 LoRA | <https://huggingface.co/jamesarslan/Qwen4-35B-A3B-Pi-Agent-LoRA> |
+| OXIL 引擎 | <https://github.com/zach0028/oxil/releases/tag/v0.1.7> |
 
-Sushi、Swift、Qwegn 和 Pi-Agent 的测试产物在测试后已删除；Sushi 和 Swift 的原始链接没有保留，Qwegn 和 Pi-Agent 链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
+Sushi、Swift、Qwegn、Pi-Agent 和 OXIL 的测试产物在测试后已删除；Sushi 和 Swift 的原始链接没有保留，Qwegn、Pi-Agent 和 OXIL 链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
+
 
 ## 测评范围
 

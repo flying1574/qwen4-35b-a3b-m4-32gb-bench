@@ -159,7 +159,27 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 原因：Pi-Agent 的 310 个适配模块包含 `mlp.shared_expert.*`；Splash 的 LoRA 路径会把适配后的共享专家放到 GPU 单独执行，可能增加每 token 工作量。适配器确实加载成功；这是推理开销，不是格式失败。
 - 结论：**No-Go**。适配器、准备后的模型目录、KV 缓存和临时文件均已删除；方案 A 已恢复为无 LoRA 的 256K 配置。若重新考虑 Pi-Agent，应走独立的 GGUF + llama.cpp 路线和独立质量评测，而不是在 256K 的方案 A 上常驻运行时 LoRA。
 
-## 10. 本机未实测
+## 10. OXIL 0.1.7 加载方案 A 的 QAT 5.2-bit + RadixArk DFlash2（已实测，No-Go）
+
+- 引擎：官方 OXIL v0.1.7 arm64 发布包，直接加载现有 `models/qat-5.2bit` 与 `models/dflash2-radixark`，没有下载新模型。Homebrew tap 公式校验和过期，因此安装前同时核对 GitHub Release API digest 与官方 `.sha256`。
+- 命令：`oxil-server --model-dir models/qat-5.2bit --dflash-dir models/dflash2-radixark --port 18801 --host 127.0.0.1 --memory-ceiling-gib 24 --kv-quant tq4 --ple-offload mmap --vision off --no-mtp`。
+- 加载：识别为 `qwen4_moe` 及 786 个量化 override；`dflash_loaded=true`、`mtp_loaded=false`；上下文上限 1,048,576；启动 12–17 秒；空闲 footprint 约 21.9 GiB。
+- 口径：512 输出、`temperature=0`、`reasoning_effort=high`，每轮生成全新的日志语料（避免 OXIL HYPIC suffix/chunk cache 复用上一轮冷请求），每个尺寸单轮；8K/32K 已显示明显落后，因此未单独跑 16K。
+- 结果（方案 A 列为 1.8.2 的 8K–64K 中位数；128K 为历史 320 输出单样本，口径不完全相同）：
+
+| 输入 | 冷 TTFT | 冷 Prefill | 冷 Decode | 热 TTFT / Decode | 接受率 冷/热 | 方案 A 冷 TTFT / Decode |
+|---|---:|---:|---:|---:|---:|---:|
+| 8K | 27.76 s | 300 tok/s | 24.0 tok/s | 0.21 s / 24.2 tok/s | 0.366 / 0.323 | 22.29 s / 49.6 tok/s |
+| 32K | 139.71 s | 236 tok/s | 20.7 tok/s | 0.36 s / 22.0 tok/s | 0.281 / 0.399 | 121.69 s / 34.7 tok/s |
+| 64K | 335.61 s | 196 tok/s | 19.4 tok/s | 0.48 s / 18.6 tok/s | 0.340 / 0.236 | 259.94 s / 36.7 tok/s |
+| 128K | 761.53 s | 173 tok/s | 18.4 tok/s | 1.10 s / 17.5 tok/s | 0.423 / 0.326 | 418.2 s / 27.8 tok/s |
+
+- 内存：OXIL 空闲约 21.9 GiB；128K 请求期间 footprint 达到约 24–25 GiB，`/health` 变为 `degraded` 且 `memory_pressure=hard`，32GB 机器上的 swap 从约 0.8 GiB 升到 3.36 GiB。128K 请求最终完成：TTFT 761.53 秒、冷 Decode 18.4 tok/s。
+- 质量烟测通过：`get_weather` 工具调用参数字典合法，S3 只读最小权限 IAM JSON 合法，`two_sum` 代码可运行并通过 3 个断言，`17*23=391` 在高思考模式下正确。128K 硬压力后没有继续跑完整长上下文记忆或 Agent 质量矩阵。
+- 对照：默认关闭思考的 8K 约 23.9 tok/s；`--no-dflash-q8` 把接受率降到 0.161、Decode 21.9 tok/s，且这次复用了 4,161 个 HYPIC 后缀 token，不能当作干净冷请求，因此未采用。
+- 结论：作为这台 32GB M4 Air 的方案 A 替代 **No-Go**：Decode 约为方案 A 的一半，冷 TTFT 慢 15–82%，128K 内存压力更差。OXIL、其 Homebrew 依赖/tap、缓存和临时结果均已清理；方案 A 权重和缓存未改动。原始行：`results/oxil-0.1.7-qat5.2-24g.tsv`。
+
+## 11. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：
 
@@ -167,6 +187,6 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - EXL3 2.5 bpw、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
 - llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
 
-## 11. 共同结论
+## 12. 共同结论
 
 在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。

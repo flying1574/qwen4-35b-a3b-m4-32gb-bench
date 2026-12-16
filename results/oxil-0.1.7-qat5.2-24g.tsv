@@ -1,0 +1,9 @@
+size_k	round	kind	prompt_tokens	cached_tokens	completion	reason_effort	client_ttft_s	server_ttft_s	prefill_tps	client_decode_tps	server_decode_tps	total_s	accept_rate	spec_al	hot_hit	cache_mode	phys_gib_after	gpu_active_gib_after	ssd_mb	pressure	swap	finish_reason	rc
+8	1	cold	8325	0	512	high	27.76	27.687	300	24.0	24.0	49.02	0.366	1.61	false	cold	24.24	23.86	261.6	37%	2350.50M	Length	0
+8	1	hot	8325	8321	512	high	0.21	0.165	40024	24.2	24.2	21.33	0.323	1.47	false	prefix_restore	24.00	23.77	261.6	15%	2487.75M	Length	0
+32	1	cold	32994	13	512	high	139.71	139.666	236	20.7	20.7	164.45	0.281	1.19	false	prefix_restore	24.22	24.00	836.5	85%	2487.75M	Length	0
+32	1	hot	32994	32990	512	high	0.36	0.295	92941	22.0	22.0	23.63	0.399	1.28	false	prefix_restore	24.45	24.09	836.5	14%	2501.69M	Length	0
+64	1	cold	65912	13	512	high	335.61	335.534	196	19.4	19.4	362.01	0.340	1.26	false	prefix_restore	24.76	24.42	1637.8	84%	2493.69M	Length	0
+64	1	hot	65912	65908	512	high	0.48	0.428	135901	18.6	18.6	28.01	0.236	1.15	false	prefix_restore	24.81	24.56	1637.8	15%	2826.81M	Length	0
+128	1	cold	131651	13	512	high	761.53	761.447	173	18.4	18.4	789.30	0.423	1.56	false	prefix_restore	25.41	25.07	3244.8	16%	2826.81M	Length	0
+128	1	hot	131651	131647	512	high	1.10	1.050	119683	17.5	17.5	30.30	0.326	1.17	false	prefix_restore	24.71	24.51	3244.8	19%	3358.94M	Length	0

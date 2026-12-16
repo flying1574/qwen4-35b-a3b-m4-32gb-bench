@@ -14,6 +14,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 - **Read the oMLX 0.8.6rc2 test:** [oQ4e, 20.5 tok/s at 8K — No-Go](docs/en/alternatives.md)
 - **Read the Qwegn 0.53.0 test:** [50K cold 250.7 s, code 32.2 tok/s — No-Go](docs/en/alternatives.md)
 - **Read the Pi-Agent v4.0 LoRA test:** [Splash `--lora`: 16K cold TTFT 50.8→101.3 s — No-Go](docs/en/alternatives.md)
+- **Read the OXIL 0.1.7 test:** [loads QAT 5.2-bit, but 8K decode 24.0 vs 49.6 tok/s and 128K hard pressure — No-Go](docs/en/alternatives.md)
 - **Reproduce the numbers:** [Methodology](docs/en/hardware-and-methodology.md) and [`results/`](results/)
 - **Read the BF16 PLE experiment:** [BF16 PLE experiment](docs/en/bf16-ple-experiment.md) (no measurable quality/speed gain; not adopted)
 
@@ -27,6 +28,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 | G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ slower, removed |
 | L1 | Swift MLX 4-bit, converted to BF16 scales/biases | 41.7–37.7 / 41.0–35.4 | 29.7 / — | — | ❌ slower, removed |
 | — | Plan A with an Inco DFlash2 draft | 41.9 / 49.4 | — | — | ❌ draft only, slower |
+| — | OXIL 0.1.7 + existing QAT 5.2-bit + RadixArk DFlash2 | 24.0 / 24.2 | — | 21.9 GiB idle | ❌ slower, removed |
 
 A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3-round retest; the fanless machine moves ±20–40% between sessions, so do not compare one sample across versions. The 1.8.2 retest used the 256K manual mode, 24G budget and default concurrency; raw rows are in `results/plan-a-1.8.2-256k.tsv`. Numbers are 512-output-token decode, temperature 0. “Cold/hot” means first request vs. the same request immediately replayed with a matching prefix cache. Full per-size tables, TTFT, prefill, acceptance rates and caveats are in the linked documents. Single-run noise on this fanless machine is ±20–40%; treat one sample as a trend, not a score.
 
@@ -38,6 +40,8 @@ A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3
 **Qwegn 0.53.0 (QAT QWP_4 + DFlash2, native Apple Silicon)** was tested at 128K: 50K tool task cold TTFT **250.7 s**, hot replay **0.96 s**; 8K cold **71.3 s**, hot **0.16 s**; 177-token code generation **32.2 tok/s**. Tool/IAM/SCP smoke passed 4/4 and generated unittests passed, but cold prefill and decode are slower than Plan A. Qwegn’s M5 Max numbers do not carry over to this 10-core M4 Air. Details: [alternatives](docs/en/alternatives.md).
 
 **Pi-Agent v4.0 LoRA on Plan A via Splash 1.8.1 `--lora`** was also tested at 256K: the PEFT adapter loaded into the runtime model on the QAT 5.2-bit base, but 8K cold TTFT rose **23.51→36.72 s**, 8K cold decode fell **47.6→31.2 tok/s**, 16K cold TTFT rose **50.82→101.25 s**, and 50K tool cold TTFT rose **234.36→316.29 s**. Tool/IAM/SCP smoke stayed 3/4 (IAM JSON failed in both arms); one code-generation check went FAIL→PASS. Verdict: **No-Go**; the adapter was removed and Plan A restored. Details: [alternatives](docs/en/alternatives.md).
+
+**OXIL 0.1.7 with Plan A's existing QAT 5.2-bit + RadixArk DFlash2** loaded the weights (`qwen4_moe`, DFlash2 on, MTP off) and passed basic tool-call, IAM JSON and code smoke tests, but at a 24 GiB ceiling its 8K cold decode was **24.0 vs 49.6 tok/s**, 32K **20.7 vs 34.7**, 64K **19.4 vs 36.7**, and 128K **18.4 vs 27.8 tok/s**. 128K cold TTFT was **761.5 s** and triggered `status=degraded` / `memory_pressure=hard` with swap at 3.36 GB. Verdict: **No-Go** on this 32 GB M4 Air; OXIL and its dependencies were removed and Plan A restored. Details: [alternatives](docs/en/alternatives.md).
 
 ## Why Plan A
 
@@ -106,8 +110,10 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Qwegn DFlash2 draft | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-DFlash2-QWP_4> |
 | Qwegn engine | <https://github.com/qwegnai/qwegn/releases/tag/v0.53.0> |
 | Pi-Agent v4.0 LoRA | <https://huggingface.co/jamesarslan/Qwen4-35B-A3B-Pi-Agent-LoRA> |
+| OXIL engine | <https://github.com/zach0028/oxil/releases/tag/v0.1.7> |
 
-The Sushi, Swift, Qwegn and Pi-Agent test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. Qwegn and Pi-Agent links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md).
+The Sushi, Swift, Qwegn, Pi-Agent and OXIL test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. Qwegn, Pi-Agent and OXIL links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md).
+
 
 ## Measurement scope
 
