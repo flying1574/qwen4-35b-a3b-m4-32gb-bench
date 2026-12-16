@@ -179,7 +179,28 @@ Verdict: **No-Go** for this machine. Qwegn CLI, model, draft and cache were remo
 - Controls: default reasoning-off 8K was ~23.9 tok/s; `--no-dflash-q8` lowered acceptance to 0.161 / 21.9 tok/s, and that run reused 4,161 HYPIC suffix tokens, so it is not a clean cold comparison and was not used.
 - Verdict: **No-Go** as a Plan A replacement on this 32 GB M4 Air: roughly half of Plan A's decode speed, 15–82% slower cold TTFT, and worse memory pressure at 128K. OXIL, its Homebrew dependencies/tap, caches and temporary results were removed; Plan A weights and cache were not modified. Raw rows: `results/oxil-0.1.7-qat5.2-24g.tsv`.
 
-## 11. Not tested on this machine
+## 11. LiteRT-LM 0.21 + Qwen4 Q3 Balanced (tested, No-Go)
+
+- Runtime/model: `litert-lm-nightly 0.21.0.dev20261213` installed with `uv` (Python 3.13), loading the official single-file `qwen4-35b-a3b-q3.litertlm` from <https://huggingface.co/litert-community/Qwen4-35B-A3B> (26,758,283,264 bytes; SHA-256 matched the HF LFS metadata). No new model shards or vision/offload flags were used.
+- Config: `litert-lm serve` on `127.0.0.1:9379`; `backend=gpu`, `vision_backend=gpu`, `max_num_tokens=262144`, `cache=disk`; local model imported by hard link into an isolated `LITERT_LM_DIR`. `describe` reported Function Call: YES, Thinking: YES, **Speculative Decoding: NO**. No runtime memory-cap flag was set; this is the 24 GB Mac Q3 profile as shipped.
+- Method: same generated log corpus as `bench-daily.sh`, 512 output, `temperature=0`, **`reasoning_effort=none`**, one round per size. Cold = new conversation with a unique nonce; hot = a follow-up turn in the same conversation (the LiteRT-LM server caches one active conversation KV, so this is multi-turn reuse, not replay of an identical request). The first cold request took 63.6 s including model load/compile; benchmark runs followed a warm-up.
+- Results (Plan A 8K–64K are 1.8.2 medians; Plan A 128K is the historical 320-output single sample and is not protocol-identical):
+
+| Input | LiteRT cold TTFT / prefill / decode | LiteRT hot TTFT / decode | Plan A cold TTFT / decode |
+|---|---|---|---|
+| 8K | 28.74 s / 290 tok/s / 24.8 tok/s | 0.79 s / 25.0 tok/s | 22.29 s / 49.6 tok/s |
+| 16K | 64.01 s / 258 tok/s / 23.0 tok/s | 0.92 s / 22.7 tok/s | 53.38 s / 45.7 tok/s |
+| 32K | 119.93 s / 275 tok/s / 25.0 tok/s | 0.83 s / 25.0 tok/s | 121.69 s / 34.7 tok/s |
+| 64K | 285.88 s / 231 tok/s / 21.1 tok/s | 1.06 s / 20.8 tok/s | 259.94 s / 36.7 tok/s |
+| 128K | 826.34 s / 159 tok/s / 19.0 tok/s | 1.19 s / 19.5 tok/s | 418.2 s / 27.8 tok/s* |
+
+- Memory: system free memory went from ~89% at idle to ~29–32% after load; swap stayed around 1.8 GB with no growth; server process RSS was 3.1–4.7 GB (not including GPU wired memory; the model card gives ~14.1 GiB of GPU weights and ~10 GiB PLE demand-paged from storage). No degraded/hard-pressure event occurred; memory was stable and had more headroom than OXIL, but the server advertised no `/status` endpoint to read GPU peak bytes directly.
+- Functionality: after the 128K benchmark, a follow-up question about the first log line's `latency_ms` returned `5` correctly (cached 132,701 / 132,729 tokens, 1.19 s). `get_weather` returned valid JSON tool arguments; the generated `two_sum` passed all three assertions; `17*23=391` with high thinking. IAM policy: with high thinking and 512 output, 471 tokens were reasoning and the JSON was truncated; with no thinking the policy JSON was structurally valid (ListBucket + GetObject, no wildcards/writes) but wrapped in a Markdown json code fence despite "no markdown".
+- Thinking caveat: 8K with `reasoning_effort=high` and 512 output spent all 512 tokens on reasoning, produced **zero visible text**, and still reported `finish_reason=stop` (cold 113.51 s, hot 25.63 s; recorded in a separate probe, not the plan table). Do not run this runtime with a 512-token output cap and unbounded high thinking for Agent tasks.
+- Limits: one round per size rather than three; 16K was added as a single round; no vision test; no 256K test (128K cold prefill already took 826 s); no speculative decoding available in this build; Plan A baseline was measured on another day.
+- Verdict: **No-Go** as a Plan A replacement on this 32 GB M4 Air. It runs, supports 128K retrieval and tools, and has stable memory, but decode is about half of Plan A, 128K cold TTFT is ~2x slower, and high-thinking 512-token requests can return no answer. The model, uv tool/Python runtime, LiteRT-LM package and caches were removed; Plan A and its 24G cache were not modified. Raw rows: `results/litert-q3-daily.tsv`.
+
+## 12. Not tested on this machine
 
 These were considered but not benchmarked, so they are not part of the comparison table:
 
@@ -187,7 +208,8 @@ These were considered but not benchmarked, so they are not part of the compariso
 - EXL3 2.5 bpw, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
 - llama.cpp + IQ4_XS: a reasonable low-risk baseline, but the tested ISTA IQ3_XXS already showed the Metal attention bottleneck.
 
-## 12. Common lesson
+## 13. Common lesson
+
 
 
 On a 32 GB M4 Air, decode is limited by memory bandwidth and draft acceptance more than by nominal bit-width. A smaller or lower-bit checkpoint only wins if the draft still matches the target model; otherwise the loss of acceptance costs more than the bytes saved.

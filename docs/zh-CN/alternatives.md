@@ -179,7 +179,28 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 对照：默认关闭思考的 8K 约 23.9 tok/s；`--no-dflash-q8` 把接受率降到 0.161、Decode 21.9 tok/s，且这次复用了 4,161 个 HYPIC 后缀 token，不能当作干净冷请求，因此未采用。
 - 结论：作为这台 32GB M4 Air 的方案 A 替代 **No-Go**：Decode 约为方案 A 的一半，冷 TTFT 慢 15–82%，128K 内存压力更差。OXIL、其 Homebrew 依赖/tap、缓存和临时结果均已清理；方案 A 权重和缓存未改动。原始行：`results/oxil-0.1.7-qat5.2-24g.tsv`。
 
-## 11. 本机未实测
+## 11. LiteRT-LM 0.21 + Qwen4 Q3 Balanced（已实测，No-Go）
+
+- 运行时/模型：`litert-lm-nightly 0.21.0.dev20261213`（用 `uv` 安装，Python 3.13），加载官方单文件 `qwen4-35b-a3b-q3.litertlm`（<https://huggingface.co/litert-community/Qwen4-35B-A3B>，26,758,283,264 bytes；SHA-256 与 HF LFS 元数据一致）。没有额外模型分片、视觉或卸载参数。
+- 配置：`litert-lm serve` 监听 `127.0.0.1:9379`；`backend=gpu`、`vision_backend=gpu`、`max_num_tokens=262144`、`cache=disk`；本地模型通过硬链接导入隔离的 `LITERT_LM_DIR`。`describe` 显示 Function Call: YES、Thinking: YES、**Speculative Decoding: NO**。未设置额外内存上限，直接使用官方 24GB Mac 的 Q3 配置。
+- 口径：与 `bench-daily.sh` 相同的生成日志语料、512 输出、`temperature=0`、**`reasoning_effort=none`**，每个尺寸 1 轮。冷请求=新会话+唯一 nonce；热请求=同一会话追加一轮（LiteRT-LM 服务只缓存一个活跃会话 KV，因此这是多轮复用，不是完全相同请求的重放）。首个冷请求含加载/编译耗时 63.6 秒；基准在预热后运行。
+- 结果（方案 A 8K–64K 为 1.8.2 中位数；方案 A 128K 为历史 320 输出单样本，口径不完全一致）：
+
+| 输入 | LiteRT 冷 TTFT / Prefill / Decode | LiteRT 热 TTFT / Decode | 方案 A 冷 TTFT / Decode |
+|---|---|---|---|
+| 8K | 28.74 s / 290 tok/s / 24.8 tok/s | 0.79 s / 25.0 tok/s | 22.29 s / 49.6 tok/s |
+| 16K | 64.01 s / 258 tok/s / 23.0 tok/s | 0.92 s / 22.7 tok/s | 53.38 s / 45.7 tok/s |
+| 32K | 119.93 s / 275 tok/s / 25.0 tok/s | 0.83 s / 25.0 tok/s | 121.69 s / 34.7 tok/s |
+| 64K | 285.88 s / 231 tok/s / 21.1 tok/s | 1.06 s / 20.8 tok/s | 259.94 s / 36.7 tok/s |
+| 128K | 826.34 s / 159 tok/s / 19.0 tok/s | 1.19 s / 19.5 tok/s | 418.2 s / 27.8 tok/s* |
+
+- 内存：系统空闲内存从空闲时约 89% 降到加载后的约 29–32%；swap 保持约 1.8GB 不增长；服务进程 RSS 约 3.1–4.7GB（不含 GPU wired memory；模型卡给出 GPU 权重约 14.1 GiB、约 10 GiB PLE 按需从存储读取）。没有出现 degraded/hard 内存压力；内存比 OXIL 稳定、余量更大，但服务没有 `/status` 接口可直接读取 GPU 峰值。
+- 功能：128K 基准结束后追问第一条日志的 `latency_ms`，正确回答 `5`（缓存 132,701 / 132,729 tokens，1.19 秒）。`get_weather` 返回合法 JSON 工具参数；生成的 `two_sum` 通过 3 个断言；高思考下 `17*23=391` 正确。IAM 策略：高思考+512 输出时 471 个 reasoning tokens，JSON 被截断；关闭思考时策略 JSON 结构合法（ListBucket + GetObject，无通配 Action/写权限），但被包在 Markdown json 代码围栏里，违反“不要 markdown”。
+- 思考模式注意：8K + `reasoning_effort=high` + 512 输出时，512 个 completion tokens 全部变成 reasoning，**没有输出任何可见正文**，服务仍返回 `finish_reason=stop`（冷 113.51 秒、热 25.63 秒；这是单独探针，不在上表）。不要用 512 输出上限搭配无限制高思考来跑 Agent。
+- 限制：每个尺寸 1 轮而不是 3 轮；16K 为后来补测的 1 轮；没有测视觉；没有测 256K（128K 冷 Prefill 已耗时 826 秒）；该构建没有投机解码；方案 A 基线来自另一天。
+- 结论：在这台 32GB M4 Air 上作为方案 A 替代品 **No-Go**。它能运行、支持 128K 检索与工具，内存也稳定，但 Decode 约为方案 A 的一半，128K 冷 Prefill 慢约 2 倍，高思考+512 输出可能没有任何回答。模型、uv 工具/Python 运行时、LiteRT-LM 包和缓存均已删除；方案 A 及其 24G 缓存未改动。原始行：`results/litert-q3-daily.tsv`。
+
+## 12. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：
 
@@ -187,6 +208,6 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - EXL3 2.5 bpw、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
 - llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
 
-## 12. 共同结论
+## 13. 共同结论
 
 在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。

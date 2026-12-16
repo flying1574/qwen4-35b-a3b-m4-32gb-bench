@@ -1,12 +1,13 @@
 # Raw results / 原始结果
 
-Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on the machine described in `docs/en/hardware-and-methodology.md` (中文：[硬件与测评方法](../docs/zh-CN/hardware-and-methodology.md)); the OXIL TSV came from a one-off OXIL-adapted harness with the same log corpus, 512 output tokens and temperature 0.
+Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on the machine described in `docs/en/hardware-and-methodology.md` (中文：[硬件与测评方法](../docs/zh-CN/hardware-and-methodology.md)); the OXIL and LiteRT TSVs came from one-off adapted harnesses with the same log corpus, 512 output tokens and temperature 0.
 
 | File | Content |
 |---|---|
 | `plan-a-daily.tsv` | Plan A，2K–64K，3 轮，512 输出；文档中的中位数来源 |
 | `plan-a-1.8.2-256k.tsv` | Plan A，Splash 1.8.2，256K 手动上下文，8K–64K，3 轮，512 输出；冷/热、TTFT、Prefill、Decode、接受率与内存压力 |
 | `oxil-0.1.7-qat5.2-24g.tsv` | OXIL 0.1.7 加载方案 A QAT 5.2-bit + RadixArk DFlash2；8K/32K/64K/128K 单轮，512 输出，`reasoning_effort=high`，24G ceiling、TQ4 KV、PLE mmap、MTP off |
+| `litert-q3-daily.tsv` | LiteRT-LM 0.21.0.dev20261213 + Qwen4 Q3 Balanced；8K/16K/32K/64K/128K 单轮，512 输出，`reasoning_effort=none`；冷=新会话，热=同会话追加多轮 KV；TTFT/Prefill/Decode/RSS/swap |
 | `plan-a-kv-nvfp4.tsv` | Plan A，8K，`nvfp4` KV，3 轮 |
 | `plan-a-kv-int8.tsv` | Plan A，8K，`int8` KV，3 轮 |
 | `plan-a-tuning.tsv` | 256K A/B：基线 vs PLE 缓存 vs `--state-format bf16`；增加了 `config` 列 |
@@ -15,4 +16,6 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 
 OXIL 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, completion, reason_effort, client_ttft_s, server_ttft_s, prefill_tps, client_decode_tps, server_decode_tps, total_s, accept_rate, spec_al, hot_hit, cache_mode, phys_gib_after, gpu_active_gib_after, ssd_mb, pressure, swap, finish_reason, rc`。
 
-128K/256K 长上下文样本和其他方案大多是用单独的一次性脚本测的，数字记录在文档里，不在这些 TSV 中；OXIL 的原始单轮样本已列入上表。
+LiteRT 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, completion, reasoning_tokens, finish_reason, ttft_s, prefill_tps, decode_tps, total_s, pressure, swap, rss_mb, rc`。
+
+128K/256K 长上下文样本和其他方案大多是用单独的一次性脚本测的，数字记录在文档里，不在这些 TSV 中；OXIL 和 LiteRT 的原始单轮样本已列入上表。

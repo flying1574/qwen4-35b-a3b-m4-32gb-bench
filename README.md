@@ -15,6 +15,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 - **Read the Qwegn 0.53.0 test:** [50K cold 250.7 s, code 32.2 tok/s — No-Go](docs/en/alternatives.md)
 - **Read the Pi-Agent v4.0 LoRA test:** [Splash `--lora`: 16K cold TTFT 50.8→101.3 s — No-Go](docs/en/alternatives.md)
 - **Read the OXIL 0.1.7 test:** [loads QAT 5.2-bit, but 8K decode 24.0 vs 49.6 tok/s and 128K hard pressure — No-Go](docs/en/alternatives.md)
+- **Read the LiteRT-LM Q3 test:** [runs 128K and returns facts, but decode 19–25 tok/s vs Plan A 28–50 — No-Go](docs/en/alternatives.md)
 - **Reproduce the numbers:** [Methodology](docs/en/hardware-and-methodology.md) and [`results/`](results/)
 - **Read the BF16 PLE experiment:** [BF16 PLE experiment](docs/en/bf16-ple-experiment.md) (no measurable quality/speed gain; not adopted)
 
@@ -29,8 +30,9 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 | L1 | Swift MLX 4-bit, converted to BF16 scales/biases | 41.7–37.7 / 41.0–35.4 | 29.7 / — | — | ❌ slower, removed |
 | — | Plan A with an Inco DFlash2 draft | 41.9 / 49.4 | — | — | ❌ draft only, slower |
 | — | OXIL 0.1.7 + existing QAT 5.2-bit + RadixArk DFlash2 | 24.0 / 24.2 | — | 21.9 GiB idle | ❌ slower, removed |
+| — | LiteRT-LM 0.21 Qwen4 Q3 Balanced (single `.litertlm`) | 24.8 / 25.0 | 23.0 / 22.7 | 14.1 GiB GPU + PLE SSD | ❌ slower, removed |
 
-A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3-round retest; the fanless machine moves ±20–40% between sessions, so do not compare one sample across versions. The 1.8.2 retest used the 256K manual mode, 24G budget and default concurrency; raw rows are in `results/plan-a-1.8.2-256k.tsv`. Numbers are 512-output-token decode, temperature 0. “Cold/hot” means first request vs. the same request immediately replayed with a matching prefix cache. Full per-size tables, TTFT, prefill, acceptance rates and caveats are in the linked documents. Single-run noise on this fanless machine is ±20–40%; treat one sample as a trend, not a score.
+A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3-round retest; the fanless machine moves ±20–40% between sessions, so do not compare one sample across versions. The 1.8.2 retest used the 256K manual mode, 24G budget and default concurrency; raw rows are in `results/plan-a-1.8.2-256k.tsv`. Numbers are 512-output-token decode, temperature 0. “Cold/hot” means first request vs. the same request immediately replayed with a matching prefix cache (for LiteRT it is a follow-up turn in the same conversation — multi-turn KV reuse). Full per-size tables, TTFT, prefill, acceptance rates and caveats are in the linked documents. Single-run noise on this fanless machine is ±20–40%; treat one sample as a trend, not a score.
 
 
 **Strata 0.2.30 (Qwen4 Compact, Mac Metal)** was tested after the table: it loads, but 2K runs at only 17.6 tok/s decode and 8K stalls the Qwen4 Metal prompt path; it is not a candidate. Details: [alternatives](docs/en/alternatives.md).
@@ -42,6 +44,8 @@ A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3
 **Pi-Agent v4.0 LoRA on Plan A via Splash 1.8.1 `--lora`** was also tested at 256K: the PEFT adapter loaded into the runtime model on the QAT 5.2-bit base, but 8K cold TTFT rose **23.51→36.72 s**, 8K cold decode fell **47.6→31.2 tok/s**, 16K cold TTFT rose **50.82→101.25 s**, and 50K tool cold TTFT rose **234.36→316.29 s**. Tool/IAM/SCP smoke stayed 3/4 (IAM JSON failed in both arms); one code-generation check went FAIL→PASS. Verdict: **No-Go**; the adapter was removed and Plan A restored. Details: [alternatives](docs/en/alternatives.md).
 
 **OXIL 0.1.7 with Plan A's existing QAT 5.2-bit + RadixArk DFlash2** loaded the weights (`qwen4_moe`, DFlash2 on, MTP off) and passed basic tool-call, IAM JSON and code smoke tests, but at a 24 GiB ceiling its 8K cold decode was **24.0 vs 49.6 tok/s**, 32K **20.7 vs 34.7**, 64K **19.4 vs 36.7**, and 128K **18.4 vs 27.8 tok/s**. 128K cold TTFT was **761.5 s** and triggered `status=degraded` / `memory_pressure=hard` with swap at 3.36 GB. Verdict: **No-Go** on this 32 GB M4 Air; OXIL and its dependencies were removed and Plan A restored. Details: [alternatives](docs/en/alternatives.md).
+
+**LiteRT-LM 0.21 with Qwen4 Q3 Balanced** loaded through native Metal and passed 128K conversation-cache retrieval, tool calling and code generation, with stable memory (about 30% system memory free after load, swap flat). But even with `reasoning_effort=none` it was slower than Plan A at every size: 8K cold decode **24.8 vs 49.6 tok/s**, 16K **23.0 vs 45.7**, 64K **21.1 vs 36.7**, 128K **19.0 vs 27.8** (cold TTFT **826.3 s vs 418.2 s**). No speculative decoding is implemented. Verdict: **No-Go** as a Plan A replacement on this 32 GB M4 Air; model and runtime were removed. Details: [alternatives](docs/en/alternatives.md).
 
 ## Why Plan A
 
@@ -111,8 +115,10 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Qwegn engine | <https://github.com/qwegnai/qwegn/releases/tag/v0.53.0> |
 | Pi-Agent v4.0 LoRA | <https://huggingface.co/jamesarslan/Qwen4-35B-A3B-Pi-Agent-LoRA> |
 | OXIL engine | <https://github.com/zach0028/oxil/releases/tag/v0.1.7> |
+| LiteRT-LM Qwen4 Q3 Balanced | <https://huggingface.co/litert-community/Qwen4-35B-A3B> |
 
-The Sushi, Swift, Qwegn, Pi-Agent and OXIL test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. Qwegn, Pi-Agent and OXIL links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md).
+The Sushi, Swift, Qwegn, Pi-Agent, OXIL and LiteRT test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. Qwegn, Pi-Agent, OXIL and LiteRT links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md).
+
 
 
 ## Measurement scope
