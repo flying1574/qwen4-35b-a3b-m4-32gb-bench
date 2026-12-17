@@ -102,7 +102,8 @@ scripts/bench-daily.sh        冷/热基准脚本
 
 - [硬件与测评方法](docs/zh-CN/hardware-and-methodology.md) · [Hardware & methodology](docs/en/hardware-and-methodology.md)
 - [方案 A 部署与结果](docs/zh-CN/plan-a-qat-splash.md) · [Plan A deployment & results](docs/en/plan-a-qat-splash.md)
-- [其他方案：B/C/G/L1、草稿、其他引擎与运行时 LoRA](docs/zh-CN/alternatives.md) · [Alternatives](docs/en/alternatives.md)
+ - [其他方案：B/C/G/L1、草稿、其他引擎与运行时 LoRA](docs/zh-CN/alternatives.md) · [Alternatives](docs/en/alternatives.md)
+- [Splash 优化调查记录：profile、逐 kernel 归因、接受率波动与已排除试验](docs/zh-CN/splash-optimization-investigation.md) · [Splash optimization investigation](docs/en/splash-optimization-investigation.md)
 
 ## 模型与引擎
 

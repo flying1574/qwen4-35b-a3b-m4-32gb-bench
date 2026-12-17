@@ -27,4 +27,6 @@ LiteRT 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, com
 
 Anemll 原始行使用：`size_k, round, kind, prompt_tokens, completion, reasoning_tokens, ttft_s, prefill_tps, decode_tps, total_s, pressure, swap`（`pressure` 列为 `memory_pressure -Q` 的系统空闲百分比）。
 
-128K/256K 长上下文样本和其他方案大多是用单独的一次性脚本测的，数字记录在文档里，不在这些 TSV 中；OXIL、LiteRT 和 Anemll 的原始单轮样本已列入上表。
+ 128K/256K 长上下文样本和其他方案大多是用单独的一次性脚本测的，数字记录在文档里，不在这些 TSV 中；OXIL、LiteRT 和 Anemll 的原始单轮样本已列入上表。
+
+2026-12-17 的方案 A 调查（Splash GPU busy/IO 分解、`decode-profile` 逐 kernel census、32K/64K 接受率三轮复测、MoE 表观带宽/线程组估算、C++ 调参扫描及 tokenizers 1.0.0 隔离测试）使用 `/status` 与 `decode-profile`，不是新的 `bench-daily.sh` TSV；汇总表格和结论记录在 [Splash 优化调查](../docs/zh-CN/splash-optimization-investigation.md) / [English](../docs/en/splash-optimization-investigation.md)。本轮未保留性能补丁，方案 A 未改动。
