@@ -131,7 +131,7 @@ Verdict: **No-Go**. The 64-slot expert cache explains part of the 17.6 tok/s dec
 - Stopped early after 2K/8K (2K and 8K already establish No-Go); **16K/32K and functional smoke tests were not run**.
 - Explanation: the Metal prompt path runs through mmap experts / older expert-attention prompt chain, with only 64 GPU expert slots; prefill is ~41–48 tok/s vs 300+ tok/s for Splash Plan A. MTP acceptance ~0.76 does not overcome ~29–30 tok/s decode.
 
-Verdict: **Still No-Go**. Strata 0.2.32+ fixes the old 8K crash/stall, but 2K/8K cold prefill and decode are clearly slower than Plan A, and Qwen4 on Mac in this build only supports MTP (no DFlash2 test). The test service is stopped; the Strata install and model files are retained pending a delete decision. Raw data: `results/strata-0.2.33-compact-mtp-128k.tsv`.
+Verdict: **Still No-Go**. Strata 0.2.32+ fixes the old 8K crash/stall, but 2K/8K cold prefill and decode are clearly slower than Plan A, and Qwen4 on Mac in this build only supports MTP (no DFlash2 test). The test service is stopped, and the Strata install (CLI, engine, configs) plus ~32 GB model files were removed; only Plan A remains. Raw data: `results/strata-0.2.33-compact-mtp-128k.tsv`.
 
 ## 7. oMLX 0.8.6rc2 — Qwen4 oQ4e on the native Mac engine (tested, No-Go)
 

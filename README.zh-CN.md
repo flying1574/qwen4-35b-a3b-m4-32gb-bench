@@ -39,7 +39,7 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 
 **Strata 0.2.30（Qwen4 Compact，Mac Metal）** 在此表之后实测：能加载，但 2K 只有 17.6 tok/s Decode，8K 卡死 Qwen4 Metal prompt 路径，不构成候选。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
-**Strata 0.2.33 复测（2026-12-17）**：最新 Terminal 0.2.33 / Metal 引擎 0.1.83 + Compact v3 + MTP 已能完成 8K（不再卡死/SIGABRT），但 2K 冷 TTFT **48.9 s** / Decode **29.9 tok/s**（方案 A 5.69 s / 47.4），8K 冷 Prompt 读入 **200.1 s** / Decode **28.8 tok/s**（方案 A 中位 TTFT 22.29 s / 49.6）；热 Decode 约 29–30 tok/s。当前 Qwen4 Mac 实际只走 MTP，启动日志明确 `DFlash2 is for Qwen3.8-Flash-Next only`；2K/8K 已足够判定 **仍为 No-Go**，未测 16K/32K。模型暂留待确认删除。
+**Strata 0.2.33 复测（2026-12-17）**：最新 Terminal 0.2.33 / Metal 引擎 0.1.83 + Compact v3 + MTP 已能完成 8K（不再卡死/SIGABRT），但 2K 冷 TTFT **48.9 s** / Decode **29.9 tok/s**（方案 A 5.69 s / 47.4），8K 冷 Prompt 读入 **200.1 s** / Decode **28.8 tok/s**（方案 A 中位 TTFT 22.29 s / 49.6）；热 Decode 约 29–30 tok/s。当前 Qwen4 Mac 实际只走 MTP，启动日志明确 `DFlash2 is for Qwen3.8-Flash-Next only`；2K/8K 已足够判定 **仍为 No-Go**，未测 16K/32K。Strata 安装与模型已删除，只保留方案 A。
 
 **oMLX 0.8.6rc2（Mac 原生引擎，oQ4e）** 也测了：8K 下 Lightning MTP 只有 20.5 tok/s，DFlash2 16.4 tok/s，因为 34.4GB 模型迫使 PLE 走 SSD；方案 A 是 46.4。oQ3h 只多约 4GB 余量，也解决不了 PLE 瓶颈。详情：[其他方案](docs/zh-CN/alternatives.md)。
 

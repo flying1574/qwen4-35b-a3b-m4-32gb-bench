@@ -131,7 +131,7 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 由于 2K/8K 已足够判定 No-Go，按既有“16K 不行就不测 32K”的策略提前停止，**未继续 16K/32K 和功能烟测**。
 - 现象解释：当前路径的 prompt 通过 mmap 专家/older expert-attention prompt chain，只有 64 个专家在 GPU 槽，Prefill 吞吐约 41–48 tok/s，远低于 Splash Plan A 的 300+ tok/s；MTP 接受率约 0.76，但 Decode 仍只有约 29–30 tok/s。
 
-结论：**仍为 No-Go**。Strata 0.2.32+ 的新版 Metal 路径修掉了旧版 8K 卡死/崩溃，但 2K/8K 的冷 Prefill 和 Decode 都显著慢于方案 A，且 Qwen4 Mac 当前只能走 MTP，不能测试 DFlash2。测试服务已停止；Strata 安装和模型文件暂留，待确认是否删除。原始结果：`results/strata-0.2.33-compact-mtp-128k.tsv`。
+结论：**仍为 No-Go**。Strata 0.2.32+ 的新版 Metal 路径修掉了旧版 8K 卡死/崩溃，但 2K/8K 的冷 Prefill 和 Decode 都显著慢于方案 A，且 Qwen4 Mac 当前只能走 MTP，不能测试 DFlash2。测试服务已停止，Strata 安装（CLI、引擎、配置）和约 32GB 模型文件已删除，只保留方案 A。原始结果：`results/strata-0.2.33-compact-mtp-128k.tsv`。
 
 ## 7. oMLX 0.8.6rc2 — Qwen4 oQ4e（Mac 原生引擎，已实测，No-Go）
 
