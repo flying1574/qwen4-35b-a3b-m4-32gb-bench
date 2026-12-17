@@ -51,6 +51,8 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 
 **Anemll Forge 0.2.1（Qwen4-35B-A3B GSQ-RCO IQ2_S + ANE ShExp + MTP5）** 加载 26.99GB 权重约 20 秒（含一次性 ANE 编译），通过 zero-copy mmap/UBC 保持较低 dirty 占用（0.3–1.5GiB，swap 稳定约 886MiB，系统空闲 38–90%）；关闭思考时工具/IAM/Go 烟测 4/4 通过。但在这台 10 核 M4 Air（Metal 4 NAX=0）上 Decode 从 **8K 24.3 tok/s 降到 32K 13.5、64K 6.5**（方案 A：49.6 / 34.7 / 36.7），冷 TTFT 为 **36.1 / 208.0 / 608.8 秒**（方案 A：22.3 / 121.7 / 259.9 秒）。64K 结果已经足够判定，128K 未再测。结论：**No-Go**；引擎和 27GB 模型已删除。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
+**Unsloth Qwen4-35B-A3B-GGUF `UD-Q4_K_M` + Splash 1.8.2** 也测了（128K、24G、nvfp4、RadixArk DFlash2）：8K/16K/32K 冷 Decode 中位数 **56.7 / 49.3 / 38.5 tok/s**，与方案 A 同量级；64K 冷中位数 **30.6 tok/s（均值 38.4）**，三轮 30.5/30.6/54.0 接受率 0.386/0.405/0.741，受接受率波动影响且中位数低于方案 A 128K Radix 对照 41.5。工具/IAM/Go 烟测 4/4，但没有完整能力回归；结论：**不替换方案 A**，测试模型与缓存已删除。详情：[其他方案](docs/zh-CN/alternatives.md)。
+
 ## 为什么是 A
 
 1. **草稿接受率更高。** QAT 5.2-bit + RadixArk DFlash2 的接受率是 0.42–0.65；4-bit 社区模型只有 0.27–0.32，把它权重更小的优势全部抵消。
@@ -113,6 +115,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 | DFlash2 草稿（RadixArk） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | Splash | <https://github.com/incoai/splash> |
 | 方案 B 模型 | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
+| Unsloth Qwen4 GGUF UD-Q4_K_M | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |
 | 方案 C 模型 / PLE | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
 | Inco DFlash2 草稿 | <https://www.modelscope.cn/models/incoai/Qwen4-35B-A3B-DFlash2> |
 | Qwegn 模型 | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-QAT-QWP_4> |
@@ -124,7 +127,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 | Anemll Forge 引擎（qwen4-35B 分支） | <https://github.com/Anemll/anemll-forge/tree/qwen4-35B> |
 | Anemll Forge Qwen4 权重 | <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> |
 
-Sushi、Swift、Qwegn、Pi-Agent、OXIL、LiteRT 和 Anemll 的测试产物在测试后已删除；Sushi 和 Swift 的原始链接没有保留，Qwegn、Pi-Agent、OXIL、LiteRT 和 Anemll 链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
+Sushi、Swift、Qwegn、Pi-Agent、OXIL、LiteRT、Anemll 和 Unsloth UD-Q4_K_M 的测试产物在测试后已删除；Sushi 和 Swift 的原始链接没有保留，Qwegn、Pi-Agent、OXIL、LiteRT、Anemll 和 Unsloth 链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
 
 
 

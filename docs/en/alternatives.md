@@ -232,7 +232,26 @@ Verdict: **No-Go** for this machine. Qwegn CLI, model, draft and cache were remo
 - Limits: one round per size; no 16K/128K/256K benchmark; quality prompt was a repository-context smoke suite, not a full Agent benchmark; no vision.
 - Verdict: **No-Go** as a Plan A replacement on this 32 GB M4 Air. It is already slower at 8K (decode 24.3 vs 49.6 tok/s; cold TTFT 36.1 vs 22.3 s) and degrades sharply at 32K/64K (decode 13.5/6.5 vs 34.7/36.7; cold TTFT 208/609 vs 122/260 s), despite excellent memory behavior and passing functional smoke checks. The Anemll Forge source/build, 27 GB weights and ANE caches were removed; Plan A was restored.
 
-## 13. Not tested on this machine
+## 13. Unsloth Qwen4-35B-A3B-GGUF `UD-Q4_K_M` + Splash 1.8.2 (tested, not replacing Plan A)
+
+- Model: <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF>, `UD-Q4_K_M` in two shards, **35,184,587,040 bytes** total; `00001-of-00002` 23,664,328,800 bytes, SHA-256 `d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433`; `00002-of-00002` 11,520,258,240 bytes, SHA-256 `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4`; both matched HF LFS.
+- Setup: Splash 1.8.2, independent port `18811` and temporary cache; 128K, `--max-memory 24G`, `nvfp4` KV, `--cached-states exact`, persistent cache, RadixArk DFlash2, `--language-only --offline`. Weights loaded in 3.08 s; PLE table 10,986MiB streamed (199MiB row cache / 32 readers); routed experts 9,082 / 10,240 slots (88%), 17,057MiB.
+- Protocol: same log corpus and `bench-daily.sh`; 8K/16K/32K/64K × 3 cold/hot rounds, 512 output tokens, `temperature=0`, no explicit `reasoning_effort` (harness default).
+- Results (median; mean in parentheses):
+
+| Input | Unsloth cold TTFT / decode | Unsloth hot TTFT / decode | Plan A 1.8.2 (256K) cold TTFT / decode | Plan A 1.8.2 (256K) hot TTFT / decode |
+|---|---:|---:|---:|---:|
+| 8K | 20.87 s / 56.7 (58.7) | 0.13 s / 53.0 (54.7) | 22.29 s / 49.6 | 0.10 s / 51.3 |
+| 16K | 46.12 s / 49.3 (48.4) | 0.19 s / 48.0 (48.6) | 53.38 s / 45.7 | 0.19 s / 48.5 |
+| 32K | 106.13 s / 38.5 (38.7) | 0.28 s / 44.7 (42.7) | 121.69 s / 34.7 | 0.32 s / 34.1 |
+| 64K | 231.55 s / 30.6 (38.4) | 0.25 s / 38.9 (39.2) | 259.94 s / 36.7 | 0.25 s / 31.2 |
+
+- 64K cold decode rounds were **30.5 / 30.6 / 54.0 tok/s**, with acceptance **0.386 / 0.405 / 0.741**; median 30.6, mean 38.4, variance driven by acceptance. Same-protocol 1.8.2 128K RadixArk baseline (`results/plan-a-radixark-1.8.2-128k.tsv`): 8K cold/hot 57.2 / 49.8, 64K cold/hot 41.5 / 35.8 (cold mean 40.1). Unsloth 8K cold 56.7/hot 53.0 is the same tier; 64K hot 38.9 is close, but the 64K cold median is lower.
+- Memory: `memory_pressure` 11–14%, swap 765.88–773.88MB, thermal `fair` and `memory_pressure=warning` after tests; no clear headroom advantage and no extra swap growth at 64K.
+- Quality: only the 4/4 tool/IAM/Go smoke passed (`results/unsloth-ud-q4-km-quality.json`); no full coding/agent/IAM/SCP regression, so Q4_K_M equivalence to QAT 5.2-bit is not established.
+- Verdict: **do not replace Plan A.** 8K/16K/32K are in the same tier; 64K cold median is lower with no consistent win and quality is not fully verified. Test model, temporary cache and service were removed; Plan A was untouched. Raw rows: `results/unsloth-ud-q4-km-1.8.2-128k.tsv`.
+
+## 14. Not tested on this machine
 
 These were considered but not benchmarked, so they are not part of the comparison table:
 
@@ -240,7 +259,7 @@ These were considered but not benchmarked, so they are not part of the compariso
 - EXL3 2.5 bpw, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
 - llama.cpp + IQ4_XS: a reasonable low-risk baseline, but the tested ISTA IQ3_XXS already showed the Metal attention bottleneck.
 
-## 14. Common lesson
+## 15. Common lesson
 
 
 

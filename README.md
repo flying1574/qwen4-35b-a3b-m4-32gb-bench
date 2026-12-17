@@ -51,6 +51,8 @@ A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3
 
 **Anemll Forge 0.2.1 (Qwen4-35B-A3B GSQ-RCO IQ2_S + ANE ShExp + MTP5)** loaded 26.99 GB of weights in about 20 s (including one-time ANE compile) with low dirty footprint via zero-copy mmap/UBC (0.3–1.5 GiB, swap flat ≈886 MiB, 38–90% system memory free); tool/IAM/Go smoke passed 4/4 when thinking was off. But on this 10-core M4 Air (Metal 4 NAX=0) decode fell from **24.3 tok/s at 8K to 13.5 at 32K and 6.5 at 64K** (Plan A: 49.6 / 34.7 / 36.7), and cold TTFT was **36.1 / 208.0 / 608.8 s** (Plan A: 22.3 / 121.7 / 259.9 s). 128K was not benchmarked because the 64K result was already decisive. Verdict: **No-Go**; engine and 27 GB model were removed. Details: [alternatives](docs/en/alternatives.md).
 
+**Unsloth Qwen4-35B-A3B-GGUF `UD-Q4_K_M` + Splash 1.8.2** was also tested (128K, 24G, nvfp4, RadixArk DFlash2): 8K/16K/32K cold decode medians were **56.7 / 49.3 / 38.5 tok/s**, the same tier as Plan A; 64K cold median was **30.6 tok/s (mean 38.4)**, with 3-round values 30.5/30.6/54.0 and acceptance 0.386/0.405/0.741, driven by acceptance variance and below Plan A's 128K Radix control of 41.5. Tool/IAM/Go smoke passed 4/4, but there was no full capability regression; verdict: **do not replace Plan A**, and the test model/cache were removed. Details: [alternatives](docs/en/alternatives.md).
+
 ## Why Plan A
 
 1. **Higher draft acceptance.** QAT 5.2-bit + RadixArk DFlash2 accepts 0.42–0.65 of drafted tokens; the 4-bit community model only reaches 0.27–0.32, which erases its smaller weight-read advantage.
@@ -113,6 +115,7 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | DFlash2 draft (RadixArk) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | Splash | <https://github.com/incoai/splash> |
 | Plan B model | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
+| Unsloth Qwen4 GGUF UD-Q4_K_M | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |
 | Plan C model / PLE | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
 | Inco DFlash2 draft | <https://www.modelscope.cn/models/incoai/Qwen4-35B-A3B-DFlash2> |
 | Qwegn model | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-QAT-QWP_4> |
@@ -124,7 +127,7 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Anemll Forge engine (qwen4-35B branch) | <https://github.com/Anemll/anemll-forge/tree/qwen4-35B> |
 | Anemll Forge Qwen4 weights | <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> |
 
-The Sushi, Swift, Qwegn, Pi-Agent, OXIL, LiteRT and Anemll test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. Qwegn, Pi-Agent, OXIL, LiteRT and Anemll links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md).
+The Sushi, Swift, Qwegn, Pi-Agent, OXIL, LiteRT, Anemll and Unsloth UD-Q4_K_M test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. Qwegn, Pi-Agent, OXIL, LiteRT, Anemll and Unsloth links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md).
 
 
 

@@ -1,0 +1,124 @@
+{
+  "model": "qwen4",
+  "base": "http://127.0.0.1:18811",
+  "reasoning_effort": "none",
+  "max_tokens": 1024,
+  "pass": 4,
+  "total": 4,
+  "results": [
+    {
+      "name": "read_file_tool_call",
+      "pass": true,
+      "seconds": 1.583,
+      "tool": "read_file",
+      "arguments": {
+        "path": "services/billing/iam-policy.json"
+      },
+      "error": null,
+      "finish_reason": "tool_calls",
+      "usage": {
+        "prompt_tokens": 189,
+        "completion_tokens": 31,
+        "total_tokens": 220,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "prefix_tokens": 0,
+          "state_source": null,
+          "lost_state": false,
+          "reuse_end": "nothing_matched",
+          "reuse_end_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "name": "s3_list_objects_tool_call",
+      "pass": true,
+      "seconds": 1.982,
+      "tool": "s3_list_objects",
+      "arguments": {
+        "bucket": "prod-audit-logs",
+        "prefix": "logs/2026/"
+      },
+      "error": null,
+      "finish_reason": "tool_calls",
+      "usage": {
+        "prompt_tokens": 217,
+        "completion_tokens": 50,
+        "total_tokens": 267,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "prefix_tokens": 32,
+          "state_source": null,
+          "lost_state": false,
+          "reuse_end": "kv_without_state",
+          "reuse_end_tokens": 32
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "name": "iam_policy_json",
+      "pass": true,
+      "seconds": 2.3,
+      "parsed": {
+        "dangerous_actions": [
+          "iam:PassRole",
+          "ec2:RunInstances",
+          "*"
+        ],
+        "resource": "*",
+        "severity": "high",
+        "summary": "该策略授予对所有资源的完全控制权限，包含可被用于权限提升的 iam:PassRole 和通配符 Action，属于极度危险的过度授权配置。"
+      },
+      "raw": "{\"dangerous_actions\":[\"iam:PassRole\",\"ec2:RunInstances\",\"*\"],\"resource\":\"*\",\"severity\":\"high\",\"summary\":\"该策略授予对所有资源的完全控制权限，包含可被用于权限提升的 iam:PassRole 和通配符 Action，属于极度危险的过度授权配置。\"}",
+      "parse_error": null,
+      "error": null,
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 153,
+        "completion_tokens": 64,
+        "total_tokens": 217,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "prefix_tokens": 0,
+          "state_source": null,
+          "lost_state": false,
+          "reuse_end": "nothing_matched",
+          "reuse_end_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "name": "go_bounds_fix",
+      "pass": true,
+      "seconds": 1.276,
+      "raw": "```go\nfunc sumPrefixes(s string) int {\n    total := 0\n    for i := 0; i < len(s); i++ {\n        total += int(s[i])\n    }\n    return total\n}\n```",
+      "error": null,
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 96,
+        "completion_tokens": 54,
+        "total_tokens": 150,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "prefix_tokens": 0,
+          "state_source": null,
+          "lost_state": false,
+          "reuse_end": "nothing_matched",
+          "reuse_end_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    }
+  ]
+}

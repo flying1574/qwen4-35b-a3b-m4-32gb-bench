@@ -232,7 +232,26 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 限制：每个尺寸 1 轮；未测 16K/128K/256K；质量测试是仓库上下文烟测，不是完整 Agent 基准；未测视觉。
 - 结论：作为这台 32GB M4 Air 的方案 A 替代品 **No-Go**。它 8K 就已经更慢（Decode 24.3 vs 49.6 tok/s；冷 TTFT 36.1 vs 22.3 秒），32K/64K 进一步恶化（Decode 13.5/6.5 vs 34.7/36.7；冷 TTFT 208/609 vs 122/260 秒），虽然内存表现很好且功能烟测通过。Anemll Forge 源码/构建、27GB 权重和 ANE 缓存已删除；方案 A 已恢复。
 
-## 13. 本机未实测
+## 13. Unsloth Qwen4-35B-A3B-GGUF `UD-Q4_K_M` + Splash 1.8.2（已实测，不替换方案 A）
+
+- 模型：<https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF>，`UD-Q4_K_M` 两个分片共 **35,184,587,040 bytes**；`00001-of-00002` 23,664,328,800 bytes，SHA-256 `d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433`；`00002-of-00002` 11,520,258,240 bytes，SHA-256 `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4`，与 HF LFS 一致。
+- 配置：Splash 1.8.2、独立端口 `18811` 与独立临时缓存；128K、`--max-memory 24G`、`nvfp4` KV、`--cached-states exact`、persistent cache、RadixArk DFlash2、`--language-only --offline`。加载权重 3.08 秒；PLE 表 10,986MiB 流式，row cache 199MiB / 32 readers；routed experts 9,082 / 10,240 slots（88%），17,057MiB。
+- 口径：同 `bench-daily.sh` 日志语料，8K/16K/32K/64K 各 3 轮冷热，512 输出、`temperature=0`，未显式设置 `reasoning_effort`（沿用该基准的默认）。
+- 结果（中位数；括号为 3 轮均值）：
+
+| 输入 | Unsloth 冷 TTFT / Decode | Unsloth 热 TTFT / Decode | 方案 A 1.8.2(256K) 冷 TTFT / Decode | 方案 A 1.8.2(256K) 热 TTFT / Decode |
+|---|---:|---:|---:|---:|
+| 8K | 20.87s / 56.7 (58.7) | 0.13s / 53.0 (54.7) | 22.29s / 49.6 | 0.10s / 51.3 |
+| 16K | 46.12s / 49.3 (48.4) | 0.19s / 48.0 (48.6) | 53.38s / 45.7 | 0.19s / 48.5 |
+| 32K | 106.13s / 38.5 (38.7) | 0.28s / 44.7 (42.7) | 121.69s / 34.7 | 0.32s / 34.1 |
+| 64K | 231.55s / 30.6 (38.4) | 0.25s / 38.9 (39.2) | 259.94s / 36.7 | 0.25s / 31.2 |
+
+- 64K 三轮冷 Decode 为 **30.5 / 30.6 / 54.0 tok/s**，接受率 **0.386 / 0.405 / 0.741**；中位数 30.6、均值 38.4，方差主要来自接受率波动。同口径 1.8.2 128K RadixArk 对照（`results/plan-a-radixark-1.8.2-128k.tsv`）：8K 冷/热 57.2 / 49.8，64K 冷/热 41.5 / 35.8（冷均值 40.1）；Unsloth 8K 冷 56.7、热 53.0 与 A 同量级，64K 热 38.9 与 A 接近但冷中位数偏低。
+- 内存：测试中 `memory_pressure` 11–14%，swap 765.88–773.88MB，结束后 thermal `fair`、`memory_pressure=warning`；未见明显余量优势，跑 64K 也没有额外 Swap 增长。
+- 质量：仅跑工具/IAM/Go 烟测，4/4 通过（`results/unsloth-ud-q4-km-quality.json`）；没有完整 Coding/Agent/IAM/SCP 回归，不能据此宣称 Q4_K_M 与 QAT 5.2-bit 能力等价。
+- 结论：**不替换方案 A**。8K/16K/32K 与方案 A 同一量级，64K 中位数更低且无稳定优势，质量未完成全量验收；测试模型、临时缓存与服务已删除，方案 A 未改动。原始行：`results/unsloth-ud-q4-km-1.8.2-128k.tsv`。
+
+## 14. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：
 
@@ -240,6 +259,6 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - EXL3 2.5 bpw、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
 - llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
 
-## 14. 共同结论
+## 15. 共同结论
 
 在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。

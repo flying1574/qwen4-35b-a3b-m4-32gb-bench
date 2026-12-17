@@ -20,6 +20,8 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 | `plan-a-tuning-1.8.2-no-ssd-cache.tsv` | Splash 1.8.2 `--max-cache-disk 0`（关闭 SSD 缓存）：128K、8K、单轮，512 输出 |
 | `plan-a-radixark-1.8.2-128k.tsv` | Splash 1.8.2 + RadixArk DFlash2：128K、8K/64K、3 轮，512 输出，独立临时缓存 |
 | `plan-a-inco-dflash2-1.8.2-128k.tsv` | Splash 1.8.2 + Inco DFlash2：128K、8K/64K、3 轮，512 输出，独立临时缓存 |
+| `unsloth-ud-q4-km-1.8.2-128k.tsv` | Unsloth Qwen4-35B-A3B-GGUF UD-Q4_K_M + Splash 1.8.2：128K、8K/16K/32K/64K、各 3 轮冷热，512 输出，RadixArk DFlash2，独立临时缓存 |
+| `unsloth-ud-q4-km-quality.json` | 同配置工具调用（read_file、s3_list_objects）、IAM 策略 JSON、Go 越界修复功能烟测；4/4 通过 |
 
 列含义：`size_k, round, kind (cold/hot), prompt_tokens, cached_tokens, completion, ttft_s, prefill_tps, decode_tps, total_s, drafted, accepted, accept_rate, pressure, swap`。
 
@@ -29,6 +31,6 @@ LiteRT 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, com
 
 Anemll 原始行使用：`size_k, round, kind, prompt_tokens, completion, reasoning_tokens, ttft_s, prefill_tps, decode_tps, total_s, pressure, swap`（`pressure` 列为 `memory_pressure -Q` 的系统空闲百分比）。
 
- 128K/256K 长上下文样本和其他方案大多是用单独的一次性脚本测的，数字记录在文档里，不在这些 TSV 中；OXIL、LiteRT 和 Anemll 的原始单轮样本已列入上表。
+ 128K/256K 长上下文样本和其他方案大多是用单独的一次性脚本测的，数字记录在文档里，不在这些 TSV 中；OXIL、LiteRT、Anemll 和 Unsloth 的原始样本已列入上表。
 
 2026-12-17 的方案 A 调查（Splash GPU busy/IO 分解、`decode-profile` 逐 kernel census、32K/64K 接受率三轮复测、MoE 表观带宽/线程组估算、C++ 调参扫描及 tokenizers 1.0.0 隔离测试）使用 `/status` 与 `decode-profile`，不是新的 `bench-daily.sh` TSV；汇总表格和结论记录在 [Splash 优化调查](../docs/zh-CN/splash-optimization-investigation.md) / [English](../docs/en/splash-optimization-investigation.md)。本轮未保留性能补丁，方案 A 未改动。
