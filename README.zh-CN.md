@@ -51,7 +51,7 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 
 **Anemll Forge 0.2.1（Qwen4-35B-A3B GSQ-RCO IQ2_S + ANE ShExp + MTP5）** 加载 26.99GB 权重约 20 秒（含一次性 ANE 编译），通过 zero-copy mmap/UBC 保持较低 dirty 占用（0.3–1.5GiB，swap 稳定约 886MiB，系统空闲 38–90%）；关闭思考时工具/IAM/Go 烟测 4/4 通过。但在这台 10 核 M4 Air（Metal 4 NAX=0）上 Decode 从 **8K 24.3 tok/s 降到 32K 13.5、64K 6.5**（方案 A：49.6 / 34.7 / 36.7），冷 TTFT 为 **36.1 / 208.0 / 608.8 秒**（方案 A：22.3 / 121.7 / 259.9 秒）。64K 结果已经足够判定，128K 未再测。结论：**No-Go**；引擎和 27GB 模型已删除。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
-**Unsloth Qwen4-35B-A3B-GGUF `UD-Q4_K_M` + Splash 1.8.2** 也测了（128K、24G、nvfp4、RadixArk DFlash2）：8K/16K/32K 冷 Decode 中位数 **56.7 / 49.3 / 38.5 tok/s**，与方案 A 同量级；64K 冷中位数 **30.6 tok/s（均值 38.4）**，三轮 30.5/30.6/54.0 接受率 0.386/0.405/0.741，受接受率波动影响且中位数低于方案 A 128K Radix 对照 41.5。工具/IAM/Go 烟测 4/4，但没有完整能力回归；结论：**不替换方案 A**，测试模型与缓存已删除。详情：[其他方案](docs/zh-CN/alternatives.md)。
+**Unsloth Qwen4-35B-A3B-GGUF `UD-Q4_K_M` + Splash 1.8.2** 也测了（24G、nvfp4、RadixArk DFlash2）：8K/16K/32K 冷 Decode 中位数 **56.7 / 49.3 / 38.5 tok/s**，与方案 A 同量级；64K 首次中位数 30.6（接受率波动），复测 3 轮回升到 **41.5 / 热 47.0 tok/s**。长上下文复测（272K 临时上限）：128K 冷/热 **37.3 / 38.9 tok/s**（TTFT 477.7 s / 0.35 s），256K 2 轮 **24.8 / 24.9 tok/s**（冷 TTFT 17.4–19.6 分钟，热 1.95 s）。工具/IAM/Go 烟测 4/4，但没有完整能力回归；结论：**不替换方案 A**，测试模型与缓存已删除。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 ## 为什么是 A
 

@@ -249,7 +249,19 @@ Verdict: **No-Go** for this machine. Qwegn CLI, model, draft and cache were remo
 - 64K cold decode rounds were **30.5 / 30.6 / 54.0 tok/s**, with acceptance **0.386 / 0.405 / 0.741**; median 30.6, mean 38.4, variance driven by acceptance. Same-protocol 1.8.2 128K RadixArk baseline (`results/plan-a-radixark-1.8.2-128k.tsv`): 8K cold/hot 57.2 / 49.8, 64K cold/hot 41.5 / 35.8 (cold mean 40.1). Unsloth 8K cold 56.7/hot 53.0 is the same tier; 64K hot 38.9 is close, but the 64K cold median is lower.
 - Memory: `memory_pressure` 11–14%, swap 765.88–773.88MB, thermal `fair` and `memory_pressure=warning` after tests; no clear headroom advantage and no extra swap growth at 64K.
 - Quality: only the 4/4 tool/IAM/Go smoke passed (`results/unsloth-ud-q4-km-quality.json`); no full coding/agent/IAM/SCP regression, so Q4_K_M equivalence to QAT 5.2-bit is not established.
-- Verdict: **do not replace Plan A.** 8K/16K/32K are in the same tier; 64K cold median is lower with no consistent win and quality is not fully verified. Test model, temporary cache and service were removed; Plan A was untouched. Raw rows: `results/unsloth-ud-q4-km-1.8.2-128k.tsv`.
+- Initial verdict: **do not replace Plan A.** 8K/16K/32K are in the same tier; 64K cold median is lower with no consistent win and quality is not fully verified. Test model, temporary cache and service were removed; Plan A was untouched. Raw rows: `results/unsloth-ud-q4-km-1.8.2-128k.tsv`.
+- Long-context retest (2026-12-17): model re-downloaded and SHA-256 verified; Splash 1.8.2, separate port/cache, 24G, nvfp4 KV, RadixArk DFlash2, `--max-context 272K` to fit 256K input + 512 output; 64K/128K 3 rounds each, 256K 2 rounds (stopped early per request; round 3 not run). Each round: cold = unique nonce, hot = immediate same-request replay.
+
+| Input | Cold TTFT median | Cold decode median (mean) | Hot TTFT median | Hot decode median (mean) | Cold/hot acceptance mean |
+|---|---:|---:|---:|---:|---:|
+| 64K | 209.84 s | **41.5** (41.0) | 0.22 s | **47.0** (45.8) | 0.558 / 0.566 |
+| 128K | 477.70 s | **37.3** (36.7) | 0.35 s | **38.9** (36.8) | 0.522 / 0.525 |
+| 256K (2 rounds) | 1108.72 s | **24.8** (24.8) | 1.95 s | **24.9** (24.9) | 0.428 / 0.446 |
+
+- 256K cold rounds: TTFT 1042.18 s / 1175.26 s, decode 25.5 / 24.0 tok/s; hot: 1.83 s / 2.07 s, 25.8 / 24.0 tok/s.
+- Retest observations: 64K cold decode median rose to **41.5 tok/s**, matching the same-protocol 1.8.2 128K RadixArk control at 41.5; the earlier 30.6 value was not a stable plateau (acceptance variance). 128K was 37.3 cold / 38.9 hot, with one round's acceptance at 0.378–0.431. 256K cold TTFT was **17.4–19.6 min**, decode **24–25 tok/s**; hot replay was still about 2 s, but cold long-context prefill is too slow.
+- Memory: pressure 11–13%, swap about 589.88–605.88 MB; thermal `fair`, `memory_pressure=warning` after tests. There is no stable speed advantage. Test model, temporary cache and service were removed again; Plan A was untouched. Raw rows: `results/unsloth-ud-q4-km-1.8.2-256k-longctx.tsv`.
+- Final verdict: **do not replace Plan A**; the 64/128/256K long-context data are recorded, while the 128K daily / manual 256K policy is unchanged.
 
 ## 14. Not tested on this machine
 
