@@ -76,6 +76,19 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 
 结论：8K 和 64K 都更慢。官方“+16.5%”是引擎 + 草稿一起变化的结果，不是这个草稿单独的收益。草稿已删除。
 
+### Splash 1.8.2 复测（2026-12-17）
+
+用已安装的 **Splash 1.8.2**，在 128K 上下文、24G 预算、`nvfp4` KV、512 输出、每个尺寸 3 轮、各自独立临时持久缓存的条件下，重新对比相同的 `incoai/Qwen4-35B-A3B-DFlash2` 草稿与保留的 RadixArk 草稿。模型文件与 HF LFS SHA256 `9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1` 一致（790,326,328 字节）。
+
+| 草稿 | 8K 冷 Decode | 8K 热 Decode | 64K 冷 Decode | 64K 热 Decode | 接受率 8K 冷/热 | 64K 冷/热 | 冷 TTFT 8K / 64K |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| RadixArk | 57.2（55.4） | 49.8（51.2） | 41.5（40.1） | 35.8（36.0） | 0.553 / 0.514 | 0.474 / 0.421 | 22.2 / 229.5 s |
+| Inco | 40.2（39.9） | 44.0（43.9） | 35.4（34.5） | 37.7（36.0） | 0.462 / 0.543 | 0.450 / 0.459 | 27.8 / 251.0 s |
+
+表中为中位数（括号为均值）。原始数据：`results/plan-a-radixark-1.8.2-128k.tsv`、`results/plan-a-inco-dflash2-1.8.2-128k.tsv`。
+
+1.8.2 下的结论：差距仍然存在，但比之前单轮表小。Inco 在 8K 冷启动约慢 30%、8K 热约慢 12%、64K 冷约慢 15%；64K 热均值持平（36.0 vs 36.0 tok/s）。与旧总结不同，这组样本中 Inco 的接受率并非全面更低——8K 热和 64K 热的均值反而更高——但 decode 仍没有更快，说明除了接受率，还有草稿/prefill 开销以及热状态/测试顺序影响（先跑 RadixArk，后跑 Inco，结束时均处于 thermal `fair`）。结论仍为 No-Go；临时 Inco 草稿与缓存已删除。
+
 ## 6. Strata 0.2.30 — Qwen4 Compact（Mac Metal，已实测，No-Go）
 
 - 权重：<https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata>（公开）；Terminal 0.2.29 / Control 0.1.77 / 引擎 **0.1.77 metal**（`strata-q4-lite`）。

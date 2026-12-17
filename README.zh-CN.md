@@ -29,7 +29,7 @@
 | C | ISTA IQ3_XXS + llama.cpp Metal + 原生 MTP | 27.5 / — | 24.7 / — | 17.6 GiB | ⚠️ 很省内存，但只有 A 的 55–65% |
 | G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ 更慢，已删除 |
 | L1 | Swift MLX 4-bit（转换 scales/biases 后） | 41.7–37.7 / 41.0–35.4 | 29.7 / — | — | ❌ 更慢，已删除 |
-| — | 方案 A 换 Inco DFlash2 草稿 | 41.9 / 49.4 | — | — | ❌ 仅换草稿，更慢 |
+| — | 方案 A 换 Inco DFlash2 草稿 | 40.2 / 44.0 | — | — | ❌ 仅换草稿，更慢（1.8.2 复测；64K 冷/热 35.4/37.7） |
 | — | OXIL 0.1.7 + 现有 QAT 5.2-bit + RadixArk DFlash2 | 24.0 / 24.2 | — | 21.9 GiB 空闲 | ❌ 更慢，已删除 |
 | — | LiteRT-LM 0.21 Qwen4 Q3 Balanced（单文件 `.litertlm`） | 24.8 / 25.0 | 23.0 / 22.7 | 14.1 GiB GPU + PLE SSD | ❌ 更慢，已删除 |
 | — | Anemll Forge 0.2.1 + GSQ-RCO IQ2_S + ANE ShExp + MTP5 | 24.3 / 23.4 | — | 0.3–1.5 GiB dirty（mmap/UBC） | ❌ 更慢，已删除 |

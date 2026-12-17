@@ -76,6 +76,19 @@ Verdict: conversion path works, but default behavior and speed are worse than Pl
 
 Verdict: slower at both 8K and 64K. The vendor’s “+16.5%” claim comes from an engine + draft change together, not this draft alone. Draft was removed.
 
+### Splash 1.8.2 retest (2026-12-17)
+
+Retested the same `incoai/Qwen4-35B-A3B-DFlash2` draft against the retained RadixArk draft with installed **Splash 1.8.2**, 128K context, 24G budget, `nvfp4` KV, 512 output, 3 rounds per size, and separate temporary persistent caches. The model file matched HF LFS SHA256 `9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1` (790,326,328 bytes).
+
+| Draft | 8K cold Decode | 8K hot Decode | 64K cold Decode | 64K hot Decode | Acceptance 8K cold/hot | 64K cold/hot | Cold TTFT 8K / 64K |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| RadixArk | 57.2 (55.4) | 49.8 (51.2) | 41.5 (40.1) | 35.8 (36.0) | 0.553 / 0.514 | 0.474 / 0.421 | 22.2 / 229.5 s |
+| Inco | 40.2 (39.9) | 44.0 (43.9) | 35.4 (34.5) | 37.7 (36.0) | 0.462 / 0.543 | 0.450 / 0.459 | 27.8 / 251.0 s |
+
+Values are medians of 3 rounds with means in parentheses. Raw runs: `results/plan-a-radixark-1.8.2-128k.tsv` and `results/plan-a-inco-dflash2-1.8.2-128k.tsv`.
+
+Verdict under 1.8.2: the gap persists, but smaller than the earlier single-run table. Inco is still about 30% slower at 8K cold and 12% slower at 8K hot, and about 15% slower at 64K cold; 64K hot is equal in mean (36.0 vs 36.0 tok/s). Unlike the older summary, acceptance was not uniformly lower in this sample — Inco had higher mean acceptance for hot 8K and hot 64K — yet decode was still not faster, consistent with draft/prefill overhead as well as thermal/order effects (RadixArk was run first; Inco was run second, both ending at thermal `fair`). Conclusion remains No-Go; temporary Inco draft and caches were removed.
+
 ## 6. Strata 0.2.30 — Qwen4 Compact on Mac Metal (tested, No-Go)
 
 - Download: <https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata> (public); Terminal 0.2.29 / Control 0.1.77 / engine **0.1.77 metal** (`strata-q4-lite`).

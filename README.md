@@ -29,7 +29,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 | C | ISTA IQ3_XXS + llama.cpp Metal + native MTP | 27.5 / — | 24.7 / — | 17.6 GiB | ⚠️ much lighter, 55–65% of A |
 | G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ slower, removed |
 | L1 | Swift MLX 4-bit, converted to BF16 scales/biases | 41.7–37.7 / 41.0–35.4 | 29.7 / — | — | ❌ slower, removed |
-| — | Plan A with an Inco DFlash2 draft | 41.9 / 49.4 | — | — | ❌ draft only, slower |
+| — | Plan A with an Inco DFlash2 draft | 40.2 / 44.0 | — | — | ❌ draft only, slower (1.8.2 retest; 64K cold/hot 35.4/37.7) |
 | — | OXIL 0.1.7 + existing QAT 5.2-bit + RadixArk DFlash2 | 24.0 / 24.2 | — | 21.9 GiB idle | ❌ slower, removed |
 | — | LiteRT-LM 0.21 Qwen4 Q3 Balanced (single `.litertlm`) | 24.8 / 25.0 | 23.0 / 22.7 | 14.1 GiB GPU + PLE SSD | ❌ slower, removed |
 | — | Anemll Forge 0.2.1 + GSQ-RCO IQ2_S + ANE ShExp + MTP5 | 24.3 / 23.4 | — | 0.3–1.5 GiB dirty (mmap/UBC) | ❌ slower, removed |
