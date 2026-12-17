@@ -285,6 +285,16 @@ Verdict: **No-Go** for this machine. Qwegn CLI, model, draft and cache were remo
 - 256K cold rounds: TTFT 1042.18 s / 1175.26 s, decode 25.5 / 24.0 tok/s; hot: 1.83 s / 2.07 s, 25.8 / 24.0 tok/s.
 - Retest observations: 64K cold decode median rose to **41.5 tok/s**, matching the same-protocol 1.8.2 128K RadixArk control at 41.5; the earlier 30.6 value was not a stable plateau (acceptance variance). 128K was 37.3 cold / 38.9 hot, with one round's acceptance at 0.378–0.431. 256K cold TTFT was **17.4–19.6 min**, decode **24–25 tok/s**; hot replay was still about 2 s, but cold long-context prefill is too slow.
 - Memory: pressure 11–13%, swap about 589.88–605.88 MB; thermal `fair`, `memory_pressure=warning` after tests. There is no stable speed advantage. Test model, temporary cache and service were removed again; Plan A was untouched. Raw rows: `results/unsloth-ud-q4-km-1.8.2-256k-longctx.tsv`.
+- Isolated 5-round stability retest (2026-12-18): both shards were re-downloaded and SHA-256 verified; same setup (128K, 24G, nvfp4, RadixArk DFlash2, separate port `18811` and cache), 5 cold/hot rounds per size at 8K/16K/32K/64K, 512 output tokens. During the run system memory free was about 17–19% (93% before server start), swap stayed flat at 284.31 MB, `/status` memory pressure was normal, thermal moved from `nominal` to `fair` with no thermal warning, and all 40 requests completed.
+
+| Input | Cold TTFT median (range) | Cold decode median/mean (range) | Hot TTFT median | Hot decode median/mean (range) | Acceptance cold/hot mean |
+|---|---:|---:|---:|---:|---:|
+| 8K | 20.41 s (19.88–20.73) | 51.6 / 52.1 (46.3–60.4) | 0.11 s | 61.2 / 62.2 (59.7–65.1) | 0.482 / 0.614 |
+| 16K | 43.37 s (42.86–44.04) | 54.8 / 53.0 (45.9–55.4) | 0.17 s | 50.2 / 50.5 (46.2–56.8) | 0.553 / 0.508 |
+| 32K | 95.58 s (90.61–98.83) | 43.5 / 44.7 (41.1–48.6) | 0.28 s | 42.3 / 47.0 (39.1–65.0) | 0.509 / 0.523 |
+| 64K | 211.85 s (205.69–216.05) | 44.2 / 42.7 (33.9–48.2) | 0.21 s | 42.2 / 44.2 (35.1–55.9) | 0.560 / 0.563 |
+
+- Observations: cold TTFT was stable, with about 2–5% spread over 5 rounds; 8K/16K decode varied little, and 32K cold was stable but hot ranged 39.1–65.0 with acceptance 0.430–0.732. 64K cold decode median recovered to **44.2 tok/s** (mean 42.7, above the initial 30.6 / 38.4), but one round still dropped to **33.9 tok/s** at acceptance 0.377; its 5-round range was 33.9–48.2 with acceptance 0.377–0.664, so decode was still not fully stable, with variance driven by DFlash2 acceptance rather than memory or thermal throttling. With other apps closed, cold prefill was faster and steadier than the first run (16K/32K/64K cold TTFT 43.37 / 95.58 / 211.85 s). The test model, cache and service were removed; Plan A was untouched. Raw rows: `results/unsloth-ud-q4-km-rerun-128k-5r.tsv`.
 - Final verdict: **do not replace Plan A**; the 64/128/256K long-context data are recorded, while the 128K daily / manual 256K policy is unchanged.
 
 ## 14. ISTA-DASLab GSQ-RCO Q3_K + Q8_0 n-gram + Splash 1.8.2 (tested, not replacing the default)

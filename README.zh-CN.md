@@ -53,7 +53,7 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 
 **Anemll Forge 0.2.1（Qwen4-35B-A3B GSQ-RCO IQ2_S + ANE ShExp + MTP5）** 加载 26.99GB 权重约 20 秒（含一次性 ANE 编译），通过 zero-copy mmap/UBC 保持较低 dirty 占用（0.3–1.5GiB，swap 稳定约 886MiB，系统空闲 38–90%）；关闭思考时工具/IAM/Go 烟测 4/4 通过。但在这台 10 核 M4 Air（Metal 4 NAX=0）上 Decode 从 **8K 24.3 tok/s 降到 32K 13.5、64K 6.5**（方案 A：49.6 / 34.7 / 36.7），冷 TTFT 为 **36.1 / 208.0 / 608.8 秒**（方案 A：22.3 / 121.7 / 259.9 秒）。64K 结果已经足够判定，128K 未再测。结论：**No-Go**；引擎和 27GB 模型已删除。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
-**Unsloth Qwen4-35B-A3B-GGUF `UD-Q4_K_M` + Splash 1.8.2** 也测了（24G、nvfp4、RadixArk DFlash2）：8K/16K/32K 冷 Decode 中位数 **56.7 / 49.3 / 38.5 tok/s**，与方案 A 同量级；64K 首次中位数 30.6（接受率波动），复测 3 轮回升到 **41.5 / 热 47.0 tok/s**。长上下文复测（272K 临时上限）：128K 冷/热 **37.3 / 38.9 tok/s**（TTFT 477.7 s / 0.35 s），256K 2 轮 **24.8 / 24.9 tok/s**（冷 TTFT 17.4–19.6 分钟，热 1.95 s）。工具/IAM/Go 烟测 4/4，但没有完整能力回归；结论：**不替换方案 A**，测试模型与缓存已删除。详情：[其他方案](docs/zh-CN/alternatives.md)。
+**Unsloth Qwen4-35B-A3B-GGUF `UD-Q4_K_M` + Splash 1.8.2** 也在 128K 下测了（24G、nvfp4、RadixArk DFlash2）。首次 3 轮中位数为 8K/16K/32K 冷 Decode **56.7 / 49.3 / 38.5 tok/s**，64K 冷 **30.6**（范围 30.5–54.0，接受率主导）。关闭其他进程后的 5 轮复测中，8K/16K/32K/64K 冷 TTFT 为 **20.4 / 43.4 / 95.6 / 211.9 s**，冷 Decode 为 **51.6 / 54.8 / 43.5 / 44.2 tok/s**；冷 TTFT 5 轮波动约 2–5%，swap 稳定在 284 MB，40/40 请求完成，但 64K 冷 Decode 仍在 **33.9–48.2** 波动（接受率 0.377–0.664），速度没有完全稳定。长上下文复测（272K 临时上限）：64K/128K 冷 **41.5 / 37.3 tok/s**，256K 2 轮 **24.8 tok/s**（冷 TTFT 17.4–19.6 分钟，热 1.95 s）。工具/IAM/Go 烟测 4/4，但没有完整能力回归；结论：**不替换方案 A**，测试模型与缓存已删除。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 **ISTA-DASLab GSQ-RCO `Q3_K` + Q8_0 n-gram + Splash 1.8.2** 也测了（128K、24G、nvfp4、RadixArk DFlash2、独立缓存）：8K 冷/热 Decode **62.2 / 60.0 tok/s**（方案 A 49.6 / 51.3，约 **+25% / +17%**）；但 16K/64K 冷中位数 41.9 / 33.6 低于 A 的 45.7 / 36.7，32K 38.6 略高，接受率整体低于 A。TSV `pressure`（系统空闲内存）17–28% vs 方案 A 约 13–14%，swap 589.88MB vs 855.38MB，内存余量更好。工具/IAM/Go 烟测 4/4，但 Q3_K 质量没有完整回归；结论：**不替换方案 A**，8K 更快、内存更宽裕，16K/64K 无稳定优势。模型、n-gram 表、缓存和服务已删除。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
@@ -144,7 +144,7 @@ Sushi、Swift、Qwegn、Pi-Agent、OXIL、LiteRT、Anemll、Unsloth UD-Q4_K_M、
 - 服务预算：`--max-memory 24G`；日常上下文 128K。
 - 512 输出 token，`temperature=0`，流式；Decode 不含 TTFT。
 - 冷缓存：用唯一 nonce 打断前缀匹配；热缓存：同一请求立刻重放。
-- 有条件的尺寸跑 3 轮取中位；128K/256K 是 320 输出 token 的单次长上下文样本。
+- 有条件的尺寸跑 3 轮或更多（Unsloth 隔离复测为 5 轮）取中位；128K/256K 是 320 输出 token 的单次长上下文样本。
 - 不记录存储、序列号、机器名、局域网地址、user名或 API key。
 
 ## 注意事项

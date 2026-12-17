@@ -23,6 +23,7 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 | `unsloth-ud-q4-km-1.8.2-128k.tsv` | Unsloth Qwen4-35B-A3B-GGUF UD-Q4_K_M + Splash 1.8.2：128K、8K/16K/32K/64K、各 3 轮冷热，512 输出，RadixArk DFlash2，独立临时缓存 |
 | `unsloth-ud-q4-km-quality.json` | 同配置工具调用（read_file、s3_list_objects）、IAM 策略 JSON、Go 越界修复功能烟测；4/4 通过 |
 | `unsloth-ud-q4-km-1.8.2-256k-longctx.tsv` | Unsloth UD-Q4_K_M 同配置长上下文复测：272K 临时上限；64K/128K 各 3 轮，256K 2 轮，512 输出，冷热、TTFT、Decode、接受率、压力与 swap |
+| `unsloth-ud-q4-km-rerun-128k-5r.tsv` | Unsloth UD-Q4_K_M 关闭其他进程后的稳定性复测：128K、8K/16K/32K/64K 各 5 轮冷热，512 输出，RadixArk DFlash2，独立临时缓存；模型、缓存与服务已删除 |
 | `ista-q3k-1.8.2-128k.tsv` | ISTA GSQ-RCO Q3_K + Q8_0 n-gram + Splash 1.8.2：128K 上下文，8K/16K/32K/64K 各 3 轮冷热，512 输出，RadixArk DFlash2，独立临时缓存 |
 | `ista-q3k-quality.json` | 同配置工具调用（read_file、s3_list_objects）、IAM 策略 JSON、Go 越界修复功能烟测；4/4 通过 |
 | `ista-iq3xxs-1.8.2-128k.tsv` | ISTA GSQ-RCO IQ3_XXS + Q8_0 n-gram + Splash 1.8.2：128K 上下文，8K/16K/32K/64K 各 3 轮冷热，512 输出，RadixArk DFlash2，独立临时缓存；测试模型与缓存已删除 |
@@ -39,6 +40,6 @@ Anemll 原始行使用：`size_k, round, kind, prompt_tokens, completion, reason
 
 Strata 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, completion, ttft_s, prefill_tps, decode_tps, total_s, drafted, accepted, accept_rate, notes`；TTFT 来自直接 SSE 解析或引擎日志，原因见 `docs/zh-CN/alternatives.md` 第 6.1 节。
 
- - 128K/256K 长上下文样本和其他方案大多是用一次性脚本测的，数字记录在文档里，不在这些 TSV 中；OXIL、LiteRT、Anemll 的原始样本、ISTA Q3_K/IQ3_XXS 和 Unsloth 长上下文复测已列入上表。
+ - 128K/256K 长上下文样本和其他方案大多是用一次性脚本测的，数字记录在文档里，不在这些 TSV 中；OXIL、LiteRT、Anemll 的原始样本、ISTA Q3_K/IQ3_XXS、Unsloth 长上下文与 5 轮复测已列入上表。
 
 2026-12-17 的方案 A 调查（Splash GPU busy/IO 分解、`decode-profile` 逐 kernel census、32K/64K 接受率三轮复测、MoE 表观带宽/线程组估算、C++ 调参扫描及 tokenizers 1.0.0 隔离测试）使用 `/status` 与 `decode-profile`，不是新的 `bench-daily.sh` TSV；汇总表格和结论记录在 [Splash 优化调查](../docs/zh-CN/splash-optimization-investigation.md) / [English](../docs/en/splash-optimization-investigation.md)。本轮未保留性能补丁，方案 A 未改动。
