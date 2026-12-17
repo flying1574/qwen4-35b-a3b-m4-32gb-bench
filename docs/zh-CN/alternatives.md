@@ -263,7 +263,25 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 内存：复测压力约 11–13%，swap 约 589.88–605.88 MB；结束后 thermal `fair`、`memory_pressure=warning`。没有稳定速度优势；测试模型、临时缓存与服务已再次删除，方案 A 未改动。原始行：`results/unsloth-ud-q4-km-1.8.2-256k-longctx.tsv`。
 - 最终结论：**不替换方案 A**；64/128/256 长上下文数据补充记录，128K 日常保留与 256K 手动策略不变。
 
-## 14. 本机未实测
+## 14. ISTA-DASLab GSQ-RCO Q3_K + Q8_0 n-gram + Splash 1.8.2（已实测，不替换默认）
+
+- 模型：<https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF>（ModelScope 同名仓库）；`Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf` 16,614,736,160 bytes，SHA-256 `9dfb9b4696d471f16497e8053fd209550858f3dd64ebee7e2572a6e76cfc54f5`；共享 n-gram 表 `ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf` 21,760,487,616 bytes，SHA-256 `537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e`；合计 38,375,223,776 bytes，两文件哈希一致。n-gram 表随本次测试产物删除，未保留。
+- 配置：Splash 1.8.2、独立端口 `18811` 与临时缓存；128K、`--max-memory 24G`、`nvfp4` KV、`--cached-states exact`、persistent cache、RadixArk DFlash2、`--language-only --offline`；本地目录将 Q8_0 表配对为 `...-00002-of-00002.gguf`。权重加载 3.59 秒；PLE/ngram 表 20,752MiB 流式读取；routed experts 12,193MiB 常驻（不走专家 slot 流式），长窗口 1,048,576。
+- 口径：同 `bench-daily.sh` 日志语料；8K/16K/32K/64K 各 3 轮冷热，512 输出、`temperature=0`，未显式设置 `reasoning_effort`（沿用基准默认）。方案 A 对照为 `results/plan-a-1.8.2-256k.tsv` 同脚本历史数据（并非同一会话）。
+
+| 输入 | ISTA Q3_K 冷 TTFT / Decode | 方案 A 冷 TTFT / Decode | ISTA Q3_K 热 TTFT / Decode | 方案 A 热 TTFT / Decode |
+|---|---:|---:|---:|---:|
+| 8K | 22.43 s / **62.2**（均值 61.7） | 22.29 s / 49.6 | 0.10 s / **60.0**（61.8） | 0.10 s / 51.3 |
+| 16K | 52.78 s / **41.9**（46.6） | 53.38 s / 45.7 | 0.19 s / **37.8**（39.2） | 0.19 s / 48.5 |
+| 32K | 115.75 s / **38.6**（37.4） | 121.69 s / 34.7 | 0.30 s / **35.3**（35.2） | 0.32 s / 34.1 |
+| 64K | 245.30 s / **33.6**（34.4） | 259.94 s / 36.7 | 0.22 s / **35.4**（37.3） | 0.25 s / 31.2 |
+
+- 接受率：ISTA 冷均值 0.468 / 0.385 / 0.328 / 0.311，热均值 0.475 / 0.306 / 0.301 / 0.364，整体低于方案 A（冷均值约 0.40–0.53，热约 0.40–0.53）；Decode 的波动随接受率变化明显。
+- 内存：TSV `pressure` 列为系统空闲内存百分比，ISTA 为 27% / 24% / 20% / 17%，方案 A 约 14% / 14% / 13% / 13%；swap 固定约 589.88MB vs 方案 A 855.38MB，内存余量更好。
+- 功能烟测 4/4 通过：`read_file`、`s3_list_objects` 参数正确；IAM JSON 识别 `iam:PassRole`、`ec2:RunInstances`、`*`、resource `*`；Go `sumPrefixes` 修复为 `i < len(s)`。这只是烟测，不是完整 Coding/Agent/IAM 质量回归。
+- 结论：**不替换方案 A 作为默认**。8K 冷/热 Decode 约 +25% / +17%，且内存更宽裕；16K/64K 冷中位数低于方案 A、热值混合，32K 小幅领先，整体没有稳定胜出；Q3_K 是普通 3.5-bit PTQ，质量未完整验收。测试模型、n-gram 表、缓存和服务已删除；方案 A 资产（35G 模型、754M DFlash2、24G 缓存）未改动。原始行：`results/ista-q3k-1.8.2-128k.tsv`、`results/ista-q3k-quality.json`。
+
+## 15. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：
 
@@ -271,6 +289,6 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - EXL3 2.5 bpw、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
 - llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
 
-## 15. 共同结论
+## 16. 共同结论
 
 在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。

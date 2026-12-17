@@ -1,0 +1,60 @@
+{
+  "model": "qwen4",
+  "base": "http://127.0.0.1:18811",
+  "reasoning_effort": "none",
+  "max_tokens": 1024,
+  "pass": 4,
+  "total": 4,
+  "results": [
+    {
+      "name": "read_file_tool_call",
+      "pass": true,
+      "seconds": 1.093,
+      "tool": "read_file",
+      "arguments": {
+        "path": "services/billing/iam-policy.json"
+      },
+      "finish_reason": "tool_calls",
+      "seconds_model": 1.093
+    },
+    {
+      "name": "s3_list_objects_tool_call",
+      "pass": true,
+      "seconds": 2.129,
+      "tool": "s3_list_objects",
+      "arguments": {
+        "bucket": "prod-audit-logs",
+        "prefix": "logs/2026/"
+      },
+      "finish_reason": "tool_calls",
+      "seconds_model": 2.129
+    },
+    {
+      "name": "iam_policy_json",
+      "pass": true,
+      "seconds": 4.485,
+      "parsed": {
+        "dangerous_actions": [
+          "iam:PassRole",
+          "ec2:RunInstances",
+          "*"
+        ],
+        "resource": "*",
+        "severity": "high",
+        "summary": "该策略授予了通配符权限（*），意味着拥有此策略的实体可以执行所有 AWS 服务的所有操作，包括创建和删除资源、修改安全设置、访问敏感数据等。其中 iam:PassRole 允许将任意角色传递给其他服务，可能导致权限提升攻击；ec2:RunInstances 可启动任意实例用于挖矿或攻击；通配符 Resource 进一步放大了影响范围。此策略严重违反最小权限原则，攻击者一旦获取凭证即可完全控制账户资源，存在极高的数据泄露、资源滥用和权限提升风险。"
+      },
+      "raw": "{\"dangerous_actions\":[\"iam:PassRole\",\"ec2:RunInstances\",\"*\"],\"resource\":\"*\",\"severity\":\"high\",\"summary\":\"该策略授予了通配符权限（*），意味着拥有此策略的实体可以执行所有 AWS 服务的所有操作，包括创建和删除资源、修改安全设置、访问敏感数据等。其中 iam:PassRole 允许将任意角色传递给其他服务，可能导致权限提升攻击；ec2:RunInstances 可启动任意实例用于挖矿或攻击；通配符 Resource 进一步放大了影响范围。此策略严重违反最小权限原则，攻击者一旦获取凭证即可完全控制账户资源，存在极高的数据泄露、资源滥用和权限提升风险。\"}",
+      "parse_error": null,
+      "finish_reason": "stop",
+      "seconds_model": 4.485
+    },
+    {
+      "name": "go_bounds_fix",
+      "pass": true,
+      "seconds": 1.181,
+      "raw": "```go\nfunc sumPrefixes(s string) int {\n    total := 0\n    for i := 0; i < len(s); i++ {\n        total += int(s[i])\n    }\n    return total\n}\n```",
+      "finish_reason": "stop",
+      "seconds_model": 1.181
+    }
+  ]
+}

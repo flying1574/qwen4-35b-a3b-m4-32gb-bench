@@ -263,7 +263,25 @@ Verdict: **No-Go** for this machine. Qwegn CLI, model, draft and cache were remo
 - Memory: pressure 11–13%, swap about 589.88–605.88 MB; thermal `fair`, `memory_pressure=warning` after tests. There is no stable speed advantage. Test model, temporary cache and service were removed again; Plan A was untouched. Raw rows: `results/unsloth-ud-q4-km-1.8.2-256k-longctx.tsv`.
 - Final verdict: **do not replace Plan A**; the 64/128/256K long-context data are recorded, while the 128K daily / manual 256K policy is unchanged.
 
-## 14. Not tested on this machine
+## 14. ISTA-DASLab GSQ-RCO Q3_K + Q8_0 n-gram + Splash 1.8.2 (tested, not replacing the default)
+
+- Model: <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> (same model on ModelScope); `Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf` 16,614,736,160 bytes, SHA-256 `9dfb9b4696d471f16497e8053fd209550858f3dd64ebee7e2572a6e76cfc54f5`; shared n-gram table `ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf` 21,760,487,616 bytes, SHA-256 `537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e`; total 38,375,223,776 bytes, both hashes matched. The n-gram table was removed with the test artifacts.
+- Setup: Splash 1.8.2, separate port `18811` and temporary cache; 128K, `--max-memory 24G`, `nvfp4` KV, `--cached-states exact`, persistent cache, RadixArk DFlash2, `--language-only --offline`; the local directory paired the Q8_0 table as the `...-00002-of-00002.gguf` split. Weights loaded in 3.59 s; the PLE/ngram table (20,752MiB) streamed, routed experts were 12,193MiB resident (no expert-slot streaming), long window 1,048,576.
+- Method: same log corpus and `bench-daily.sh`; 8K/16K/32K/64K × 3 cold/hot rounds, 512 output, `temperature=0`, no explicit `reasoning_effort` (harness default). Plan A rows are historical same-script data from `results/plan-a-1.8.2-256k.tsv` (not the same session).
+
+| Input | ISTA Q3_K cold TTFT / decode | Plan A cold TTFT / decode | ISTA Q3_K hot TTFT / decode | Plan A hot TTFT / decode |
+|---|---:|---:|---:|---:|
+| 8K | 22.43 s / **62.2** (mean 61.7) | 22.29 s / 49.6 | 0.10 s / **60.0** (61.8) | 0.10 s / 51.3 |
+| 16K | 52.78 s / **41.9** (46.6) | 53.38 s / 45.7 | 0.19 s / **37.8** (39.2) | 0.19 s / 48.5 |
+| 32K | 115.75 s / **38.6** (37.4) | 121.69 s / 34.7 | 0.30 s / **35.3** (35.2) | 0.32 s / 34.1 |
+| 64K | 245.30 s / **33.6** (34.4) | 259.94 s / 36.7 | 0.22 s / **35.4** (37.3) | 0.25 s / 31.2 |
+
+- Acceptance: ISTA cold means 0.468 / 0.385 / 0.328 / 0.311 and hot means 0.475 / 0.306 / 0.301 / 0.364, generally below Plan A (roughly 0.40–0.53 both cold and hot). Decode variation follows acceptance changes.
+- Memory: the TSV `pressure` column is system memory free percentage; ISTA was 27% / 24% / 20% / 17% versus Plan A's ~14% / 14% / 13% / 13%; swap stayed at ~589.88 MB versus 855.38 MB, a real headroom advantage.
+- Functional smoke passed 4/4: `read_file`, `s3_list_objects` arguments; IAM JSON identified `iam:PassRole`, `ec2:RunInstances`, `*`, resource `*`; Go `sumPrefixes` was fixed to `i < len(s)`. This is a smoke test, not a full coding/agent/IAM quality regression.
+- Verdict: **do not replace Plan A as the default**. 8K cold/hot decode is about +25% / +17% faster with more memory headroom; 16K/64K cold medians are below Plan A and hot values are mixed, while 32K is modestly faster; there is no consistent overall win. Q3_K is ordinary 3.5-bit PTQ and its quality was not fully verified. The test model, n-gram table, cache and service were removed; Plan A assets (35G model, 754M DFlash2, 24G cache) were untouched. Raw rows: `results/ista-q3k-1.8.2-128k.tsv`, `results/ista-q3k-quality.json`.
+
+## 15. Not tested on this machine
 
 These were considered but not benchmarked, so they are not part of the comparison table:
 
@@ -271,7 +289,7 @@ These were considered but not benchmarked, so they are not part of the compariso
 - EXL3 2.5 bpw, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
 - llama.cpp + IQ4_XS: a reasonable low-risk baseline, but the tested ISTA IQ3_XXS already showed the Metal attention bottleneck.
 
-## 15. Common lesson
+## 16. Common lesson
 
 
 
