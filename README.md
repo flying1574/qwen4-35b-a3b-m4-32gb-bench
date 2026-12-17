@@ -39,6 +39,8 @@ A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3
 
 **Strata 0.2.30 (Qwen4 Compact, Mac Metal)** was tested after the table: it loads, but 2K runs at only 17.6 tok/s decode and 8K stalls the Qwen4 Metal prompt path; it is not a candidate. Details: [alternatives](docs/en/alternatives.md).
 
+**Strata 0.2.33 re-test (2026-12-17)**: latest Terminal 0.2.33 / Metal engine 0.1.83 + Compact v3 + MTP completes 8K without the old stall/SIGABRT, but 2K cold TTFT is **48.9 s** / decode **29.9 tok/s** (Plan A 5.69 s / 47.4), and 8K cold prompt read is **200.1 s** / decode **28.8 tok/s** (Plan A median TTFT 22.29 s / 49.6); hot decode is ~29–30 tok/s. Qwen4 on this Mac only runs MTP; the launch log states `DFlash2 is for Qwen3.8-Flash-Next only`. 2K/8K are enough for **No-Go**; 16K/32K were not run. Model files retained pending decision.
+
 **oMLX 0.8.6rc2 (native Mac engine, oQ4e)** was also tested: 8K reaches 20.5 tok/s with Lightning MTP and 16.4 with DFlash2, because the 34.4 GB model forces PLE to SSD; Plan A is 46.4. oQ3h would only add ~4 GB headroom and does not fix the PLE bottleneck. Details: [alternatives](docs/en/alternatives.md).
 
 **Qwegn 0.53.0 (QAT QWP_4 + DFlash2, native Apple Silicon)** was tested at 128K: 50K tool task cold TTFT **250.7 s**, hot replay **0.96 s**; 8K cold **71.3 s**, hot **0.16 s**; 177-token code generation **32.2 tok/s**. Tool/IAM/SCP smoke passed 4/4 and generated unittests passed, but cold prefill and decode are slower than Plan A. Qwegn’s M5 Max numbers do not carry over to this 10-core M4 Air. Details: [alternatives](docs/en/alternatives.md).

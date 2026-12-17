@@ -1,0 +1,5 @@
+size_k	round	kind	prompt_tokens	cached_tokens	completion	ttft_s	prefill_tps	decode_tps	total_s	drafted	accepted	accept_rate	notes
+2	1	cold	2348	0	512	48.934	48.0	29.93	66.006	291	222	0.763	client_parsed_ttft_engine_log_prompt_read_48.882s_gen_17.116s
+2	1	hot	2348	2343	512	0.144	50.6	30.07	17.140	289	222	0.768	client_parsed_ttft_engine_log_prompt_read_0.099s_gen_17.038s
+8	1	cold	8326	0	512	200.095	41.61	28.80	217.853	298	226	0.758	engine_log_prompt_read_200.095s_gen_17.758s
+8	1	hot	8326	8321	512	0.110	45.6	29.10	17.707	296	225	0.760	engine_log_prompt_read_0.110s_gen_17.597s

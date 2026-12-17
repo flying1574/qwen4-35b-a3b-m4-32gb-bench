@@ -109,6 +109,30 @@ Measured with MTP off, because MTP-on crashed immediately at 8K:
 
 Verdict: **No-Go**. The 64-slot expert cache explains part of the 17.6 tok/s decode, but the 8K stall is in the Qwen4 Metal prompt path and is independent of MTP. The 28 GB model/engine was removed; only Plan A remains. Revisit when Strata fixes the Qwen4 Metal prompt path or exposes a sane expert-cache size.
 
+### 6.1 2026-12-17 re-test — Strata 0.2.33 + Compact v3 + MTP (still No-Go)
+
+- Installed the official latest Strata Terminal **0.2.33** (build 0.1.83) and downloaded the Qwen4 shape engine `components/shapes/q4_lite/engine/0.1.83-macos-arm64-metal/strata` (logged version `0.1.83-metal`).
+- Model: Qwen4-35B-A3B **Compact v3** `.strata` (15,262,613,504 bytes) + PLE-Q4 (~11.52 GB) + MTP sidecar (375,226,368 bytes) + Vision (852 MB); the prepared model tree is about 27 GB.
+- Launch: `--family qwen4-35b-a3b --model Compact --context 128k --vision off --loop off --effort off --parallel 1 --drafting mtp --access local --port 18811`; engine args: `--pack ... --native ... --native-dense-gguf ... --ple-gguf ... --expert-profile ... --expert-cache 64 --mmap-experts --prefill auto --spec 2 --max-context 131072`.
+- The actual startup log says `Drafting: MTP (DFlash2 is for Qwen3.8-Flash-Next only)` and `metrics.engine.drafting = mtp`. In this release, the Qwen4 Mac path **cannot be tested with DFlash2**; only MTP is available.
+- Engine log: `kv = fp16`, `expert_slots = 64`, `mmap-experts`, PLE-Q4 streamed; weights loaded in ~17.9 s and the server answered normally.
+- Note: Strata's SSE JSON puts a space after the colon, so the repository's stock `"(content|reasoning_content)":"` TTFT regex does not match. TTFT below is from a direct SSE parser (2K) or the engine log (8K); the bad `bench-daily.sh` rows are **not** used.
+
+| Input | Kind | TTFT | Prefill | Decode | Accept | Plan A reference |
+|---|---|---:|---:|---:|---:|---|
+| 2K | cold | **48.934 s** | 48.0 tok/s | **29.93 tok/s** | 222/291 = 0.763 | Plan A median TTFT 5.69 s / Decode 47.4 tok/s |
+| 2K | hot | **0.144 s** | 50.6 tok/s | **30.07 tok/s** | 222/289 = 0.768 | Plan A median 0.10 s / 43.9 tok/s |
+| 8K | cold | **200.095 s** (prompt read) | 41.61 tok/s | **28.80 tok/s** | 226/298 = 0.758 | Plan A median TTFT 22.29 s / Decode 49.6 tok/s |
+| 8K | hot | **0.110 s** (5-token read) | 45.6 tok/s | **29.10 tok/s** | 225/296 = 0.760 | Plan A median 0.10 s / Decode 51.3 tok/s |
+
+- The old 0.2.30 8K `SIGABRT`/stall no longer occurs: the new build completes the 8K request, but cold prompt read takes ~**200 s** (about 218 s total) and decode is ~28–30 tok/s.
+- 2K cold TTFT is ~49 s (~**8.6×** Plan A); 8K cold prompt read is ~200 s (~**9×** Plan A's median 8K TTFT). Hot decode is only ~55–60% of Plan A.
+- System memory free ~23%, swap ~1045 MB, `vram_free_mib` 1515 MiB; no old crash, but speed is clearly below Plan A.
+- Stopped early after 2K/8K (2K and 8K already establish No-Go); **16K/32K and functional smoke tests were not run**.
+- Explanation: the Metal prompt path runs through mmap experts / older expert-attention prompt chain, with only 64 GPU expert slots; prefill is ~41–48 tok/s vs 300+ tok/s for Splash Plan A. MTP acceptance ~0.76 does not overcome ~29–30 tok/s decode.
+
+Verdict: **Still No-Go**. Strata 0.2.32+ fixes the old 8K crash/stall, but 2K/8K cold prefill and decode are clearly slower than Plan A, and Qwen4 on Mac in this build only supports MTP (no DFlash2 test). The test service is stopped; the Strata install and model files are retained pending a delete decision. Raw data: `results/strata-0.2.33-compact-mtp-128k.tsv`.
+
 ## 7. oMLX 0.8.6rc2 — Qwen4 oQ4e on the native Mac engine (tested, No-Go)
 
 - Release: <https://github.com/jundot/omlx/releases/tag/v0.8.6rc2>; model: <https://huggingface.co/mlx-community/Qwen4-35B-A3B-oQ4e-mtp> (35.2 GB download).

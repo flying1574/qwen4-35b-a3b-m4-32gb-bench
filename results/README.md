@@ -27,6 +27,7 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 | `ista-q3k-quality.json` | 同配置工具调用（read_file、s3_list_objects）、IAM 策略 JSON、Go 越界修复功能烟测；4/4 通过 |
 | `ista-iq3xxs-1.8.2-128k.tsv` | ISTA GSQ-RCO IQ3_XXS + Q8_0 n-gram + Splash 1.8.2：128K 上下文，8K/16K/32K/64K 各 3 轮冷热，512 输出，RadixArk DFlash2，独立临时缓存；测试模型与缓存已删除 |
 | `ista-iq3xxs-quality.json` | 同配置工具调用、IAM JSON、Go 修复烟测 **3/4**（read_file 拒绝调用工具）；含 read_file 两次提示回复的证据 |
+| `strata-0.2.33-compact-mtp-128k.tsv` | Strata 0.2.33 Metal 0.1.83 + Compact v3 + PLE-Q4 + MTP：2K/8K 冷热，512 输出，128K；TTFT/Decode/Prefill/接受率来自 SSE 解析与引擎日志；2K/8K 已判 No-Go，未测 16K/32K |
 
 列含义：`size_k, round, kind (cold/hot), prompt_tokens, cached_tokens, completion, ttft_s, prefill_tps, decode_tps, total_s, drafted, accepted, accept_rate, pressure, swap`。
 
@@ -35,6 +36,8 @@ OXIL 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, compl
 LiteRT 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, completion, reasoning_tokens, finish_reason, ttft_s, prefill_tps, decode_tps, total_s, pressure, swap, rss_mb, rc`。
 
 Anemll 原始行使用：`size_k, round, kind, prompt_tokens, completion, reasoning_tokens, ttft_s, prefill_tps, decode_tps, total_s, pressure, swap`（`pressure` 列为 `memory_pressure -Q` 的系统空闲百分比）。
+
+Strata 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, completion, ttft_s, prefill_tps, decode_tps, total_s, drafted, accepted, accept_rate, notes`；TTFT 来自直接 SSE 解析或引擎日志，原因见 `docs/zh-CN/alternatives.md` 第 6.1 节。
 
  - 128K/256K 长上下文样本和其他方案大多是用一次性脚本测的，数字记录在文档里，不在这些 TSV 中；OXIL、LiteRT、Anemll 的原始样本、ISTA Q3_K/IQ3_XXS 和 Unsloth 长上下文复测已列入上表。
 
