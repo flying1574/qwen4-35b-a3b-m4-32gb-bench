@@ -55,6 +55,8 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 
 **ISTA-DASLab GSQ-RCO `Q3_K` + Q8_0 n-gram + Splash 1.8.2** 也测了（128K、24G、nvfp4、RadixArk DFlash2、独立缓存）：8K 冷/热 Decode **62.2 / 60.0 tok/s**（方案 A 49.6 / 51.3，约 **+25% / +17%**）；但 16K/64K 冷中位数 41.9 / 33.6 低于 A 的 45.7 / 36.7，32K 38.6 略高，接受率整体低于 A。TSV `pressure`（系统空闲内存）17–28% vs 方案 A 约 13–14%，swap 589.88MB vs 855.38MB，内存余量更好。工具/IAM/Go 烟测 4/4，但 Q3_K 质量没有完整回归；结论：**不替换方案 A**，8K 更快、内存更宽裕，16K/64K 无稳定优势。模型、n-gram 表、缓存和服务已删除。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
+**ISTA-DASLab GSQ-RCO `IQ3_XXS` + Q8_0 n-gram + Splash 1.8.2** 也测了（128K、24G、nvfp4、RadixArk DFlash2）：8K 冷/热中位数 **52.3 / 50.0 tok/s**（方案 A 49.6 / 51.3），16K **39.7 / 48.0**（A 45.7 / 48.5），32K **48.0 / 38.1**（A 34.7 / 34.1），64K **29.8 / 37.4**（A 36.7 / 31.2）；冷热混合，接受率波动大。系统空闲内存 16–27% vs A 约 13–14%，swap 589.88MB vs 855.38MB。功能烟测 **3/4**：`s3_list_objects`、IAM JSON、Go 修复通过，但 `read_file` 两次拒绝调用工具（回答“我无法直接调用工具”）。结论：**不作为方案 A 默认替代**；按需求把模型保留在 `models/ista-iq3xxs/`，服务与临时缓存已清理。详情：[其他方案](docs/zh-CN/alternatives.md)。
+
 ## 为什么是 A
 
 1. **草稿接受率更高。** QAT 5.2-bit + RadixArk DFlash2 的接受率是 0.42–0.65；4-bit 社区模型只有 0.27–0.32，把它权重更小的优势全部抵消。
@@ -118,7 +120,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 | Splash | <https://github.com/incoai/splash> |
 | 方案 B 模型 | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
 | Unsloth Qwen4 GGUF UD-Q4_K_M | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |
-| ISTA Qwen4 GSQ-RCO Q3_K / Q8_0 n-gram | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
+| ISTA Qwen4 GSQ-RCO Q3_K / IQ3_XXS / Q8_0 n-gram | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
 | 方案 C 模型 / PLE | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
 | Inco DFlash2 草稿 | <https://www.modelscope.cn/models/incoai/Qwen4-35B-A3B-DFlash2> |
 | Qwegn 模型 | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-QAT-QWP_4> |
@@ -130,7 +132,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 | Anemll Forge 引擎（qwen4-35B 分支） | <https://github.com/Anemll/anemll-forge/tree/qwen4-35B> |
 | Anemll Forge Qwen4 权重 | <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> |
 
-Sushi、Swift、Qwegn、Pi-Agent、OXIL、LiteRT、Anemll、Unsloth UD-Q4_K_M 和 ISTA Q3_K 的测试产物在测试后已删除；Sushi 和 Swift 的原始链接没有保留，其余链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
+Sushi、Swift、Qwegn、Pi-Agent、OXIL、LiteRT、Anemll、Unsloth UD-Q4_K_M 和 ISTA Q3_K 的测试产物在测试后已删除；**ISTA IQ3_XXS 测试模型按要求保留在 `models/ista-iq3xxs/`**。Sushi 和 Swift 的原始链接没有保留，其余链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。
 
 
 

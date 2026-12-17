@@ -55,6 +55,8 @@ A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3
 
 **ISTA-DASLab GSQ-RCO `Q3_K` + Q8_0 n-gram + Splash 1.8.2** was also tested (128K, 24G, nvfp4, RadixArk DFlash2, separate cache): 8K cold/hot decode **62.2 / 60.0 tok/s** (Plan A 49.6 / 51.3, about **+25% / +17%**); but 16K/64K cold medians 41.9 / 33.6 were below A's 45.7 / 36.7, 32K 38.6 was slightly higher, and acceptance was generally lower than A. TSV `pressure` (system memory free) was 17–28% vs Plan A ~13–14%, swap 589.88 MB vs 855.38 MB, giving more memory headroom. Tool/IAM/Go smoke passed 4/4, but Q3_K quality was not fully regression-tested; verdict: **do not replace Plan A** — faster at 8K with more headroom, no consistent advantage at 16K/64K. Model, n-gram table, cache and service were removed. Details: [alternatives](docs/en/alternatives.md).
 
+**ISTA-DASLab GSQ-RCO `IQ3_XXS` + Q8_0 n-gram + Splash 1.8.2** was also tested (128K, 24G, nvfp4, RadixArk DFlash2): 8K cold/hot medians **52.3 / 50.0 tok/s** (Plan A 49.6 / 51.3), 16K **39.7 / 48.0** (A 45.7 / 48.5), 32K **48.0 / 38.1** (A 34.7 / 34.1), 64K **29.8 / 37.4** (A 36.7 / 31.2); results were mixed across cold/hot and acceptance varied widely. System memory free was 16–27% vs A ~13–14%, swap 589.88 MB vs 855.38 MB. Functional smoke was **3/4**: `s3_list_objects`, IAM JSON and Go fix passed, but `read_file` refused to call the tool twice (“我无法直接调用工具”). Verdict: **not a default replacement for Plan A**; the model was retained in `models/ista-iq3xxs/` as requested, and the service/temp cache were removed. Details: [alternatives](docs/en/alternatives.md).
+
 ## Why Plan A
 
 1. **Higher draft acceptance.** QAT 5.2-bit + RadixArk DFlash2 accepts 0.42–0.65 of drafted tokens; the 4-bit community model only reaches 0.27–0.32, which erases its smaller weight-read advantage.
@@ -118,7 +120,7 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Splash | <https://github.com/incoai/splash> |
 | Plan B model | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
 | Unsloth Qwen4 GGUF UD-Q4_K_M | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |
-| ISTA Qwen4 GSQ-RCO Q3_K / Q8_0 n-gram | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
+| ISTA Qwen4 GSQ-RCO Q3_K / IQ3_XXS / Q8_0 n-gram | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
 | Plan C model / PLE | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
 | Inco DFlash2 draft | <https://www.modelscope.cn/models/incoai/Qwen4-35B-A3B-DFlash2> |
 | Qwegn model | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-QAT-QWP_4> |
@@ -130,7 +132,7 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Anemll Forge engine (qwen4-35B branch) | <https://github.com/Anemll/anemll-forge/tree/qwen4-35B> |
 | Anemll Forge Qwen4 weights | <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> |
 
-The Sushi, Swift, Qwegn, Pi-Agent, OXIL, LiteRT, Anemll, Unsloth UD-Q4_K_M and ISTA Q3_K test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. The other links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md).
+The Sushi, Swift, Qwegn, Pi-Agent, OXIL, LiteRT, Anemll, Unsloth UD-Q4_K_M and ISTA Q3_K test artifacts were removed after testing; **the ISTA IQ3_XXS test model was retained at `models/ista-iq3xxs/` as requested**. The Sushi and Swift original URLs were not retained. The other links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md).
 
 
 
