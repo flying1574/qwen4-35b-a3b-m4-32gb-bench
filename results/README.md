@@ -25,7 +25,7 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 | `unsloth-ud-q4-km-1.8.2-256k-longctx.tsv` | Unsloth UD-Q4_K_M 同配置长上下文复测：272K 临时上限；64K/128K 各 3 轮，256K 2 轮，512 输出，冷热、TTFT、Decode、接受率、压力与 swap |
 | `ista-q3k-1.8.2-128k.tsv` | ISTA GSQ-RCO Q3_K + Q8_0 n-gram + Splash 1.8.2：128K 上下文，8K/16K/32K/64K 各 3 轮冷热，512 输出，RadixArk DFlash2，独立临时缓存 |
 | `ista-q3k-quality.json` | 同配置工具调用（read_file、s3_list_objects）、IAM 策略 JSON、Go 越界修复功能烟测；4/4 通过 |
-| `ista-iq3xxs-1.8.2-128k.tsv` | ISTA GSQ-RCO IQ3_XXS + Q8_0 n-gram + Splash 1.8.2：128K 上下文，8K/16K/32K/64K 各 3 轮冷热，512 输出，RadixArk DFlash2，独立临时缓存；模型保留在 models/ista-iq3xxs/ |
+| `ista-iq3xxs-1.8.2-128k.tsv` | ISTA GSQ-RCO IQ3_XXS + Q8_0 n-gram + Splash 1.8.2：128K 上下文，8K/16K/32K/64K 各 3 轮冷热，512 输出，RadixArk DFlash2，独立临时缓存；测试模型与缓存已删除 |
 | `ista-iq3xxs-quality.json` | 同配置工具调用、IAM JSON、Go 修复烟测 **3/4**（read_file 拒绝调用工具）；含 read_file 两次提示回复的证据 |
 
 列含义：`size_k, round, kind (cold/hot), prompt_tokens, cached_tokens, completion, ttft_s, prefill_tps, decode_tps, total_s, drafted, accepted, accept_rate, pressure, swap`。
