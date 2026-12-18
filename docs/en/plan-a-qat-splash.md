@@ -8,7 +8,7 @@ This is the recommended daily configuration on this machine.
 
 | Part | Choice | Link |
 |---|---|---|
-| Engine | Splash 1.8.2 | <https://github.com/incoai/splash> |
+| Engine | Splash 1.8.2-m4air.1 ([splash-fast](splash-fast-m4-air.md) fork) | <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.1> |
 | Main model | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | Draft | `RadixArk/Qwen4-35B-A3B-Dflash2` (753 MiB) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4` (trained 4-bit KV) | — |
@@ -20,7 +20,9 @@ The main model is ~34.5 GiB of weights: 4/6-bit QAT experts, higher-precision se
 ## 2. Install and download
 
 ```bash
-brew install incoai/tap/splash
+# Default Plan A engine: download/extract 1.8.2-m4air.1 into engines/splash-1.8.2-m4air.1/ first (see splash-fast-m4-air.md)
+# Official Homebrew 1.8.2 is only needed for the stock fallback:
+# brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
 
 mkdir -p models/qat-5.2bit models/dflash2-radixark
@@ -37,6 +39,8 @@ In mainland China, ModelScope mirrors are faster and more stable than direct HF 
 ```bash
 SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 ```
+
+The launcher defaults to `SPLASH_PROFILE=m4air` (splash-fast release); for official Homebrew 1.8.2 use `SPLASH_PROFILE=stock ./scripts/start-plan-a.sh 128K`.
 
 Equivalent core command:
 
@@ -103,6 +107,18 @@ The server used the 24G budget, default concurrency and 256K manual context; thr
 
 The server started with `memory_pressure=normal` and `thermal_state=nominal`; the first 8K cold request measured 21.60 s TTFT / 385 tok/s prefill / 47.6 tok/s decode. `thermal_state` moved to `fair` at 22:22:47, 16K–64K all ran under `fair`, and it returned to `nominal` at the end while `memory_pressure` became `warning` (about 689 MB headroom); 64K cold decode ranged 29.1–40.5 tok/s. The 32K/64K cold TTFT is about 12–16% slower than the historical 128K nominal baseline, mainly reflecting sustained-run thermal state rather than a 1.8.2 regression. No extra tuning flags were retained; this table is the default launch configuration. Raw rows: `results/plan-a-1.8.2-256k.tsv`.
 
+### splash-fast 1.8.2-m4air.1 (PR #1233, 2026-12-18)
+
+Plan A now defaults to this fork release; its only performance difference from official 1.8.2 is the Qwen4 QSA sparse-prefill optimization in PR #1233. Both arms used QAT 5.2-bit, 128K, 24G, NVFP4, RadixArk DFlash2 and 512 output, ABBA order, two cold/hot rounds per arm:
+
+| Input | Official 1.8.2 cold TTFT | PR #1233 cold TTFT | Cold prefill: baseline → candidate | Cold TTFT change |
+|---|---:|---:|---:|---:|
+| 32K | 96.94 s (88.26 / 105.63) | 91.94 s (89.69 / 94.20) | 343 → 359 tok/s (+4.7%) | **−5.2%** |
+| 64K | 203.46 s (189.47 / 217.45) | 191.52 s (187.76 / 195.28) | 325.5 → 344.5 tok/s (+5.8%) | **−5.9%** |
+
+Hot TTFT stayed 0.18–0.37 s on both arms. Hot decode differences were dominated by DFlash2 acceptance (0.341–0.679 in this run), not the PR. Memory pressure was normal and swap stayed at 276.31 MB. Limits: only two rounds per arm, noticeable fanless drift, and no full Coding/IAM regression in this run; this is initial evidence for the 5–6% trend, not permanent quality certification.
+
+Why the fork is used, prefix-cache practice, the negative `--activations auto` result and retirement criteria are in [Splash-fast: the M4 Air engine fork for Plan A](splash-fast-m4-air.md). Raw data: `results/plan-a-pr1233-ab.tsv`, `results/plan-a-prefix-cache-practice.tsv`, `results/plan-a-activations-auto.tsv`.
 
 ## 5. KV format A/B (8K, 512 output)
 
@@ -147,6 +163,7 @@ Notes:
 - `--sparse-kv-memory` only affects long-context KV spilled to SSD; daily 100K/128K requests stay in resident KV and were not included in this screen.
 - `--cache-history-spacing` changes recomputation after conversation edits/branches, not single-request speed.
 - Raw rows: `results/plan-a-tuning-1.8.2-default.tsv`, `-ple-file-cache.tsv`, `-weights-auto.tsv`, `-128k.tsv`, `-no-ssd-cache.tsv`; the earlier 1.8.0 data remains `results/plan-a-tuning.tsv`.
+- 2026-12-18 addendum: `--activations auto` on this M4 Air (GPU family 9) logs `bf16 throughout for this model on this GPU`; 8K/32K ABBA runs showed no systematic difference from `bf16`, so it is not adopted. Raw data: `results/plan-a-activations-auto.tsv`; see [Splash-fast](splash-fast-m4-air.md).
 
 ## 7. Real agent use
 

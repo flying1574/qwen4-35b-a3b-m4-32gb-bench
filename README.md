@@ -6,8 +6,11 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 
 **TL;DR — Plan A wins.** Splash 1.8.x + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV. Across 1.8.0/1.8.1/1.8.2 runs: **8K cold decode 39.8–51.1 tok/s, 16K 37.3–47.4 tok/s** (512 output). In the latest Splash 1.8.2 3-round retest (256K manual mode, thermal `fair` from 16K onward): 8K cold **22.3 s TTFT / 49.6 tok/s**, 16K **53.4 s / 45.7 tok/s**, 32K **121.7 s / 34.7 tok/s**, 64K **259.9 s / 36.7 tok/s**. Every alternative tested on this machine was slower.
 
+**Daily engine is an unofficial fork.** Plan A now defaults to [`flying1574/splash-fast`](https://github.com/flying1574/splash-fast) release `1.8.2-m4air.1` (upstream 1.8.2 + open PR #1233 + M4 profiling hooks). On this M4 Air, 32K/64K cold TTFT improved from **96.94 → 91.94 s** and **203.46 → 191.52 s** (about −5.2% / −5.9%) with decode essentially unchanged; hot TTFT stayed 0.18–0.37 s. Official Homebrew 1.8.2 remains the fallback (`SPLASH_PROFILE=stock`). Why the fork is used, its caveats and retirement criteria: [Splash-fast M4 Air runtime](docs/en/splash-fast-m4-air.md).
+
 ### Where to start
 - **Deploy the recommended setup:** [Plan A](docs/en/plan-a-qat-splash.md)
+- **Read why the daily engine is a fork:** [Splash-fast 1.8.2-m4air.1 + PR #1233 A/B](docs/en/splash-fast-m4-air.md)
 - **See why it wins:** [At a glance](#at-a-glance) and [Why Plan A](#why-plan-a)
 - **Compare the dead ends:** [Alternatives](docs/en/alternatives.md)
 - **Read the Strata (Mac Metal) test:** [loads, but 8K stalls — No-Go](docs/en/alternatives.md)
@@ -24,7 +27,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 
 | Plan | Stack | 8K cold / hot decode | 16K cold / hot decode | Server memory | Verdict |
 |---|---|---|---:|---:|---|
-| **A** | QAT 5.2-bit MLX + Splash 1.8.x + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | ✅ recommended |
+| **A** | QAT 5.2-bit MLX + Splash 1.8.x / splash-fast 1.8.2-m4air.1 + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | ✅ recommended |
 | B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ slower, removed |
 | C | ISTA IQ3_XXS + llama.cpp Metal + native MTP | 27.5 / — | 24.7 / — | 17.6 GiB | ⚠️ much lighter, 55–65% of A |
 | G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ slower, removed |
@@ -71,7 +74,14 @@ A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3
 git clone https://github.com/YOUR_GITHUB_NAME/qwen4-35b-a3b-m4-32gb-bench.git
 cd qwen4-35b-a3b-m4-32gb-bench
 
-brew install incoai/tap/splash
+# Plan A default runtime: splash-fast fork (upstream 1.8.2 + PR #1233)
+DL=splash-1.8.2-m4air.1-arm64-macos26.tar.gz
+mkdir -p engines/splash-1.8.2-m4air.1
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.1/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.1/$DL.sha256"
+(cd /tmp && shasum -a 256 -c "$DL.sha256")
+tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.1 --strip-components=1
+# Optional official fallback: brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
 
 hf download Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX \
@@ -84,7 +94,7 @@ SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 
 Then point any OpenAI-compatible client at `http://127.0.0.1:18800/v1` with model name `qwen4`.
 
-- Daily context: **128K** (`./scripts/start-plan-a.sh`).
+- Daily context: **128K** (`./scripts/start-plan-a.sh`); default engine is `SPLASH_PROFILE=m4air` (splash-fast release). Use `SPLASH_PROFILE=stock` for official Homebrew 1.8.2.
 - Large-context mode: `./scripts/start-plan-a.sh 256K`; 256K cold prefill is ~16 minutes, so prefix caching matters.
 - Stop: `./scripts/start-plan-a.sh stop`.
 
@@ -102,7 +112,7 @@ The script writes a TSV: prompt/cached/completion tokens, TTFT, prefill tok/s, d
 
 ```
 README.md / README.zh-CN.md       English / 中文 overview
-docs/en/, docs/zh-CN/             hardware + methodology, Plan A, alternatives
+docs/en/, docs/zh-CN/             hardware + methodology, Plan A, splash-fast fork, alternatives
 results/                          raw 512-token benchmark TSVs
 scripts/start-plan-a.sh       reproducible Plan A launcher
 scripts/bench-daily.sh        cold/hot benchmark harness
@@ -110,7 +120,8 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 
 - [Hardware & methodology](docs/en/hardware-and-methodology.md) · [硬件与测评口径](docs/zh-CN/hardware-and-methodology.md)
 - [Plan A deployment & results](docs/en/plan-a-qat-splash.md) · [方案 A 部署与结果](docs/zh-CN/plan-a-qat-splash.md)
- - [Alternatives: B/C/G/L1, drafts, engines and runtime LoRA](docs/en/alternatives.md) · [其他方案：B/C/G/L1、草稿、其他引擎与运行时 LoRA](docs/zh-CN/alternatives.md)
+- [Splash-fast fork: why Plan A uses it](docs/en/splash-fast-m4-air.md) · [Splash-fast：方案 A 为什么使用该 fork](docs/zh-CN/splash-fast-m4-air.md)
+- [Alternatives: B/C/G/L1, drafts, engines and runtime LoRA](docs/en/alternatives.md) · [其他方案：B/C/G/L1、草稿、其他引擎与运行时 LoRA](docs/zh-CN/alternatives.md)
 - [Splash optimization investigation: profile, per-kernel census, acceptance variance and rejected trials](docs/en/splash-optimization-investigation.md) · [Splash 优化调查记录：profile、逐 kernel 归因、接受率波动与已排除试验](docs/zh-CN/splash-optimization-investigation.md)
 
 ## Models and engines
@@ -119,7 +130,8 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 |---|---|
 | Plan A model | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | DFlash2 draft (RadixArk) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
-| Splash | <https://github.com/incoai/splash> |
+| Splash (upstream) | <https://github.com/incoai/splash> |
+| Splash-fast fork (Plan A default runtime) | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.1> |
 | Plan B model | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
 | Unsloth Qwen4 GGUF UD-Q4_K_M | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |
 | ISTA Qwen4 GSQ-RCO Q3_K / IQ3_XXS / Q8_0 n-gram | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
@@ -134,7 +146,7 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Anemll Forge engine (qwen4-35B branch) | <https://github.com/Anemll/anemll-forge/tree/qwen4-35B> |
 | Anemll Forge Qwen4 weights | <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> |
 
-The Sushi, Swift, Qwegn, Pi-Agent, OXIL, LiteRT, Anemll, Unsloth UD-Q4_K_M, ISTA Q3_K and ISTA IQ3_XXS test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. The other links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md).
+The Sushi, Swift, Qwegn, Pi-Agent, OXIL, LiteRT, Anemll, Unsloth UD-Q4_K_M, ISTA Q3_K and ISTA IQ3_XXS test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. The other links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md). The splash-fast release is retained on GitHub as the Plan A runtime; only its local runtime archive is installed under `engines/`, with no model weights.
 
 
 

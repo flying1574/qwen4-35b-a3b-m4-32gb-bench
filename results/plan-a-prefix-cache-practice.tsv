@@ -1,0 +1,6 @@
+label	prompt_tokens	cached_tokens	completion	ttft_s	total_s	decode_tps	out_sha
+cold_unique	35804	0	128	119.73	123.67	32.22	11a3dacde43f36be
+same_prefix_new_suffix_b	35800	32768	128	10.89	14.14	39.16	fabdfafdaa4767b5
+same_prefix_new_suffix_c	35797	35744	128	0.67	3.49	45.09	f38f81f5af1b7af7
+broken_prefix_same_suffix_b	35800	0	128	119.79	123.10	38.38	a69f48e43c27401c
+exact_repeat_a	35804	35776	128	0.29	3.30	42.08	8e5c46384fb78b62

@@ -8,7 +8,7 @@
 
 | 部分 | 选择 | 链接 |
 |---|---|---|
-| 引擎 | Splash 1.8.2 | <https://github.com/incoai/splash> |
+| 引擎 | Splash 1.8.2-m4air.1（[splash-fast](splash-fast-m4-air.md) fork） | <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.1> |
 | 主模型 | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | 草稿 | `RadixArk/Qwen4-35B-A3B-Dflash2`（753 MiB） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4`（训练时的 4-bit KV） | — |
@@ -20,7 +20,9 @@
 ## 2. 安装与下载
 
 ```bash
-brew install incoai/tap/splash
+# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.8.2-m4air.1 到 engines/splash-1.8.2-m4air.1/
+# 仅回退官方 Homebrew 1.8.2 时需要：
+# brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
 
 mkdir -p models/qat-5.2bit models/dflash2-radixark
@@ -37,6 +39,8 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
 ```bash
 SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 ```
+
+启动脚本默认 `SPLASH_PROFILE=m4air`（splash-fast 发布版）；回退官方 Homebrew 1.8.2 时使用 `SPLASH_PROFILE=stock ./scripts/start-plan-a.sh 128K`。
 
 等价的核心命令：
 
@@ -103,6 +107,18 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 
 测试开始时 `memory_pressure=normal`、`thermal_state=nominal`；8K 第 1 轮冷请求为 21.60 s TTFT / 385 tok/s Prefill / 47.6 tok/s Decode。22:22:47 起 `thermal_state` 进入 `fair`，16K–64K 全程在 `fair` 下完成，结束后恢复 `nominal`，同时 `memory_pressure` 变为 `warning`（余量约 689 MB）；64K 冷 Decode 实际波动 29.1–40.5 tok/s。因此 32K/64K 冷 TTFT 比历史 128K 正常状态基线慢约 12–16%，主要反映持续测试下的热状态，不是 1.8.2 回归。没有保留额外调优启动参数；本表就是默认启动配置的结果。原始数据：`results/plan-a-1.8.2-256k.tsv`。
 
+### splash-fast 1.8.2-m4air.1（PR #1233，2026-12-18）
+
+方案 A 默认引擎改为此 fork 发布版；它与官方 1.8.2 的唯一性能差异是 PR #1233 的 Qwen4 QSA Sparse Prefill 优化。两边同样使用 QAT 5.2-bit、128K、24G、NVFP4、RadixArk DFlash2、512 输出，ABBA 顺序各 2 轮冷/热：
+
+| 输入 | 官方 1.8.2 冷 TTFT | PR #1233 冷 TTFT | 冷 Prefill：基线 → 候选 | 冷 TTFT 变化 |
+|---|---:|---:|---:|---:|
+| 32K | 96.94 s（88.26 / 105.63） | 91.94 s（89.69 / 94.20） | 343 → 359 tok/s（+4.7%） | **−5.2%** |
+| 64K | 203.46 s（189.47 / 217.45） | 191.52 s（187.76 / 195.28） | 325.5 → 344.5 tok/s（+5.8%） | **−5.9%** |
+
+热 TTFT 两边都约 0.18–0.37 s；热 Decode 差异主要来自 DFlash2 接受率波动（本次 0.341–0.679），不能归因于 PR。内存压力正常，swap 稳定在 276.31 MB。限制：每边仅 2 轮、无风扇漂移明显，且本轮没有跑完整 Coding/IAM 回归；结论是 5–6% 趋势的初步验证，不是永久质量认证。
+
+为什么使用 fork、Prefix Cache 实践、`--activations auto` 负结果以及上游合并后的退休条件见 [Splash-fast：方案 A 的 M4 Air 引擎分支](splash-fast-m4-air.md)。原始数据：`results/plan-a-pr1233-ab.tsv`、`results/plan-a-prefix-cache-practice.tsv`、`results/plan-a-activations-auto.tsv`。
 
 ## 5. KV 格式 A/B（8K，512 输出）
 
@@ -147,6 +163,7 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 - `--sparse-kv-memory` 只影响溢写到 SSD 的长上下文 KV；日常 100K/128K 请求仍在常驻 KV 内，未纳入本轮筛选。
 - `--cache-history-spacing` 影响长对话编辑/分支后的重算范围，不改变单次请求速度。
 - 原始数据：`results/plan-a-tuning-1.8.2-default.tsv`、`-ple-file-cache.tsv`、`-weights-auto.tsv`、`-128k.tsv`、`-no-ssd-cache.tsv`；早期 1.8.0 数据仍为 `results/plan-a-tuning.tsv`。
+- 2026-12-18 追加：`--activations auto` 在 M4 Air（GPU family 9）上启动日志为 `bf16 throughout for this model on this GPU`，8K/32K ABBA 与 `bf16` 无系统性差异；不采用。原始数据：`results/plan-a-activations-auto.tsv`；详见 [Splash-fast 说明](splash-fast-m4-air.md)。
 
 ## 7. 真实 Agent 使用
 

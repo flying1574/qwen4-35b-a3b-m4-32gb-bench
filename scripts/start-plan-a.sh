@@ -1,5 +1,7 @@
 #!/bin/bash
 # Plan A launcher: QAT 5.2-bit MLX + Splash 1.8.x + RadixArk DFlash2.
+# Default engine: splash-fast 1.8.2-m4air.1 (upstream 1.8.2 + PR #1233 + M4 hooks).
+# Set SPLASH_PROFILE=stock to use official Homebrew 1.8.2 (brew install incoai/tap/splash).
 #
 # Usage:
 #   ./scripts/start-plan-a.sh              # 128K daily context
@@ -11,6 +13,9 @@
 #   SPLASH_API_KEY=...   require Bearer auth on /v1/*
 #   BIND=0.0.0.0 PORT=18800 MEM=24G
 #   MODEL_DIR=... DRAFT_DIR=... MODEL_ID=local/qwen4-qat-5.2 SERVED=qwen4
+#   SPLASH_PROFILE=m4air|stock   engine profile (default m4air)
+#   SPLASH_ROOT=...              extracted splash-fast runtime directory
+#   SPLASH_BIN=/path/to/splash   explicit launcher override
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -27,6 +32,21 @@ CACHE_DIR=${CACHE_DIR:-$ROOT/cache/splash}
 CACHE_QUOTA=${CACHE_QUOTA:-24G}
 KV=${KV:-nvfp4}
 
+SPLASH_PROFILE=${SPLASH_PROFILE:-m4air}
+case "$SPLASH_PROFILE" in
+  m4air|pr1233) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.8.2-m4air.1" ;;
+  stock) DEFAULT_SPLASH_ROOT="" ;;
+  *) echo "SPLASH_PROFILE must be m4air or stock, got: $SPLASH_PROFILE"; exit 2 ;;
+esac
+SPLASH_ROOT=${SPLASH_ROOT:-$DEFAULT_SPLASH_ROOT}
+if [ -n "${SPLASH_BIN:-}" ]; then
+  SPLASH_CMD=("$SPLASH_BIN")
+elif [ "$SPLASH_PROFILE" = "stock" ]; then
+  SPLASH_CMD=(/opt/homebrew/bin/splash)
+else
+  SPLASH_CMD=("$SPLASH_ROOT/python/bin/python3" -s -u "$SPLASH_ROOT/install/launcher.py")
+fi
+
 listener() { lsof -nP -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true; }
 
 usage() {
@@ -36,6 +56,7 @@ Usage:
   ./scripts/start-plan-a.sh stop                 stop the server
   ./scripts/start-plan-a.sh --print-config       print parsed config
 Environment: BIND PORT MEM MODEL_ID SERVED MODEL_DIR DRAFT_DIR CACHE_DIR KV
+             SPLASH_PROFILE=m4air|stock  SPLASH_ROOT  SPLASH_BIN
              SPLASH_API_KEY (optional Bearer auth)
 EOF
 }
@@ -81,11 +102,20 @@ if [ "$PRINT" = 1 ]; then
   echo "MODEL_DIR=$MODEL_DIR"
   echo "DRAFT_DIR=$DRAFT_DIR"
   echo "KV=$KV CACHE_DIR=$CACHE_DIR CACHE_QUOTA=$CACHE_QUOTA"
+  echo "SPLASH_PROFILE=$SPLASH_PROFILE SPLASH_ROOT=$SPLASH_ROOT SPLASH_BIN=${SPLASH_BIN:-}"
   [ -n "${SPLASH_API_KEY:-}" ] && echo "AUTH=enabled" || echo "AUTH=disabled"
   exit 0
 fi
 
-[ -x /opt/homebrew/bin/splash ] || { echo "Splash not found; run: brew install incoai/tap/splash"; exit 1; }
+if [ -n "${SPLASH_BIN:-}" ]; then
+  [ -x "$SPLASH_BIN" ] || { echo "SPLASH_BIN not executable: $SPLASH_BIN"; exit 1; }
+elif [ "$SPLASH_PROFILE" = "stock" ]; then
+  [ -x /opt/homebrew/bin/splash ] || { echo "Official Splash not found; run: brew install incoai/tap/splash"; exit 1; }
+else
+  { [ -x "$SPLASH_ROOT/python/bin/python3" ] && [ -f "$SPLASH_ROOT/install/launcher.py" ]; } || {
+    echo "Splash-fast runtime missing: $SPLASH_ROOT"; echo "Download release 1.8.2-m4air.1 into $DEFAULT_SPLASH_ROOT (see docs/zh-CN/splash-fast-m4-air.md) or set SPLASH_PROFILE=stock"; exit 1;
+  }
+fi
 [ -f "$MODEL_DIR/config.json" ] || { echo "Missing model config: $MODEL_DIR/config.json"; exit 1; }
 [ -f "$DRAFT_DIR/model.safetensors" ] || { echo "Missing draft weights: $DRAFT_DIR/model.safetensors"; exit 1; }
 if [ -n "$(listener)" ]; then
@@ -122,7 +152,7 @@ ARGS=(
   --announce-served-name
 )
 
-splash serve "${ARGS[@]}" >"$LOG" 2>&1 &
+"${SPLASH_CMD[@]}" serve "${ARGS[@]}" >"$LOG" 2>&1 &
 SPID=$!
 cleanup() {
   local pids

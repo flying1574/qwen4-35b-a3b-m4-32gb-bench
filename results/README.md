@@ -29,8 +29,11 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 | `ista-iq3xxs-1.8.2-128k.tsv` | ISTA GSQ-RCO IQ3_XXS + Q8_0 n-gram + Splash 1.8.2：128K 上下文，8K/16K/32K/64K 各 3 轮冷热，512 输出，RadixArk DFlash2，独立临时缓存；测试模型与缓存已删除 |
 | `ista-iq3xxs-quality.json` | 同配置工具调用、IAM JSON、Go 修复烟测 **3/4**（read_file 拒绝调用工具）；含 read_file 两次提示回复的证据 |
 | `strata-0.2.33-compact-mtp-128k.tsv` | Strata 0.2.33 Metal 0.1.83 + Compact v3 + PLE-Q4 + MTP：2K/8K 冷热，512 输出，128K；TTFT/Decode/Prefill/接受率来自 SSE 解析与引擎日志；2K/8K 已判 No-Go，未测 16K/32K |
+| `plan-a-pr1233-ab.tsv` | 官方 Splash 1.8.2（`base`）vs splash-fast 1.8.2-m4air.1 / PR #1233（`pr1233`）：32K/64K、ABBA 顺序各 2 轮冷热，512 输出，128K、24G、nvfp4、RadixArk DFlash2、独立临时缓存；含 `variant` 列 |
+| `plan-a-prefix-cache-practice.tsv` | Splash 1.8.2 前缀缓存实践：约 35.8K prompt、128 输出；冷请求、固定前缀+新后缀两轮、改动开头前缀、完全重复；记录 cached_tokens/TTFT/Decode/输出摘要 |
+| `plan-a-activations-auto.tsv` | splash-fast 1.8.2-m4air.1：`--activations bf16`（`bf16`）vs `--activations auto`（`auto`），8K/32K、ABBA 各 2 轮冷热，512 输出；M4 上 auto 实际仍为 bf16，无收益 |
 
-列含义：`size_k, round, kind (cold/hot), prompt_tokens, cached_tokens, completion, ttft_s, prefill_tps, decode_tps, total_s, drafted, accepted, accept_rate, pressure, swap`。
+列含义：`size_k, round, kind (cold/hot), prompt_tokens, cached_tokens, completion, ttft_s, prefill_tps, decode_tps, total_s, drafted, accepted, accept_rate, pressure, swap`。`plan-a-pr1233-ab.tsv` 和 `plan-a-activations-auto.tsv` 在最前面增加了 `variant` 列；`plan-a-activations-auto.tsv` 另有 `phase_round` 列。`plan-a-prefix-cache-practice.tsv` 使用：`label, prompt_tokens, cached_tokens, completion, ttft_s, total_s, decode_tps, out_sha`。
 
 OXIL 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, completion, reason_effort, client_ttft_s, server_ttft_s, prefill_tps, client_decode_tps, server_decode_tps, total_s, accept_rate, spec_al, hot_hit, cache_mode, phys_gib_after, gpu_active_gib_after, ssd_mb, pressure, swap, finish_reason, rc`。
 
@@ -42,4 +45,6 @@ Strata 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, com
 
  - 128K/256K 长上下文样本和其他方案大多是用一次性脚本测的，数字记录在文档里，不在这些 TSV 中；OXIL、LiteRT、Anemll 的原始样本、ISTA Q3_K/IQ3_XXS、Unsloth 长上下文与 5 轮复测已列入上表。
 
-2026-12-17 的方案 A 调查（Splash GPU busy/IO 分解、`decode-profile` 逐 kernel census、32K/64K 接受率三轮复测、MoE 表观带宽/线程组估算、C++ 调参扫描及 tokenizers 1.0.0 隔离测试）使用 `/status` 与 `decode-profile`，不是新的 `bench-daily.sh` TSV；汇总表格和结论记录在 [Splash 优化调查](../docs/zh-CN/splash-optimization-investigation.md) / [English](../docs/en/splash-optimization-investigation.md)。本轮未保留性能补丁，方案 A 未改动。
+2026-12-17 的方案 A 调查（Splash GPU busy/IO 分解、`decode-profile` 逐 kernel census、32K/64K 接受率三轮复测、MoE 表观带宽/线程组估算、C++ 调参扫描及 tokenizers 1.0.0 隔离测试）使用 `/status` 与 `decode-profile`，不是新的 `bench-daily.sh` TSV；汇总表格和结论记录在 [Splash 优化调查](../docs/zh-CN/splash-optimization-investigation.md) / [English](../docs/en/splash-optimization-investigation.md)。
+
+2026-12-18 的 Splash-fast 结果（PR #1233 ABBA、Prefix Cache 实践、`--activations auto` 负结果）见 [Splash-fast 说明](../docs/zh-CN/splash-fast-m4-air.md) / [English](../docs/en/splash-fast-m4-air.md)。方案 A 默认引擎已切换为 `1.8.2-m4air.1`（上游 1.8.2 + PR #1233），官方 1.8.2 保留为 `SPLASH_PROFILE=stock` 回退。

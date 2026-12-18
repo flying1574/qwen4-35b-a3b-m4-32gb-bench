@@ -27,7 +27,7 @@ Metal’s practical working-set ceiling on this machine is about 24 GiB; passing
 
 | Component | Version |
 |---|---|
-| Engine | Splash 1.8.2 (`brew install incoai/tap/splash`) |
+| Engine | Splash-fast `1.8.2-m4air.1` (upstream 1.8.2 + PR #1233; official fallback via `SPLASH_PROFILE=stock` / `brew install incoai/tap/splash`) |
 | Plan A model | QAT 5.2-bit MLX, 34.5 GiB of weights |
 | Draft | RadixArk DFlash2, 753 MiB |
 | KV cache | `nvfp4` (the 4-bit KV Qwen4 was trained with) |

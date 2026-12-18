@@ -27,7 +27,7 @@
 
 | 组件 | 版本 |
 |---|---|
-| 引擎 | Splash 1.8.2（`brew install incoai/tap/splash`） |
+| 引擎 | Splash-fast `1.8.2-m4air.1`（上游 1.8.2 + PR #1233；回退官方用 `SPLASH_PROFILE=stock` / `brew install incoai/tap/splash`） |
 | 方案 A 模型 | QAT 5.2-bit MLX，权重约 34.5 GiB |
 | 草稿 | RadixArk DFlash2，753 MiB |
 | KV 缓存 | `nvfp4`（Qwen4 训练时使用的 4-bit KV） |
