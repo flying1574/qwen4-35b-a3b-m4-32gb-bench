@@ -20,6 +20,7 @@
 - **看 OXIL 0.1.7 实测：** [能加载 QAT 5.2-bit，但 8K Decode 24.0 vs 49.6 tok/s、128K 硬内存压力 — No-Go](docs/zh-CN/alternatives.md)
 - **看 LiteRT-LM Q3 实测：** [能跑 128K 和事实检索，但 Decode 19–25 tok/s vs 方案 A 28–50 — No-Go](docs/zh-CN/alternatives.md)
 - **看 Anemll Forge 0.2.1 实测：** [8K→64K Decode 24.3→6.5 tok/s，工具/IAM/Go 4/4 — No-Go](docs/zh-CN/alternatives.md)
+- **看 PolyStrata 0.1.63 实测：** [Qwen4 UD-IQ2_XS + DFlash2，8K Decode 28.2 vs 49.6 tok/s — No-Go](docs/zh-CN/alternatives.md)
 - **复现数字：** [测评方法](docs/zh-CN/hardware-and-methodology.md) 和 [`results/`](results/)
 - **看 BF16 PLE 实验：** [BF16 PLE 实验](docs/zh-CN/bf16-ple-experiment.md)（没有测到质量/速度收益，未采用）
 
@@ -36,6 +37,7 @@
 | — | OXIL 0.1.7 + 现有 QAT 5.2-bit + RadixArk DFlash2 | 24.0 / 24.2 | — | 21.9 GiB 空闲 | ❌ 更慢，已删除 |
 | — | LiteRT-LM 0.21 Qwen4 Q3 Balanced（单文件 `.litertlm`） | 24.8 / 25.0 | 23.0 / 22.7 | 14.1 GiB GPU + PLE SSD | ❌ 更慢，已删除 |
 | — | Anemll Forge 0.2.1 + GSQ-RCO IQ2_S + ANE ShExp + MTP5 | 24.3 / 23.4 | — | 0.3–1.5 GiB dirty（mmap/UBC） | ❌ 更慢，已删除 |
+| — | PolyStrata 0.1.63 + Qwen4 UD-IQ2_XS + DFlash2 | 28.2 / 28.4 | 27.4 / 27.1 | ~16.4 GiB GPU alloc / 24G RAM used | ❌ Decode 更慢，已删除 |
 
 A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这台无风扇机器会话间波动 ±20–40%，不要拿单次样本跨版本比较。1.8.2 复测使用 256K 手动模式、24G 预算和默认并发；原始行在 `results/plan-a-1.8.2-256k.tsv`。口径：512 输出 token、`temperature=0`。“冷/热”是首次请求 vs 立刻用相同前缀缓存重放（LiteRT 的热数据是同一会话追加一轮，即多轮 KV 复用）。完整分尺寸表、TTFT、prefill、接受率和注意事项在详细文档里。这台无风扇机器单次波动 ±20–40%，单条样本只看趋势，不当分数。
 
@@ -61,6 +63,8 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 **ISTA-DASLab GSQ-RCO `Q3_K` + Q8_0 n-gram + Splash 1.8.2** 也测了（128K、24G、nvfp4、RadixArk DFlash2、独立缓存）：8K 冷/热 Decode **62.2 / 60.0 tok/s**（方案 A 49.6 / 51.3，约 **+25% / +17%**）；但 16K/64K 冷中位数 41.9 / 33.6 低于 A 的 45.7 / 36.7，32K 38.6 略高，接受率整体低于 A。TSV `pressure`（系统空闲内存）17–28% vs 方案 A 约 13–14%，swap 589.88MB vs 855.38MB，内存余量更好。工具/IAM/Go 烟测 4/4，但 Q3_K 质量没有完整回归；结论：**不替换方案 A**，8K 更快、内存更宽裕，16K/64K 无稳定优势。模型、n-gram 表、缓存和服务已删除。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 **ISTA-DASLab GSQ-RCO `IQ3_XXS` + Q8_0 n-gram + Splash 1.8.2** 也测了（128K、24G、nvfp4、RadixArk DFlash2）：8K 冷/热中位数 **52.3 / 50.0 tok/s**（方案 A 49.6 / 51.3），16K **39.7 / 48.0**（A 45.7 / 48.5），32K **48.0 / 38.1**（A 34.7 / 34.1），64K **29.8 / 37.4**（A 36.7 / 31.2）；冷热混合，接受率波动大。系统空闲内存 16–27% vs A 约 13–14%，swap 589.88MB vs 855.38MB。功能烟测 **3/4**：`s3_list_objects`、IAM JSON、Go 修复通过，但 `read_file` 两次拒绝调用工具（回答“我无法直接调用工具”）。结论：**不作为方案 A 默认替代**；测试模型、服务与临时缓存已清理。详情：[其他方案](docs/zh-CN/alternatives.md)。
+
+**PolyStrata 0.1.63（`strata-poly` Metal）+ Qwen4 `UD-IQ2_XS` + DFlash2** 在这台 M4 Air 上做了 128K 测试（源码构建 commit `b5605db`，8K/16K/32K 各 2 轮冷热、512 输出）。即使全部 10,240 个路由专家都常驻 GPU 内存（9.6 GiB）且 DFlash2 已生效（Q8_0、5 层），冷 Decode 仍只有 **28.2 / 27.4 / 24.8 tok/s**，方案 A 为 **49.6 / 45.7 / 34.7**（慢约 28–45%）；热 Decode 为 28.4 / 27.1 / 24.7。冷 TTFT 为 23.37 / 48.82 / 104.06 s，方案 A 为 22.29 / 53.38 / 121.69 s（8K 更慢，16K/32K 更快）；接受率 0.53–0.60，内存压力 `normal`。所测 `UD-IQ2_XS` 是 2-bit，质量低于 QAT 5.2-bit；32K Decode 已足够判定，因此未测 64K/128K，也未跑工具/IAM/Go 回归。结论：**No-Go**；测试引擎、模型和缓存全部删除，方案 A 未改动。详情：[其他方案](docs/zh-CN/alternatives.md)。原始行：`results/polystrata-0.1.63-metal-qwen4-ud-iq2_xs-dflash2-128k.tsv`。
 
 ## 为什么是 A
 
@@ -132,6 +136,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 | DFlash2 草稿（RadixArk） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | Splash（上游） | <https://github.com/incoai/splash> |
 | Splash-fast fork（方案 A 默认运行时） | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.1> |
+| PolyStrata 引擎（已测替代方案） | <https://github.com/simplexai-labs/PolyStrata> |
 | 方案 B 模型 | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
 | Unsloth Qwen4 GGUF UD-Q4_K_M | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |
 | ISTA Qwen4 GSQ-RCO Q3_K / IQ3_XXS / Q8_0 n-gram | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
@@ -146,7 +151,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 | Anemll Forge 引擎（qwen4-35B 分支） | <https://github.com/Anemll/anemll-forge/tree/qwen4-35B> |
 | Anemll Forge Qwen4 权重 | <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> |
 
-Sushi、Swift、Qwegn、Pi-Agent、OXIL、LiteRT、Anemll、Unsloth UD-Q4_K_M、ISTA Q3_K 和 ISTA IQ3_XXS 的测试产物在测试后已删除；Sushi 和 Swift 的原始链接没有保留，其余链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。Splash-fast 发布版保留在 GitHub 作为方案 A 运行时；本机只在 `engines/` 下保存其运行时归档，不包含模型权重。
+Sushi、Swift、Qwegn、Pi-Agent、OXIL、LiteRT、Anemll、Unsloth UD-Q4_K_M、ISTA Q3_K、ISTA IQ3_XXS 和 PolyStrata 的测试产物在测试后已删除；Sushi 和 Swift 的原始链接没有保留，其余链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。Splash-fast 发布版保留在 GitHub 作为方案 A 运行时；本机只在 `engines/` 下保存其运行时归档，不包含模型权重。
 
 
 

@@ -32,6 +32,7 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 | `plan-a-pr1233-ab.tsv` | 官方 Splash 1.8.2（`base`）vs splash-fast 1.8.2-m4air.1 / PR #1233（`pr1233`）：32K/64K、ABBA 顺序各 2 轮冷热，512 输出，128K、24G、nvfp4、RadixArk DFlash2、独立临时缓存；含 `variant` 列 |
 | `plan-a-prefix-cache-practice.tsv` | Splash 1.8.2 前缀缓存实践：约 35.8K prompt、128 输出；冷请求、固定前缀+新后缀两轮、改动开头前缀、完全重复；记录 cached_tokens/TTFT/Decode/输出摘要 |
 | `plan-a-activations-auto.tsv` | splash-fast 1.8.2-m4air.1：`--activations bf16`（`bf16`）vs `--activations auto`（`auto`），8K/32K、ABBA 各 2 轮冷热，512 输出；M4 上 auto 实际仍为 bf16，无收益 |
+| `polystrata-0.1.63-metal-qwen4-ud-iq2_xs-dflash2-128k.tsv` | PolyStrata 0.1.63（`strata-poly` Metal，commit `b5605db`）+ Qwen4 GGUF UD-IQ2_XS + RadixArk DFlash2：8K/16K/32K 各 2 轮冷热，512 输出，128K，`--kv q8_0`，端口 18830；全部 10,240 专家驻留 9.6 GiB；12 个基准请求 + 2 个烟测请求全部完成，已判 No-Go，测试环境已删除 |
 
 列含义：`size_k, round, kind (cold/hot), prompt_tokens, cached_tokens, completion, ttft_s, prefill_tps, decode_tps, total_s, drafted, accepted, accept_rate, pressure, swap`。`plan-a-pr1233-ab.tsv` 和 `plan-a-activations-auto.tsv` 在最前面增加了 `variant` 列；`plan-a-activations-auto.tsv` 另有 `phase_round` 列。`plan-a-prefix-cache-practice.tsv` 使用：`label, prompt_tokens, cached_tokens, completion, ttft_s, total_s, decode_tps, out_sha`。
 
@@ -48,3 +49,5 @@ Strata 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, com
 2026-12-17 的方案 A 调查（Splash GPU busy/IO 分解、`decode-profile` 逐 kernel census、32K/64K 接受率三轮复测、MoE 表观带宽/线程组估算、C++ 调参扫描及 tokenizers 1.0.0 隔离测试）使用 `/status` 与 `decode-profile`，不是新的 `bench-daily.sh` TSV；汇总表格和结论记录在 [Splash 优化调查](../docs/zh-CN/splash-optimization-investigation.md) / [English](../docs/en/splash-optimization-investigation.md)。
 
 2026-12-18 的 Splash-fast 结果（PR #1233 ABBA、Prefix Cache 实践、`--activations auto` 负结果）见 [Splash-fast 说明](../docs/zh-CN/splash-fast-m4-air.md) / [English](../docs/en/splash-fast-m4-air.md)。方案 A 默认引擎已切换为 `1.8.2-m4air.1`（上游 1.8.2 + PR #1233），官方 1.8.2 保留为 `SPLASH_PROFILE=stock` 回退。
+
+2026-12-18 的 PolyStrata 测试（`strata-poly` Metal + Qwen4 UD-IQ2_XS + DFlash2，8K/16K/32K 两轮）见 [其他方案第 16 节](../docs/zh-CN/alternatives.md) / [English alternatives](../docs/en/alternatives.md)。Decode 28.2 / 27.4 / 24.8 tok/s 低于方案 A 的 49.6 / 45.7 / 34.7，判定 No-Go；PolyStrata 引擎、模型、DFlash2、缓存、`~/.config/polystrata` 和 `~/.local/state/polystrata` 已全部删除，方案 A 未改动。

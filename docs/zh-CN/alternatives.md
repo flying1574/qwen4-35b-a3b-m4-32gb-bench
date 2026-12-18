@@ -334,7 +334,27 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 功能烟测 **3/4**：`s3_list_objects`、IAM JSON、Go 越界修复通过；`read_file` 调用失败——关闭思考、提供工具 schema 时模型仍回答“我无法直接调用工具或访问文件系统”，改用明确“请立即调用 read_file”后仍拒绝调用（见 `results/ista-iq3xxs-quality.json` 的 `read_file_probe`）。这只是烟测，不等于完整 Coding/Agent 回归，但属于工具调用侧负面信号。
 - 结论：**不作为方案 A 的默认替代**；能力证据和速度均不稳定，不能因为更低比特就认为更快。测试模型、n-gram 表、缓存与服务、临时日志和脚本已清理，方案 A 资产未改动。原始行：`results/ista-iq3xxs-1.8.2-128k.tsv`、`results/ista-iq3xxs-quality.json`。
 
-## 16. 本机未实测
+## 16. PolyStrata 0.1.63（`strata-poly` Metal）+ Qwen4 UD-IQ2_XS + DFlash2（已实测，No-Go）
+
+- 引擎：<https://github.com/simplexai-labs/PolyStrata>，commit `b5605db`，`strata-poly 0.1.63-metal-poly`，使用本机 Command Line Tools 源码构建；独立目录、端口 `18830` 与数据目录，未触碰方案 A。
+- 模型：`unsloth/Qwen4-35B-A3B-GGUF` 的 `UD-IQ2_XS`（24.5GB：主分片 12,954,108,000 bytes + PLE 分片 11,520,258,240 bytes）；这是 2-bit GGUF，不是方案 A 的 QAT 5.2-bit，质量低于方案 A 且本轮未做完整能力回归。
+- 草稿：RadixArk DFlash2 `model.safetensors`（790,326,352 bytes）；启动日志确认 `DFlash2 drafter loaded (Q8_0, 5 layers, block=8, 545.8 MiB VRAM)`。
+- 配置：PolyStrata `setup.sh --family qwen4 --model UD-IQ2_XS --vision no --drafter dflash2 --poly-kv q8_0 --context 131072 --port 18830 --source modelscope` 生成的配置，参数为 `--max-context 131072 --threads 4 --metal-optimize --metal-memory balanced --kv q8_0 --expert-profile --draft-model ...`。**没有开启 BasinKV 或近似提速项**。引擎日志：`loaded in 27.8 s; 10240 of 10240 routed experts in VRAM (9.6 GiB), 4 CPU threads`，GPU 分配约 16.4GB。
+- 口径：与方案 A 相同的日志语料和 512 输出、`temperature=0`；8K/16K/32K 各 2 轮冷/热。TTFT 以客户端首个 `content`/`reasoning_content` SSE 事件计；草稿接受率从 PolyStrata `/metrics` 的 `totals.drafts_offered/accepted` 差值读取（其 SSE JSON 在冒号后有空格，使用修改过的临时基准脚本解析）。方案 A 对照为 `results/plan-a-1.8.2-256k.tsv` 的历史 3 轮数据，并非同会话配对测试。
+
+| 输入 | PolyStrata 冷 TTFT / Decode | 方案 A 冷 TTFT / Decode | PolyStrata 热 TTFT / Decode | 方案 A 热 TTFT / Decode |
+|---|---:|---:|---:|---:|
+| 8K | 23.37 s / **28.2**（均值） | 22.29 s / 49.6 | 0.07 s / **28.4**（均值） | 0.10 s / 51.3 |
+| 16K | 48.82 s / **27.4**（均值） | 53.38 s / 45.7 | 0.10 s / **27.1**（均值） | 0.19 s / 48.5 |
+| 32K | 104.06 s / **24.8**（均值） | 121.69 s / 34.7 | 0.09 s / **24.7**（均值） | 0.32 s / 34.1 |
+
+- PolyStrata 冷 Prefill 均值 356 / 339 / 318 tok/s，16K/32K 冷 TTFT 比方案 A 历史基线快约 8% / 15%，8K 慢约 5%；但 Decode 全面落后：8K 约慢 **43–45%**，16K 约慢 **40–44%**，32K 约慢 **28–29%**。
+- 草稿接受率均值（冷/热）：8K 0.593 / 0.528，16K 0.563 / 0.559，32K 0.596 / 0.573；接受率不低，Decode 仍慢，说明瓶颈在 M4 上的 Metal 目标模型/DFlash2 执行路径，而不是 SSD 专家流式读取或草稿接受率。
+- 内存：请求期间 `memory_pressure=normal`，系统空闲约 51–52%；swap 约 872–888MB；停止服务后系统空闲回到 92%。测试期间无崩溃或 OOM。
+- 功能范围：只做了 `/health`、`/v1/models`、普通 chat 与 SSE 流式烟测（能输出 reasoning，DFlash2 生效）；因 32K Decode 已足够判定，未继续测 64K/128K，也未跑工具/IAM/Go 完整质量回归。
+- 结论：**No-Go，不替换方案 A**。即使用最小的 2-bit IQ2 模型且 10,240 个专家全部常驻 GPU 内存，M4 Air 上 Decode 仍只有方案 A 的约 55–72%；更大、更高精度的 GGUF（如 UD-Q4_K_XL 36.2GB）在同为 32GB 的机器上更可能触发专家流式读取，未继续测试。PolyStrata 测试引擎、24.5GB 模型、DFlash2、缓存、临时目录与 `~/.config/polystrata` / `~/.local/state/polystrata` 已全部删除，方案 A 资产未改动。原始行：`results/polystrata-0.1.63-metal-qwen4-ud-iq2_xs-dflash2-128k.tsv`。
+
+## 17. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：
 
@@ -342,6 +362,7 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - EXL3 2.5 bpw、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
 - llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
 
-## 17. 共同结论
+## 18. 共同结论
+
 
 在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。

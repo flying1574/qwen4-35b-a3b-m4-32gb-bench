@@ -20,6 +20,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 - **Read the OXIL 0.1.7 test:** [loads QAT 5.2-bit, but 8K decode 24.0 vs 49.6 tok/s and 128K hard pressure — No-Go](docs/en/alternatives.md)
 - **Read the LiteRT-LM Q3 test:** [runs 128K and returns facts, but decode 19–25 tok/s vs Plan A 28–50 — No-Go](docs/en/alternatives.md)
 - **Read the Anemll Forge 0.2.1 test:** [24.3→6.5 tok/s decode at 8K→64K, tools/IAM/Go pass 4/4 — No-Go](docs/en/alternatives.md)
+- **Read the PolyStrata 0.1.63 test:** [Qwen4 UD-IQ2_XS + DFlash2, decode 28.2 vs 49.6 tok/s at 8K — No-Go](docs/en/alternatives.md)
 - **Reproduce the numbers:** [Methodology](docs/en/hardware-and-methodology.md) and [`results/`](results/)
 - **Read the BF16 PLE experiment:** [BF16 PLE experiment](docs/en/bf16-ple-experiment.md) (no measurable quality/speed gain; not adopted)
 
@@ -36,6 +37,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 | — | OXIL 0.1.7 + existing QAT 5.2-bit + RadixArk DFlash2 | 24.0 / 24.2 | — | 21.9 GiB idle | ❌ slower, removed |
 | — | LiteRT-LM 0.21 Qwen4 Q3 Balanced (single `.litertlm`) | 24.8 / 25.0 | 23.0 / 22.7 | 14.1 GiB GPU + PLE SSD | ❌ slower, removed |
 | — | Anemll Forge 0.2.1 + GSQ-RCO IQ2_S + ANE ShExp + MTP5 | 24.3 / 23.4 | — | 0.3–1.5 GiB dirty (mmap/UBC) | ❌ slower, removed |
+| — | PolyStrata 0.1.63 + Qwen4 UD-IQ2_XS + DFlash2 | 28.2 / 28.4 | 27.4 / 27.1 | ~16.4 GiB GPU alloc / 24G RAM used | ❌ slower decode, removed |
 
 A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3-round retest; the fanless machine moves ±20–40% between sessions, so do not compare one sample across versions. The 1.8.2 retest used the 256K manual mode, 24G budget and default concurrency; raw rows are in `results/plan-a-1.8.2-256k.tsv`. Numbers are 512-output-token decode, temperature 0. “Cold/hot” means first request vs. the same request immediately replayed with a matching prefix cache (for LiteRT it is a follow-up turn in the same conversation — multi-turn KV reuse). Full per-size tables, TTFT, prefill, acceptance rates and caveats are in the linked documents. Single-run noise on this fanless machine is ±20–40%; treat one sample as a trend, not a score.
 
@@ -61,6 +63,8 @@ A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3
 **ISTA-DASLab GSQ-RCO `Q3_K` + Q8_0 n-gram + Splash 1.8.2** was also tested (128K, 24G, nvfp4, RadixArk DFlash2, separate cache): 8K cold/hot decode **62.2 / 60.0 tok/s** (Plan A 49.6 / 51.3, about **+25% / +17%**); but 16K/64K cold medians 41.9 / 33.6 were below A's 45.7 / 36.7, 32K 38.6 was slightly higher, and acceptance was generally lower than A. TSV `pressure` (system memory free) was 17–28% vs Plan A ~13–14%, swap 589.88 MB vs 855.38 MB, giving more memory headroom. Tool/IAM/Go smoke passed 4/4, but Q3_K quality was not fully regression-tested; verdict: **do not replace Plan A** — faster at 8K with more headroom, no consistent advantage at 16K/64K. Model, n-gram table, cache and service were removed. Details: [alternatives](docs/en/alternatives.md).
 
 **ISTA-DASLab GSQ-RCO `IQ3_XXS` + Q8_0 n-gram + Splash 1.8.2** was also tested (128K, 24G, nvfp4, RadixArk DFlash2): 8K cold/hot medians **52.3 / 50.0 tok/s** (Plan A 49.6 / 51.3), 16K **39.7 / 48.0** (A 45.7 / 48.5), 32K **48.0 / 38.1** (A 34.7 / 34.1), 64K **29.8 / 37.4** (A 36.7 / 31.2); results were mixed across cold/hot and acceptance varied widely. System memory free was 16–27% vs A ~13–14%, swap 589.88 MB vs 855.38 MB. Functional smoke was **3/4**: `s3_list_objects`, IAM JSON and Go fix passed, but `read_file` refused to call the tool twice (“我无法直接调用工具”). Verdict: **not a default replacement for Plan A**; the test model, service and temp cache were removed. Details: [alternatives](docs/en/alternatives.md).
+
+**PolyStrata 0.1.63 (`strata-poly` Metal) + Qwen4 `UD-IQ2_XS` + DFlash2** was tested at 128K on this M4 Air (source build commit `b5605db`, 2 cold/hot rounds at 8K/16K/32K, 512 output). Even with all 10,240 routed experts in GPU memory (9.6 GiB) and DFlash2 active (Q8_0, 5 layers), cold decode was **28.2 / 27.4 / 24.8 tok/s** versus Plan A's **49.6 / 45.7 / 34.7** (about 28–45% slower); hot decode was 28.4 / 27.1 / 24.7. Cold TTFT was 23.37 / 48.82 / 104.06 s versus Plan A 22.29 / 53.38 / 121.69 s (8K slower, 16K/32K faster); acceptance was 0.53–0.60 and memory pressure stayed normal. The tested UD-IQ2_XS is a 2-bit model with lower quality than QAT 5.2-bit, and 64K/128K plus tool/IAM/Go regression were not run because the 32K decode result was already decisive. Verdict: **No-Go**; test engine/model/cache were removed and Plan A was untouched. Details: [alternatives](docs/en/alternatives.md). Raw rows: `results/polystrata-0.1.63-metal-qwen4-ud-iq2_xs-dflash2-128k.tsv`.
 
 ## Why Plan A
 
@@ -132,6 +136,7 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | DFlash2 draft (RadixArk) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | Splash (upstream) | <https://github.com/incoai/splash> |
 | Splash-fast fork (Plan A default runtime) | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.1> |
+| PolyStrata engine (tested alternative) | <https://github.com/simplexai-labs/PolyStrata> |
 | Plan B model | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
 | Unsloth Qwen4 GGUF UD-Q4_K_M | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |
 | ISTA Qwen4 GSQ-RCO Q3_K / IQ3_XXS / Q8_0 n-gram | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
@@ -146,7 +151,8 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Anemll Forge engine (qwen4-35B branch) | <https://github.com/Anemll/anemll-forge/tree/qwen4-35B> |
 | Anemll Forge Qwen4 weights | <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> |
 
-The Sushi, Swift, Qwegn, Pi-Agent, OXIL, LiteRT, Anemll, Unsloth UD-Q4_K_M, ISTA Q3_K and ISTA IQ3_XXS test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. The other links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md). The splash-fast release is retained on GitHub as the Plan A runtime; only its local runtime archive is installed under `engines/`, with no model weights.
+The Sushi, Swift, Qwegn, Pi-Agent, OXIL, LiteRT, Anemll, Unsloth UD-Q4_K_M, ISTA Q3_K, ISTA IQ3_XXS and PolyStrata test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. The other links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md). The splash-fast release is retained on GitHub as the Plan A runtime; only its local runtime archive is installed under `engines/`, with no model weights.
+
 
 
 
