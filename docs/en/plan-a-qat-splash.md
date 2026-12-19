@@ -8,7 +8,7 @@ This is the recommended daily configuration on this machine.
 
 | Part | Choice | Link |
 |---|---|---|
-| Engine | Splash 1.8.2-m4air.3 ([splash-fast](splash-fast-m4-air.md) fork) | <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.3> |
+| Engine | Splash 1.8.2-m4air.4 ([splash-fast](splash-fast-m4-air.md) fork) | <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.4> |
 | Main model | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | Draft | `RadixArk/Qwen4-35B-A3B-Dflash2` (753 MiB) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4` (trained 4-bit KV) | — |
@@ -20,7 +20,7 @@ The main model is ~34.5 GiB of weights: 4/6-bit QAT experts, higher-precision se
 ## 2. Install and download
 
 ```bash
-# Default Plan A engine: download/extract 1.8.2-m4air.3 into engines/splash-1.8.2-m4air.3/ first (see splash-fast-m4-air.md)
+# Default Plan A engine: download/extract 1.8.2-m4air.4 into engines/splash-1.8.2-m4air.4/ first (see splash-fast-m4-air.md)
 # Official Homebrew 1.8.2 is only needed for the stock fallback:
 # brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
@@ -135,7 +135,7 @@ Across all 12 pairs, mean verify cycle time fell **73.83 → 70.75 ms (−4.18%)
 
 ### splash-fast 1.8.2-m4air.3 (ExpertStore 64-place cap + PR #1308 + inline BufferLists, 2026-12-19)
 
-Built on `1.8.2-m4air.2` and now the Plan A default. Reclaims 495 MiB from expert staging (660 → 165 MiB) into resident routed experts (**9,153 → 9,417 / 10,240 slots**, 89.4% → 92.0%), adds PR #1308 fused FP32 decode projections and inline `BufferList` bindings. ABBA comparison against `1.8.2-m4air.2` (128K, 24G, NVFP4, RadixArk DFlash2, 512 output, `m4air.2 r1 → m4air.3 r1 → m4air.3 r2 → m4air.2 r2`, measured on code-identical `1.8.2-m4air.3-rc1`):
+Built on `1.8.2-m4air.2`; it was the Plan A default until `1.8.2-m4air.4`. Reclaims 495 MiB from expert staging (660 → 165 MiB) into resident routed experts (**9,153 → 9,417 / 10,240 slots**, 89.4% → 92.0%), adds PR #1308 fused FP32 decode projections and inline `BufferList` bindings. ABBA comparison against `1.8.2-m4air.2` (128K, 24G, NVFP4, RadixArk DFlash2, 512 output, `m4air.2 r1 → m4air.3 r1 → m4air.3 r2 → m4air.2 r2`, measured on code-identical `1.8.2-m4air.3-rc1`):
 
 | Prompt (tokens) | Kind | `m4air.2` ms/cycle | `m4air.3` ms/cycle | Cycle change | Expert SSD reads (`2 → 3`) | Expert read MiB (`2 → 3`) |
 |---|---|---:|---:|---:|---:|---:|
@@ -148,7 +148,22 @@ Built on `1.8.2-m4air.2` and now the Plan A default. Reclaims 495 MiB from exper
 
 All 12 ABBA pairs lowered mean decode cycle time **67.99 → 65.94 ms (−3.01%)** (matched `fair` thermal steady-state r2 vs r2: **75.11 → 69.65 ms, −7.26%**), lifted mean decode **39.88 → 41.16 tok/s (+3.23%)**, and cut expert SSD miss reads by **−33.9%** (−25.5% bytes). `MTL_SHADER_VALIDATION=1` Metal tests (`expert-store`, `linear-plan`, `lora-projection`, `gdn-metal`, `target-sampling`) and 4/4 functional smoke checks passed.
 
-Why the fork is used, prefix-cache practice, the negative `--activations auto` result and retirement criteria are in [Splash-fast: the M4 Air engine fork for Plan A](splash-fast-m4-air.md). Raw data: `results/plan-a-pr1233-ab.tsv`, `results/plan-a-m4air2-rc1-abba.tsv`, `results/plan-a-m4air3-rc1-abba.tsv`, `results/plan-a-prefix-cache-practice.tsv`, `results/plan-a-activations-auto.tsv`.
+### splash-fast 1.8.2-m4air.4 (PR #1333 QSA slice, 2026-12-20)
+
+Built on `1.8.2-m4air.3` and now the Plan A default. Adds the long-context part of upstream PR #1333: 64-row block-indexer prefill scoring with multi-step `scoreGroups`, 12-bit two-pass radix top-k (two score-row reads instead of three, `uint32` block IDs through 256K), and streamed PLE scratch reuse. The fine-row decode projections and the 64-lane concurrency stack from the same PR are not included.
+
+An end-to-end 32K/64K/128K ABBA run was dominated by fanless thermal drift (decode cycle time rose 65 → 100 ms in run order on both arms), so the delta was measured with the `attention-sweep` kernel benchmark: Qwen4 `q4` shape, real QSA indexer, NVFP4 KV, one 2048-row prefill chunk per full-attention layer, 8 alternating ABBA passes, median of 5 repeats each.
+
+| History | Layer attention total (`.3 → .4`) | Block indexer (`.3 → .4`) | Output digest |
+|---|---:|---:|---|
+| 32K | 60.8 → 58.4 ms (−3.9%) | 10.2 → 8.0 ms (−21.4%) | identical |
+| 64K | 72.0 → 68.0 ms (−5.6%) | 18.6 → 14.4 ms (−22.5%) | identical |
+| 128K | 92.8 → 84.5 ms (−9.0%) | 35.3 → 26.9 ms (−23.8%) | identical |
+| 256K | 130.2 → 113.2 ms (−13.1%) | 70.2 → 53.4 ms (−23.9%) | identical |
+
+Only the 10 full-attention layers use QSA, so the estimated end-to-end cold TTFT gain is about −0.4% at 64K, −0.6% at 128K and −1.1% at 256K. Decode verify indexer time drops 2–9%, which is about 1% of a decode cycle, so decode is unchanged within noise. `MTL_SHADER_VALIDATION=1` Metal tests (`qwen4-kernels` including 72-row 4K and 256K / 65,536-block QSA cases, `expert-store`, `linear-plan`, `target-sampling`) and 4/4 functional smoke checks at 256K context passed.
+
+Why the fork is used, prefix-cache practice, the negative `--activations auto` result and retirement criteria are in [Splash-fast: the M4 Air engine fork for Plan A](splash-fast-m4-air.md). Raw data: `results/plan-a-pr1233-ab.tsv`, `results/plan-a-m4air2-rc1-abba.tsv`, `results/plan-a-m4air3-rc1-abba.tsv`, `results/plan-a-m4air4-qsa-sweep.tsv`, `results/plan-a-m4air4-rc1-abba.tsv`, `results/plan-a-prefix-cache-practice.tsv`, `results/plan-a-activations-auto.tsv`.
 
 
 ## 5. KV format A/B (8K, 512 output)
