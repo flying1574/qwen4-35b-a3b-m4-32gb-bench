@@ -8,7 +8,7 @@ This is the recommended daily configuration on this machine.
 
 | Part | Choice | Link |
 |---|---|---|
-| Engine | Splash 1.8.2-m4air.1 ([splash-fast](splash-fast-m4-air.md) fork) | <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.1> |
+| Engine | Splash 1.8.2-m4air.2 ([splash-fast](splash-fast-m4-air.md) fork) | <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.2> |
 | Main model | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | Draft | `RadixArk/Qwen4-35B-A3B-Dflash2` (753 MiB) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4` (trained 4-bit KV) | — |
@@ -20,7 +20,7 @@ The main model is ~34.5 GiB of weights: 4/6-bit QAT experts, higher-precision se
 ## 2. Install and download
 
 ```bash
-# Default Plan A engine: download/extract 1.8.2-m4air.1 into engines/splash-1.8.2-m4air.1/ first (see splash-fast-m4-air.md)
+# Default Plan A engine: download/extract 1.8.2-m4air.2 into engines/splash-1.8.2-m4air.2/ first (see splash-fast-m4-air.md)
 # Official Homebrew 1.8.2 is only needed for the stock fallback:
 # brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
@@ -118,7 +118,23 @@ Plan A now defaults to this fork release; its only performance difference from o
 
 Hot TTFT stayed 0.18–0.37 s on both arms. Hot decode differences were dominated by DFlash2 acceptance (0.341–0.679 in this run), not the PR. Memory pressure was normal and swap stayed at 276.31 MB. Limits: only two rounds per arm, noticeable fanless drift, and no full Coding/IAM regression in this run; this is initial evidence for the 5–6% trend, not permanent quality certification.
 
-Why the fork is used, prefix-cache practice, the negative `--activations auto` result and retirement criteria are in [Splash-fast: the M4 Air engine fork for Plan A](splash-fast-m4-air.md). Raw data: `results/plan-a-pr1233-ab.tsv`, `results/plan-a-prefix-cache-practice.tsv`, `results/plan-a-activations-auto.tsv`.
+### splash-fast 1.8.2-m4air.2 (PR #1307/#1245/#1246/#1200/#1257/#1224/#1269/#1215-subset, 2026-12-19)
+
+Built on `1.8.2-m4air.1` and now the Plan A default. ABBA comparison against `1.8.2-m4air.1` (128K, 24G, NVFP4, RadixArk DFlash2, 512 output, identical prompts per round/size, measured on code-identical `1.8.2-m4air.2-rc1`):
+
+| Prompt (tokens) | Kind | `m4air.1` TTFT | `m4air.2` TTFT | TTFT change | `m4air.1` ms/cycle | `m4air.2` ms/cycle | Cycle change |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 8K (7,468) | cold | 20.87 s | **19.70 s** | **−5.6%** | 79.84 ms | **73.72 ms** | **−7.7%** |
+| 8K (7,468) | hot | 0.13 s | **0.11 s** | **−15.4%** | 70.54 ms | **65.32 ms** | **−7.4%** |
+| 32K (30,233) | cold | 88.50 s | **84.46 s** | **−4.6%** | 73.53 ms | **71.24 ms** | **−3.1%** |
+| 32K (30,233) | hot | 0.18 s | 0.18 s | 0.0% | 71.78 ms | **69.06 ms** | **−3.8%** |
+| 64K (60,470) | cold | 182.40 s | **178.44 s** | **−2.2%** | 73.73 ms | **72.41 ms** | **−1.8%** |
+| 64K (60,470) | hot | 0.17 s | 0.17 s | +3.0% | 73.56 ms | **72.74 ms** | **−1.1%** |
+
+Across all 12 pairs, mean verify cycle time fell **73.83 → 70.75 ms (−4.18%)** while adding +11 resident routed expert slots (9,142 → 9,153 of 10,240); `MTL_SHADER_VALIDATION=1` Metal tests (`paged-attention-plan`, `gdn-metal`, `target-sampling`) and 4/4 functional smoke checks (`read_file`, `s3_list_objects`, IAM JSON, Go fix) passed.
+
+Why the fork is used, prefix-cache practice, the negative `--activations auto` result and retirement criteria are in [Splash-fast: the M4 Air engine fork for Plan A](splash-fast-m4-air.md). Raw data: `results/plan-a-pr1233-ab.tsv`, `results/plan-a-m4air2-rc1-abba.tsv`, `results/plan-a-prefix-cache-practice.tsv`, `results/plan-a-activations-auto.tsv`.
+
 
 ## 5. KV format A/B (8K, 512 output)
 

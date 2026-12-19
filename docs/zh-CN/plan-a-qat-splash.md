@@ -8,7 +8,7 @@
 
 | 部分 | 选择 | 链接 |
 |---|---|---|
-| 引擎 | Splash 1.8.2-m4air.1（[splash-fast](splash-fast-m4-air.md) fork） | <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.1> |
+| 引擎 | Splash 1.8.2-m4air.2（[splash-fast](splash-fast-m4-air.md) fork） | <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.2> |
 | 主模型 | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | 草稿 | `RadixArk/Qwen4-35B-A3B-Dflash2`（753 MiB） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4`（训练时的 4-bit KV） | — |
@@ -20,7 +20,7 @@
 ## 2. 安装与下载
 
 ```bash
-# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.8.2-m4air.1 到 engines/splash-1.8.2-m4air.1/
+# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.8.2-m4air.2 到 engines/splash-1.8.2-m4air.2/
 # 仅回退官方 Homebrew 1.8.2 时需要：
 # brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
@@ -118,7 +118,23 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 
 热 TTFT 两边都约 0.18–0.37 s；热 Decode 差异主要来自 DFlash2 接受率波动（本次 0.341–0.679），不能归因于 PR。内存压力正常，swap 稳定在 276.31 MB。限制：每边仅 2 轮、无风扇漂移明显，且本轮没有跑完整 Coding/IAM 回归；结论是 5–6% 趋势的初步验证，不是永久质量认证。
 
-为什么使用 fork、Prefix Cache 实践、`--activations auto` 负结果以及上游合并后的退休条件见 [Splash-fast：方案 A 的 M4 Air 引擎分支](splash-fast-m4-air.md)。原始数据：`results/plan-a-pr1233-ab.tsv`、`results/plan-a-prefix-cache-practice.tsv`、`results/plan-a-activations-auto.tsv`。
+### splash-fast 1.8.2-m4air.2（PR #1307/#1245/#1246/#1200/#1257/#1224/#1269/#1215-subset，2026-12-19）
+
+在 `1.8.2-m4air.1` 基础上叠加 8 项上游开放优化 PR，现已转正为方案 A 默认引擎。与 `1.8.2-m4air.1` 的 ABBA 对照（128K、24G、NVFP4、RadixArk DFlash2、512 输出、同轮同尺寸 prompt 一致，测于代码等价构建 `1.8.2-m4air.2-rc1`）：
+
+| 输入（真实 token） | 类型 | `m4air.1` TTFT | `m4air.2` TTFT | TTFT 变化 | `m4air.1` ms/cycle | `m4air.2` ms/cycle | cycle 变化 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 8K (7,468) | 冷 | 20.87 s | **19.70 s** | **−5.6%** | 79.84 ms | **73.72 ms** | **−7.7%** |
+| 8K (7,468) | 热 | 0.13 s | **0.11 s** | **−15.4%** | 70.54 ms | **65.32 ms** | **−7.4%** |
+| 32K (30,233) | 冷 | 88.50 s | **84.46 s** | **−4.6%** | 73.53 ms | **71.24 ms** | **−3.1%** |
+| 32K (30,233) | 热 | 0.18 s | 0.18 s | 0.0% | 71.78 ms | **69.06 ms** | **−3.8%** |
+| 64K (60,470) | 冷 | 182.40 s | **178.44 s** | **−2.2%** | 73.73 ms | **72.41 ms** | **−1.8%** |
+| 64K (60,470) | 热 | 0.17 s | 0.17 s | +3.0% | 73.56 ms | **72.74 ms** | **−1.1%** |
+
+全部 12 组对比中单轮 Decode verify cycle 均值从 **73.83 降到 70.75 ms（−4.18%）**，并多出 11 个常驻路由专家槽（9,142 → 9,153 / 10,240）；本机 M4 GPU `MTL_SHADER_VALIDATION=1` 单测（`paged-attention-plan`、`gdn-metal`、`target-sampling`）和 4/4 功能烟测（`read_file`、`s3_list_objects`、IAM JSON、Go 修复）全部通过。
+
+为什么使用 fork、Prefix Cache 实践、`--activations auto` 负结果以及上游合并后的退休条件见 [Splash-fast：方案 A 的 M4 Air 引擎分支](splash-fast-m4-air.md)。原始数据：`results/plan-a-pr1233-ab.tsv`、`results/plan-a-m4air2-rc1-abba.tsv`、`results/plan-a-prefix-cache-practice.tsv`、`results/plan-a-activations-auto.tsv`。
+
 
 ## 5. KV 格式 A/B（8K，512 输出）
 

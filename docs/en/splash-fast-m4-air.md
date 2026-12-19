@@ -7,17 +7,26 @@
 **Splash-fast** is an unofficial fork of [incoai/splash](https://github.com/incoai/splash):
 
 - Repository: <https://github.com/flying1574/splash-fast>
-- Long-lived branch: `m4-air-qwen4`
-- Current release: `1.8.2-m4air.1` (prerelease, not an upstream official build)
-- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.1>
-- Archive: `splash-1.8.2-m4air.1-arm64-macos26.tar.gz`
-- SHA-256: `608d7e622fbb1b0c5374b77f1aa2eb5d05685e108f5ec8be5574d902cd93e1ff`
+- Long-lived branches: `main` / `m4-air-qwen4`
+- Current release: `1.8.2-m4air.2` (prerelease, not an upstream official build; `1.8.2-m4air.1` retained as fallback)
+- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.2>
+- Archive: `splash-1.8.2-m4air.2-arm64-macos26.tar.gz`
+- SHA-256: `3ca3e15b67dd4bea4f818225e6982923d1da578e13eed5879707e486a1fbe351`
+- Commit: `4cc753dc519b784374c1f8976da63342eaca7f89`
 
 It contains:
 
-1. Upstream **Splash 1.8.2**;
-2. Open upstream PR [#1233](https://github.com/incoai/splash/pull/1233) (per-part block lists for Qwen4 QSA sparse prefill, commit `aabfb326`);
-3. Fork-local M4 Air profiling and A/B switches and measurements. They default off and do not change daily inference behavior.
+1. Upstream **Splash 1.8.2** (`dc47951c`);
+2. Everything from `1.8.2-m4air.1`: open upstream PR [#1233](https://github.com/incoai/splash/pull/1233) (per-part block lists for Qwen4 QSA sparse prefill, commit `aabfb326`) + fork-local M4 Air profiling/A/B hooks (default off);
+3. Eight additional open upstream optimization PRs in `1.8.2-m4air.2`:
+   - [#1307](https://github.com/incoai/splash/pull/1307) (rebased onto `#1233`): precompute sparse attention block base pointers, vectorize NVFP4 block expansion, and step 8 blocks (32 tokens) for GQA-8;
+   - [#1245](https://github.com/incoai/splash/pull/1245): fast-path single-split attention reduce and stage split sums in threadgroup memory;
+   - [#1246](https://github.com/incoai/splash/pull/1246): process two state rows per lane in GDN prefill scan (halving shared memory);
+   - [#1200](https://github.com/incoai/splash/pull/1200): vectorize greedy `argmax_shard` with 16-byte `float4` loads;
+   - [#1257](https://github.com/incoai/splash/pull/1257): stage prefill PLE rows in a host step off the engine loop;
+   - [#1224](https://github.com/incoai/splash/pull/1224): reuse transient target space for draft context during prefill (+11 resident routed expert slots on this 32 GB M4 Air: 9,142 → 9,153 of 10,240);
+   - [#1269](https://github.com/incoai/splash/pull/1269): claim SSD reader tasks in chunks of 8 for small-task batches;
+   - [#1215](https://github.com/incoai/splash/pull/1215) low-risk subset (`b2ce379a` / `ee9d386b` / `e6015928`): keep cached chat tokens packed as `uint32`, index long restored prompts in parallel across independent lanes, and reduce token scans on long restores.
 
 The archive is an arm64 macOS 26 runtime bundle (embedded Python, launcher, engine and Metal libraries), **not model weights**, and not a Homebrew bottle.
 
@@ -46,6 +55,25 @@ Baseline was official Splash 1.8.2; candidate was the PR #1233 core in `1.8.2-m4
 - **Limits:** only two rounds per arm on a fanless Air with significant cold-prefill drift. The PR changes a small amount of BF16 rounding; upstream scalar reference/oracle checks pass, but this run did not include a full Coding/IAM/tool-call regression. Treat it as initial evidence for the 5–6% trend, not a permanent quality certification.
 
 Raw data: `results/plan-a-pr1233-ab.tsv`
+
+### 3.1 M4 Air result: `1.8.2-m4air.2` vs `1.8.2-m4air.1` (2026-12-19)
+
+Stacking the eight PRs above onto `1.8.2-m4air.1`, tested with Plan A settings (128K, 24G, NVFP4, RadixArk DFlash2, 512 output, identical prompts per round/size) in ABBA order (`m4air.1 r1 → m4air.2 r1 → m4air.2 r2 → m4air.1 r2`, measured on code-identical `1.8.2-m4air.2-rc1`):
+
+| Prompt (tokens) | Kind | `m4air.1` TTFT | `m4air.2` TTFT | TTFT change | `m4air.1` ms/cycle | `m4air.2` ms/cycle | Cycle change |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 8K (7,468) | cold | 20.87 s | **19.70 s** | **−5.6%** | 79.84 ms | **73.72 ms** | **−7.7%** |
+| 8K (7,468) | hot | 0.13 s | **0.11 s** | **−15.4%** | 70.54 ms | **65.32 ms** | **−7.4%** |
+| 32K (30,233) | cold | 88.50 s | **84.46 s** | **−4.6%** | 73.53 ms | **71.24 ms** | **−3.1%** |
+| 32K (30,233) | hot | 0.18 s | 0.18 s | 0.0% | 71.78 ms | **69.06 ms** | **−3.8%** |
+| 64K (60,470) | cold | 182.40 s | **178.44 s** | **−2.2%** | 73.73 ms | **72.41 ms** | **−1.8%** |
+| 64K (60,470) | hot | 0.17 s | 0.17 s | +3.0% | 73.56 ms | **72.74 ms** | **−1.1%** |
+
+- Across all 12 pairs, mean verify cycle time dropped **73.83 → 70.75 ms (−4.18%)** even though `m4air.2` ran every round in thermal state `fair` while `m4air.1` r1 started cool in `nominal`.
+- Memory pressure remained 15–17% free, swap stayed flat at 471.62 MiB, and resident routed experts increased from 9,142 to 9,153 (of 10,240).
+- Validation: `check_architecture.py` (36,500/36,500), CPU tests (`model-execution-plans`, `ssd-readers`), M4 GPU `MTL_SHADER_VALIDATION=1` tests (`paged-attention-plan`, `gdn-metal`, `target-sampling`), and 4/4 functional smoke checks (`read_file`, `s3_list_objects`, strict IAM JSON, Go concurrency fix) all passed.
+
+Raw data: `results/plan-a-m4air2-rc1-abba.tsv`
 
 ## 4. Prefix-cache practice
 
@@ -84,25 +112,28 @@ Raw data: `results/plan-a-activations-auto.tsv`
 In the local `localai` directory:
 
 ```bash
-# Default candidate: 1.8.2-m4air.1 (PR #1233 + M4 fork build)
-./start-A.sh
+# Default: 1.8.2-m4air.2 (PR #1233 + #1307/#1245/#1246/#1200/#1257/#1224/#1269/#1215-subset)
+./scripts/start-A.sh
+
+# Fallback to 1.8.2-m4air.1
+SPLASH_PROFILE=m4air1 ./scripts/start-A.sh
 
 # Fallback to official Homebrew 1.8.2 (install with brew first if needed)
-SPLASH_PROFILE=stock ./start-A.sh
+SPLASH_PROFILE=stock ./scripts/start-A.sh
 
 # Inspect resolved config
-./start-A.sh --print-config
+./scripts/start-A.sh --print-config
 ```
 
-The public repository's `scripts/start-plan-a.sh` supports the same profiles. Download and extract the release into `engines/splash-1.8.2-m4air.1/` first:
+The public repository's `scripts/start-plan-a.sh` supports the same three profiles. Download and extract the release into `engines/splash-1.8.2-m4air.2/` first:
 
 ```bash
-DL=splash-1.8.2-m4air.1-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.8.2-m4air.1
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.1/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.1/$DL.sha256"
-(cd /tmp && shasum -a 256 -c "$DL.sha256")
-tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.1 --strip-components=1
+DL=splash-1.8.2-m4air.2-arm64-macos26.tar.gz
+mkdir -p engines/splash-1.8.2-m4air.2
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.2/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.2/$DL.sha256"
+test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
+tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.2 --strip-components=1
 ```
 
 ## 7. Promotion / retirement criteria
@@ -114,4 +145,4 @@ Keep the fork only while:
 - tool calls, IAM JSON, Go fixes and real coding tasks pass regression;
 - no new crash or long-context reliability issue appears.
 
-After upstream merges PR #1233 or releases 1.8.3, compare with `SPLASH_PROFILE=stock`; if official matches or beats the fork, switch back and delete `engines/splash-1.8.2-m4air.1/` rather than stacking more local patches.
+After upstream merges PR #1233 or releases 1.8.3, compare with `SPLASH_PROFILE=stock`; if official matches or beats the fork, switch back and delete `engines/splash-1.8.2-m4air.*/` rather than stacking more local patches.

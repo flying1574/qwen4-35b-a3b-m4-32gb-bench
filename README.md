@@ -6,11 +6,11 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 
 **TL;DR — Plan A wins.** Splash 1.8.x + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV. Across 1.8.0/1.8.1/1.8.2 runs: **8K cold decode 39.8–51.1 tok/s, 16K 37.3–47.4 tok/s** (512 output). In the latest Splash 1.8.2 3-round retest (256K manual mode, thermal `fair` from 16K onward): 8K cold **22.3 s TTFT / 49.6 tok/s**, 16K **53.4 s / 45.7 tok/s**, 32K **121.7 s / 34.7 tok/s**, 64K **259.9 s / 36.7 tok/s**. Every alternative tested on this machine was slower.
 
-**Daily engine is an unofficial fork.** Plan A now defaults to [`flying1574/splash-fast`](https://github.com/flying1574/splash-fast) release `1.8.2-m4air.1` (upstream 1.8.2 + open PR #1233 + M4 profiling hooks). On this M4 Air, 32K/64K cold TTFT improved from **96.94 → 91.94 s** and **203.46 → 191.52 s** (about −5.2% / −5.9%) with decode essentially unchanged; hot TTFT stayed 0.18–0.37 s. Official Homebrew 1.8.2 remains the fallback (`SPLASH_PROFILE=stock`). Why the fork is used, its caveats and retirement criteria: [Splash-fast M4 Air runtime](docs/en/splash-fast-m4-air.md).
+**Daily engine is an unofficial fork.** Plan A now defaults to [`flying1574/splash-fast`](https://github.com/flying1574/splash-fast) release `1.8.2-m4air.2` (upstream 1.8.2 + PR #1233 + open upstream PRs #1307/#1245/#1246/#1200/#1257/#1224/#1269/#1215-subset + M4 profiling hooks). On top of `1.8.2-m4air.1` (which already cut 32K/64K cold TTFT by ~5–6% vs stock 1.8.2), `1.8.2-m4air.2` further improved cold TTFT by **−5.6% / −4.6% / −2.2%** at 8K/32K/64K and reduced mean decode verify cycle time by **−4.18%** (73.83 → 70.75 ms/cycle across 12 ABBA pairs), while passing `MTL_SHADER_VALIDATION=1` Metal tests and 4/4 functional smoke checks. `1.8.2-m4air.1` (`SPLASH_PROFILE=m4air1`) and official Homebrew 1.8.2 (`SPLASH_PROFILE=stock`) remain fallbacks. Details and retirement criteria: [Splash-fast M4 Air runtime](docs/en/splash-fast-m4-air.md).
 
 ### Where to start
 - **Deploy the recommended setup:** [Plan A](docs/en/plan-a-qat-splash.md)
-- **Read why the daily engine is a fork:** [Splash-fast 1.8.2-m4air.1 + PR #1233 A/B](docs/en/splash-fast-m4-air.md)
+- **Read why the daily engine is a fork:** [Splash-fast 1.8.2-m4air.2 (PR #1233 + #1307/#1245/#1246/#1200/#1257/#1224/#1269/#1215-subset)](docs/en/splash-fast-m4-air.md)
 - **See why it wins:** [At a glance](#at-a-glance) and [Why Plan A](#why-plan-a)
 - **Compare the dead ends:** [Alternatives](docs/en/alternatives.md)
 - **Read the Strata (Mac Metal) test:** [loads, but 8K stalls — No-Go](docs/en/alternatives.md)
@@ -28,7 +28,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 
 | Plan | Stack | 8K cold / hot decode | 16K cold / hot decode | Server memory | Verdict |
 |---|---|---|---:|---:|---|
-| **A** | QAT 5.2-bit MLX + Splash 1.8.x / splash-fast 1.8.2-m4air.1 + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | ✅ recommended |
+| **A** | QAT 5.2-bit MLX + Splash 1.8.x / splash-fast 1.8.2-m4air.2 + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | ✅ recommended |
 | B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ slower, removed |
 | C | ISTA IQ3_XXS + llama.cpp Metal + native MTP | 27.5 / — | 24.7 / — | 17.6 GiB | ⚠️ much lighter, 55–65% of A |
 | G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ slower, removed |
@@ -79,12 +79,12 @@ git clone https://github.com/YOUR_GITHUB_NAME/qwen4-35b-a3b-m4-32gb-bench.git
 cd qwen4-35b-a3b-m4-32gb-bench
 
 # Plan A default runtime: splash-fast fork (upstream 1.8.2 + PR #1233)
-DL=splash-1.8.2-m4air.1-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.8.2-m4air.1
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.1/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.1/$DL.sha256"
-(cd /tmp && shasum -a 256 -c "$DL.sha256")
-tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.1 --strip-components=1
+DL=splash-1.8.2-m4air.2-arm64-macos26.tar.gz
+mkdir -p engines/splash-1.8.2-m4air.2
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.2/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.2/$DL.sha256"
+test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
+tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.2 --strip-components=1
 # Optional official fallback: brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
 
@@ -135,7 +135,7 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Plan A model | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | DFlash2 draft (RadixArk) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | Splash (upstream) | <https://github.com/incoai/splash> |
-| Splash-fast fork (Plan A default runtime) | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.1> |
+| Splash-fast fork (Plan A default runtime) | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.2> |
 | PolyStrata engine (tested alternative) | <https://github.com/simplexai-labs/PolyStrata> |
 | Plan B model | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
 | Unsloth Qwen4 GGUF UD-Q4_K_M | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |

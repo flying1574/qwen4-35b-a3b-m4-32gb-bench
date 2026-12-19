@@ -7,17 +7,26 @@
 **Splash-fast** 是 [incoai/splash](https://github.com/incoai/splash) 的非官方 fork：
 
 - 仓库：<https://github.com/flying1574/splash-fast>
-- 长期分支：`m4-air-qwen4`
-- 当前发布：`1.8.2-m4air.1`（预发布，不是上游正式版）
-- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.1>
-- 归档：`splash-1.8.2-m4air.1-arm64-macos26.tar.gz`
-- SHA-256：`608d7e622fbb1b0c5374b77f1aa2eb5d05685e108f5ec8be5574d902cd93e1ff`
+- 长期分支：`main` / `m4-air-qwen4`
+- 当前发布：`1.8.2-m4air.2`（预发布，不是上游正式版；前一版 `1.8.2-m4air.1` 保留作回退）
+- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.2>
+- 归档：`splash-1.8.2-m4air.2-arm64-macos26.tar.gz`
+- SHA-256：`3ca3e15b67dd4bea4f818225e6982923d1da578e13eed5879707e486a1fbe351`
+- Commit：`4cc753dc519b784374c1f8976da63342eaca7f89`
 
 内容来源：
 
-1. 上游 **Splash 1.8.2**；
-2. 上游开放 PR [#1233](https://github.com/incoai/splash/pull/1233)（Qwen4 QSA Sparse Prefill 的 per-part block list 优化，提交 `aabfb326`）；
-3. fork 自己的 M4 Air profiling / A/B 钩子和测量记录。默认关闭，不改变日常推理行为。
+1. 上游 **Splash 1.8.2**（`dc47951c`）；
+2. `1.8.2-m4air.1` 已有内容：上游开放 PR [#1233](https://github.com/incoai/splash/pull/1233)（Qwen4 QSA Sparse Prefill 的 per-part block list 优化，提交 `aabfb326`）+ M4 Air profiling / A/B 钩子（默认关闭）；
+3. `1.8.2-m4air.2` 新增的 8 项上游开放优化 PR：
+   - [#1307](https://github.com/incoai/splash/pull/1307)（已 rebase 到 `#1233`）：稀疏注意力预计算 block 基址指针 + NVFP4 向量展开 + GQA-8 步进 8 blocks（32 tokens）；
+   - [#1245](https://github.com/incoai/splash/pull/1245)：单 split 注意力 reduce 快路径 + threadgroup 暂存 split sums；
+   - [#1246](https://github.com/incoai/splash/pull/1246)：GDN prefill scan 每 lane 2 状态行（共享内存减半）；
+   - [#1200](https://github.com/incoai/splash/pull/1200)：greedy `argmax_shard` 16 字节 `float4` 向量化；
+   - [#1257](https://github.com/incoai/splash/pull/1257)：Prefill PLE `pread` 移出引擎主循环，防止长 prompt 看门狗误杀；
+   - [#1224](https://github.com/incoai/splash/pull/1224)：Prefill 阶段复用 target 临时显存给 draft context（32GB 本机额外多出 11 个常驻路由专家槽：9,142 → 9,153 / 10,240）；
+   - [#1269](https://github.com/incoai/splash/pull/1269)：SSD reader 小批量任务按 8 块批量领取；
+   - [#1215](https://github.com/incoai/splash/pull/1215) 低风险子集（`b2ce379a` / `ee9d386b` / `e6015928`）：保持 `uint32` 打包 token、长恢复并行建索引与减少扫描。
 
 归档是 arm64 macOS 26 运行时包（含内嵌 Python、启动器、引擎与 Metal 库），**不含模型权重**。解压后它是一个自包含的运行时目录，不是 Homebrew bottle。
 
@@ -46,6 +55,25 @@
 - **限制：** 每边只有 2 轮，无风扇 Air 的冷 Prefill 本身会漂移；PR 会改变少量 BF16 舍入，上游标量参考/oracle 通过，但本轮没有跑完整 Coding/IAM/工具调用回归。它是对 5–6% 趋势的初步验证，不是永久默认的完整质量认证。
 
 原始数据：`results/plan-a-pr1233-ab.tsv`
+
+### 3.1 M4 Air 实测：`1.8.2-m4air.2` vs `1.8.2-m4air.1`（2026-12-19）
+
+在 `1.8.2-m4air.1` 基础上叠加上述 8 项 PR，使用相同方案 A 配置（128K、24G、NVFP4、RadixArk DFlash2、512 输出、同轮同尺寸 prompt 一致），按 `m4air.1 r1 → m4air.2 r1 → m4air.2 r2 → m4air.1 r2` 顺序实测（测于代码等价构建 `1.8.2-m4air.2-rc1`）：
+
+| 输入（真实 token） | 类型 | `m4air.1` TTFT | `m4air.2` TTFT | TTFT 变化 | `m4air.1` ms/cycle | `m4air.2` ms/cycle | cycle 变化 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 8K (7,468) | 冷 | 20.87 s | **19.70 s** | **−5.6%** | 79.84 ms | **73.72 ms** | **−7.7%** |
+| 8K (7,468) | 热 | 0.13 s | **0.11 s** | **−15.4%** | 70.54 ms | **65.32 ms** | **−7.4%** |
+| 32K (30,233) | 冷 | 88.50 s | **84.46 s** | **−4.6%** | 73.53 ms | **71.24 ms** | **−3.1%** |
+| 32K (30,233) | 热 | 0.18 s | 0.18 s | 0.0% | 71.78 ms | **69.06 ms** | **−3.8%** |
+| 64K (60,470) | 冷 | 182.40 s | **178.44 s** | **−2.2%** | 73.73 ms | **72.41 ms** | **−1.8%** |
+| 64K (60,470) | 热 | 0.17 s | 0.17 s | +3.0% | 73.56 ms | **72.74 ms** | **−1.1%** |
+
+- 全部 12 组对比中单轮 Decode verify cycle 均值从 **73.83 降到 70.75 ms（−4.18%）**，且 `m4air.2` 全程处于 `fair` 热态而 `m4air.1` 第一轮为冷机 `nominal`。
+- 内存压力全程 15–17% 空闲，swap 恒定 471.62 MiB；常驻路由专家从 9,142 增至 9,153（/10,240）。
+- 校验通过：`check_architecture.py`（36,500/36,500）、CPU 单测 `model-execution-plans`/`ssd-readers`、本机 M4 GPU `MTL_SHADER_VALIDATION=1` 单测（`paged-attention-plan`、`gdn-metal`、`target-sampling`）以及 4/4 功能烟测（`read_file`、`s3_list_objects`、IAM JSON、Go 并发修复）。
+
+原始数据：`results/plan-a-m4air2-rc1-abba.tsv`
 
 ## 4. Prefix Cache 实践
 
@@ -84,26 +112,30 @@ ABBA 实测（8K/32K，各 2 轮冷/热）与 `--activations bf16` 无系统性�
 在本机 `localai` 目录：
 
 ```bash
-# 默认：1.8.2-m4air.1（PR #1233 + M4 fork 构建）
-./start-A.sh
+# 默认：1.8.2-m4air.2（PR #1233 + #1307/#1245/#1246/#1200/#1257/#1224/#1269/#1215-subset）
+./scripts/start-A.sh
+
+# 回退 1.8.2-m4air.1
+SPLASH_PROFILE=m4air1 ./scripts/start-A.sh
 
 # 回退官方 Homebrew 1.8.2（需先 brew install incoai/tap/splash）
-SPLASH_PROFILE=stock ./start-A.sh
+SPLASH_PROFILE=stock ./scripts/start-A.sh
 
 # 检查解析结果
-./start-A.sh --print-config
+./scripts/start-A.sh --print-config
 ```
 
-公开仓库的 `scripts/start-plan-a.sh` 也支持同样两个 profile；先下载并解压 release 到 `engines/splash-1.8.2-m4air.1/`：
+公开仓库的 `scripts/start-plan-a.sh` 支持同样的三个 profile；先下载并解压 release 到 `engines/splash-1.8.2-m4air.2/`：
 
 ```bash
-DL=splash-1.8.2-m4air.1-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.8.2-m4air.1
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.1/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.1/$DL.sha256"
-(cd /tmp && shasum -a 256 -c "$DL.sha256")
-tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.1 --strip-components=1
+DL=splash-1.8.2-m4air.2-arm64-macos26.tar.gz
+mkdir -p engines/splash-1.8.2-m4air.2
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.2/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.2/$DL.sha256"
+test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
+tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.2 --strip-components=1
 ```
+
 
 ## 7. 推广/退休条件
 
@@ -114,4 +146,4 @@ tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.1 --strip-components=1
 - 工具调用、IAM JSON、Go 修复和真实 Coding 任务通过回归；
 - 没有比官方 1.8.2 更严重的稳定性问题。
 
-上游合并 PR #1233 或发布 1.8.3 后，先用 `SPLASH_PROFILE=stock` 做同条件对比；官方达到或超过 fork 时，切回官方并删除 `engines/splash-1.8.2-m4air.1/`，不要在 fork 上继续堆叠本地补丁。
+上游合并 PR #1233 或发布 1.8.3 后，先用 `SPLASH_PROFILE=stock` 做同条件对比；官方达到或超过 fork 时，切回官方并删除 `engines/splash-1.8.2-m4air.*/`，不要在 fork 上继续堆叠本地补丁。
