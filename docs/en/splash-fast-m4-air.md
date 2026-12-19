@@ -8,11 +8,11 @@
 
 - Repository: <https://github.com/flying1574/splash-fast>
 - Long-lived branches: `main` / `m4-air-qwen4`
-- Current release: `1.8.2-m4air.2` (prerelease, not an upstream official build; `1.8.2-m4air.1` retained as fallback)
-- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.2>
-- Archive: `splash-1.8.2-m4air.2-arm64-macos26.tar.gz`
-- SHA-256: `3ca3e15b67dd4bea4f818225e6982923d1da578e13eed5879707e486a1fbe351`
-- Commit: `4cc753dc519b784374c1f8976da63342eaca7f89`
+- Current release: `1.8.2-m4air.3` (prerelease, not an upstream official build; `1.8.2-m4air.2` and `1.8.2-m4air.1` retained as fallbacks)
+- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.3>
+- Archive: `splash-1.8.2-m4air.3-arm64-macos26.tar.gz`
+- SHA-256: `ad88123630be868190c8274f3859e216615c2317ff6e4a02443d9a6889082608`
+- Commit: `32be0fce9b84084061bccefc170aab0d8b0a8a5a`
 
 It contains:
 
@@ -26,7 +26,11 @@ It contains:
    - [#1257](https://github.com/incoai/splash/pull/1257): stage prefill PLE rows in a host step off the engine loop;
    - [#1224](https://github.com/incoai/splash/pull/1224): reuse transient target space for draft context during prefill (+11 resident routed expert slots on this 32 GB M4 Air: 9,142 → 9,153 of 10,240);
    - [#1269](https://github.com/incoai/splash/pull/1269): claim SSD reader tasks in chunks of 8 for small-task batches;
-   - [#1215](https://github.com/incoai/splash/pull/1215) low-risk subset (`b2ce379a` / `ee9d386b` / `e6015928`): keep cached chat tokens packed as `uint32`, index long restored prompts in parallel across independent lanes, and reduce token scans on long restores.
+   - [#1215](https://github.com/incoai/splash/pull/1215) low-risk subset (`b2ce379a` / `ee9d386b` / `e6015928`): keep cached chat tokens packed as `uint32`, index long restored prompts in parallel across independent lanes, and reduce token scans on long restores;
+4. Three decode-focused upstream changes added in `1.8.2-m4air.3`:
+   - `ceb56d0e`: cap streamed `ExpertStore` staging at 64 places (instead of `32 * experts_per_tok = 256` on Qwen4-35B-A3B) plus `retireAhead()` reclamation, freeing **495 MiB** (660 → 165 MiB) directly into resident routed expert slots (**9,153 → 9,417 / 10,240**, 89.4% → 92.0%);
+   - [#1308](https://github.com/incoai/splash/pull/1308): fuse multi-segment FP32 GGUF decode projections (`_f32` variants of `gguf_decode_sg_fused_l*`, `gguf_column_fused`, `gguf_matrix_fused_m*`), merging DFlash2 draft LM head segments into one dispatch;
+   - `c9ada268`: inline `BufferList` bindings in `LinearGguf` to eliminate per-projection heap allocations.
 
 The archive is an arm64 macOS 26 runtime bundle (embedded Python, launcher, engine and Metal libraries), **not model weights**, and not a Homebrew bottle.
 
@@ -75,6 +79,25 @@ Stacking the eight PRs above onto `1.8.2-m4air.1`, tested with Plan A settings (
 
 Raw data: `results/plan-a-m4air2-rc1-abba.tsv`
 
+### 3.2 M4 Air result: `1.8.2-m4air.3` vs `1.8.2-m4air.2` (2026-12-19)
+
+Stacking the three decode changes above onto `1.8.2-m4air.2`, tested with Plan A settings (128K, 24G, NVFP4, RadixArk DFlash2, 512 output, temperature 0) in ABBA order (`m4air.2 r1 → m4air.3 r1 → m4air.3 r2 → m4air.2 r2`, measured on code-identical `1.8.2-m4air.3-rc1`):
+
+| Prompt (tokens) | Kind | `m4air.2` TTFT | `m4air.3` TTFT | `m4air.2` ms/cycle | `m4air.3` ms/cycle | Cycle change | Expert SSD reads (`2 → 3`) | Expert read MiB (`2 → 3`) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 8K (8,076) | cold | 21.65 s | 22.34 s | 69.99 ms | **65.44 ms** | **−6.51%** | 817 → **598** | 4,954 → **3,790** |
+| 8K (8,076) | hot | 0.17 s | **0.15 s** | 66.36 ms | **63.62 ms** | **−4.13%** | 214 → **98** | 3,089 → **2,548** |
+| 32K (31,892) | cold | 88.41 s | **87.49 s** | 68.31 ms | **64.70 ms** | **−5.28%** | 184 → **99** | 3,466 → **2,415** |
+| 32K (31,892) | hot | 0.22 s | **0.19 s** | 66.14 ms | **65.05 ms** | **−1.66%** | 112 → **60** | 3,518 → **2,417** |
+| 64K (63,707) | cold | 183.63 s | **181.62 s** | 68.89 ms | **68.75 ms** | **−0.22%** | 102 → **57** | 3,313 → **2,625** |
+| 64K (63,707) | hot | 0.28 s | 0.29 s | 68.21 ms | **68.07 ms** | **−0.21%** | 62 → 74 | 3,566 → **2,519** |
+
+- All 6 scenarios improved decode cycle time; overall mean across 12 ABBA pairs dropped **67.99 → 65.94 ms (−3.01%)**, and matched steady-state `fair` thermal rounds (`r2` vs `r2`) dropped **75.11 → 69.65 ms (−7.26%)** with 8K/32K/64K cold TTFT down **−4.6% to −5.8%**.
+- End-to-end decode mean rose **39.88 → 41.16 tok/s (+3.23%)**; expert SSD miss reads dropped **−33.9%** (248.5 → 164.2 reads/request) and bytes read dropped **−25.5%** (3.65 → 2.72 GiB/request).
+- `memory_pressure=normal` throughout; validation passed `check_architecture.py` (36,500/36,500), CI CPU tests (`model-execution-plans`, `ssd-readers`), local M4 GPU `MTL_SHADER_VALIDATION=1` tests (`expert-store`, `linear-plan`, `lora-projection`, `gdn-metal`, `target-sampling`), and 4/4 functional smoke checks.
+
+Raw data: `results/plan-a-m4air3-rc1-abba.tsv`
+
 ## 4. Prefix-cache practice
 
 Splash already has `--persistent-cache` and `--cached-states exact`; no code change is needed. With a ~35.8K prompt, a fixed prefix and different suffixes, using an isolated cache:
@@ -112,10 +135,11 @@ Raw data: `results/plan-a-activations-auto.tsv`
 In the local `localai` directory:
 
 ```bash
-# Default: 1.8.2-m4air.2 (PR #1233 + #1307/#1245/#1246/#1200/#1257/#1224/#1269/#1215-subset)
+# Default: 1.8.2-m4air.3 (1.8.2-m4air.2 + ExpertStore 64-place cap + PR #1308 + inline BufferLists)
 ./scripts/start-A.sh
 
-# Fallback to 1.8.2-m4air.1
+# Fallback to 1.8.2-m4air.2 or 1.8.2-m4air.1
+SPLASH_PROFILE=m4air2 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air1 ./scripts/start-A.sh
 
 # Fallback to official Homebrew 1.8.2 (install with brew first if needed)
@@ -125,15 +149,15 @@ SPLASH_PROFILE=stock ./scripts/start-A.sh
 ./scripts/start-A.sh --print-config
 ```
 
-The public repository's `scripts/start-plan-a.sh` supports the same three profiles. Download and extract the release into `engines/splash-1.8.2-m4air.2/` first:
+The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air2`, `m4air1`, `stock`). Download and extract the release into `engines/splash-1.8.2-m4air.3/` first:
 
 ```bash
-DL=splash-1.8.2-m4air.2-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.8.2-m4air.2
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.2/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.2/$DL.sha256"
+DL=splash-1.8.2-m4air.3-arm64-macos26.tar.gz
+mkdir -p engines/splash-1.8.2-m4air.3
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.3/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.3/$DL.sha256"
 test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
-tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.2 --strip-components=1
+tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.3 --strip-components=1
 ```
 
 ## 7. Promotion / retirement criteria

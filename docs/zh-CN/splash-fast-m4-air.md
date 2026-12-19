@@ -8,11 +8,11 @@
 
 - 仓库：<https://github.com/flying1574/splash-fast>
 - 长期分支：`main` / `m4-air-qwen4`
-- 当前发布：`1.8.2-m4air.2`（预发布，不是上游正式版；前一版 `1.8.2-m4air.1` 保留作回退）
-- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.2>
-- 归档：`splash-1.8.2-m4air.2-arm64-macos26.tar.gz`
-- SHA-256：`3ca3e15b67dd4bea4f818225e6982923d1da578e13eed5879707e486a1fbe351`
-- Commit：`4cc753dc519b784374c1f8976da63342eaca7f89`
+- 当前发布：`1.8.2-m4air.3`（预发布，不是上游正式版；`1.8.2-m4air.2` 与 `1.8.2-m4air.1` 保留作回退）
+- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.3>
+- 归档：`splash-1.8.2-m4air.3-arm64-macos26.tar.gz`
+- SHA-256：`ad88123630be868190c8274f3859e216615c2317ff6e4a02443d9a6889082608`
+- Commit：`32be0fce9b84084061bccefc170aab0d8b0a8a5a`
 
 内容来源：
 
@@ -26,7 +26,11 @@
    - [#1257](https://github.com/incoai/splash/pull/1257)：Prefill PLE `pread` 移出引擎主循环，防止长 prompt 看门狗误杀；
    - [#1224](https://github.com/incoai/splash/pull/1224)：Prefill 阶段复用 target 临时显存给 draft context（32GB 本机额外多出 11 个常驻路由专家槽：9,142 → 9,153 / 10,240）；
    - [#1269](https://github.com/incoai/splash/pull/1269)：SSD reader 小批量任务按 8 块批量领取；
-   - [#1215](https://github.com/incoai/splash/pull/1215) 低风险子集（`b2ce379a` / `ee9d386b` / `e6015928`）：保持 `uint32` 打包 token、长恢复并行建索引与减少扫描。
+   - [#1215](https://github.com/incoai/splash/pull/1215) 低风险子集（`b2ce379a` / `ee9d386b` / `e6015928`）：保持 `uint32` 打包 token、长恢复并行建索引与减少扫描；
+4. `1.8.2-m4air.3` 新增的 3 项 Decode 专项上游改动：
+   - `ceb56d0e`：将流式 `ExpertStore` 的 staging 上限压至 64 槽（原 `32 * experts_per_tok = 256`）并加入 `retireAhead()` 安全回收，在 32GB M4 Air 上立即释放 **495 MiB**（660 → 165 MiB）直接转为常驻路由专家槽（**9,153 → 9,417 / 10,240**，常驻率 89.4% → 92.0%）；
+   - [#1308](https://github.com/incoai/splash/pull/1308)：为融合 GGUF Decode 算子实例化 `_f32` 版本（`gguf_decode_sg_fused_l*_f32`、`gguf_column_fused_f32`、`gguf_matrix_fused_m*_f32`），将 DFlash2 draft LM head 等多段 FP32 投影合并为单次 dispatch；
+   - `c9ada268`：`LinearGguf` 内联 `BufferList` 绑定，消除每层构建 dispatch 时的堆分配。
 
 归档是 arm64 macOS 26 运行时包（含内嵌 Python、启动器、引擎与 Metal 库），**不含模型权重**。解压后它是一个自包含的运行时目录，不是 Homebrew bottle。
 
@@ -75,6 +79,25 @@
 
 原始数据：`results/plan-a-m4air2-rc1-abba.tsv`
 
+### 3.2 M4 Air 实测：`1.8.2-m4air.3` vs `1.8.2-m4air.2`（2026-12-19）
+
+在 `1.8.2-m4air.2` 基础上叠加上述 3 项 Decode 改动，使用相同方案 A 配置（128K、24G、NVFP4、RadixArk DFlash2、512 输出、`temperature=0`），按 `m4air.2 r1 → m4air.3 r1 → m4air.3 r2 → m4air.2 r2` 顺序实测（测于代码等价构建 `1.8.2-m4air.3-rc1`）：
+
+| 输入（真实 token） | 类型 | `m4air.2` TTFT | `m4air.3` TTFT | `m4air.2` ms/cycle | `m4air.3` ms/cycle | cycle 变化 | 专家 SSD 读次（`2 → 3`） | 专家读取量 MiB（`2 → 3`） |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 8K (8,076) | 冷 | 21.65 s | 22.34 s | 69.99 ms | **65.44 ms** | **−6.51%** | 817 → **598** | 4,954 → **3,790** |
+| 8K (8,076) | 热 | 0.17 s | **0.15 s** | 66.36 ms | **63.62 ms** | **−4.13%** | 214 → **98** | 3,089 → **2,548** |
+| 32K (31,892) | 冷 | 88.41 s | **87.49 s** | 68.31 ms | **64.70 ms** | **−5.28%** | 184 → **99** | 3,466 → **2,415** |
+| 32K (31,892) | 热 | 0.22 s | **0.19 s** | 66.14 ms | **65.05 ms** | **−1.66%** | 112 → **60** | 3,518 → **2,417** |
+| 64K (63,707) | 冷 | 183.63 s | **181.62 s** | 68.89 ms | **68.75 ms** | **−0.22%** | 102 → **57** | 3,313 → **2,625** |
+| 64K (63,707) | 热 | 0.28 s | 0.29 s | 68.21 ms | **68.07 ms** | **−0.21%** | 62 → 74 | 3,566 → **2,519** |
+
+- 6 个场景 Decode 单轮 cycle 耗时全胜：全部 12 组 ABBA 均值 **67.99 → 65.94 ms（−3.01%）**，全程处于同热态 `fair` 的稳态轮（`r2` vs `r2`）更是 **75.11 → 69.65 ms（−7.26%）**，且 8K/32K/64K 冷 TTFT 在同热态下同步降 **−4.6% ~ −5.8%**。
+- 端到端 Decode 均值 **39.88 → 41.16 tok/s（+3.23%）**；专家 SSD miss 读次下降 **−33.9%**（248.5 → 164.2 次/请求），读取量下降 **−25.5%**（3.65 → 2.72 GiB/请求）。
+- 全程 `memory_pressure=normal`；校验通过 `check_architecture.py`（36,500/36,500）、CI CPU 单测（`model-execution-plans`、`ssd-readers`）、本机 M4 GPU `MTL_SHADER_VALIDATION=1` 单测（`expert-store`、`linear-plan`、`lora-projection`、`gdn-metal`、`target-sampling`）以及 4/4 功能烟测。
+
+原始数据：`results/plan-a-m4air3-rc1-abba.tsv`
+
 ## 4. Prefix Cache 实践
 
 Splash 已经内置 `--persistent-cache` 和 `--cached-states exact`，不需要改代码。用约 35.8K prompt、固定前缀、只改末尾问题，在独立缓存下实测：
@@ -112,10 +135,11 @@ ABBA 实测（8K/32K，各 2 轮冷/热）与 `--activations bf16` 无系统性�
 在本机 `localai` 目录：
 
 ```bash
-# 默认：1.8.2-m4air.2（PR #1233 + #1307/#1245/#1246/#1200/#1257/#1224/#1269/#1215-subset）
+# 默认：1.8.2-m4air.3（1.8.2-m4air.2 + ExpertStore 64 槽上限 + PR #1308 + 内联 BufferList）
 ./scripts/start-A.sh
 
-# 回退 1.8.2-m4air.1
+# 回退 1.8.2-m4air.2 或 1.8.2-m4air.1
+SPLASH_PROFILE=m4air2 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air1 ./scripts/start-A.sh
 
 # 回退官方 Homebrew 1.8.2（需先 brew install incoai/tap/splash）
@@ -125,15 +149,15 @@ SPLASH_PROFILE=stock ./scripts/start-A.sh
 ./scripts/start-A.sh --print-config
 ```
 
-公开仓库的 `scripts/start-plan-a.sh` 支持同样的三个 profile；先下载并解压 release 到 `engines/splash-1.8.2-m4air.2/`：
+公开仓库的 `scripts/start-plan-a.sh` 支持同样的四个 profile（`m4air`、`m4air2`、`m4air1`、`stock`）；先下载并解压 release 到 `engines/splash-1.8.2-m4air.3/`：
 
 ```bash
-DL=splash-1.8.2-m4air.2-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.8.2-m4air.2
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.2/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.2/$DL.sha256"
+DL=splash-1.8.2-m4air.3-arm64-macos26.tar.gz
+mkdir -p engines/splash-1.8.2-m4air.3
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.3/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.3/$DL.sha256"
 test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
-tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.2 --strip-components=1
+tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.3 --strip-components=1
 ```
 
 
