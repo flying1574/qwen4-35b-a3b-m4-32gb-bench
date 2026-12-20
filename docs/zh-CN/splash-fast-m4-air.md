@@ -47,7 +47,7 @@
 | 不换模型、KV 或草稿 | 只替换 Splash 引擎；模型、DFlash2、128K、24G、NVFP4 KV 与启动参数都不变 |
 | 可回退 | 官方 Homebrew 1.8.2 保持不动，`SPLASH_PROFILE=stock` 可立即切回 |
 | 上游仍在审核 | PR #1233 尚未合并；fork 发布版把已验证的补丁固定下来，方便日常使用和继续做 A/B |
-| 不是永久替代 | 上游合并 PR #1233 或发布 1.8.3 后，重新对比，官方达到或超过当前 fork 就切回官方 |
+| 不是永久替代 | 上游已发布 1.9.0（含 PR #1233）。M4 Air 同热态下官方与 fork 没有可测差异（第 3.4 节）；暂不切换只是为了不重建 23G 缓存，下一个 1.9.x 发布后再对比 |
 
 ## 3. M4 Air 实测：PR #1233 A/B
 
@@ -122,6 +122,32 @@
 
 原始数据：`results/plan-a-m4air4-qsa-sweep.tsv`、`results/plan-a-m4air4-rc1-abba.tsv`
 
+### 3.4 M4 Air 实测：官方 1.9.0 与 `1.9.0-m4air.1-rc1` vs `1.8.2-m4air.4`（2026-12-21）
+
+上游跳过 1.8.3，直接发布了 1.9.0（比 1.8.2 多 41 个提交），splash-fast 之前挑入的 PR #1233、#1307 等改动大多已在其中。为此基于 1.9.0 构建了候选 `1.9.0-m4air.1-rc1`（官方 1.9.0 + PR #1308 + M4 测量钩子，分支 `m4-air-qwen4-190`），与官方 1.9.0、`1.8.2-m4air.4` 做三方对照。
+
+条件：QAT 5.2-bit、RadixArk DFlash2、NVFP4 KV、128K、24G，三个版本各用独立端口和临时缓存；8K/32K/64K（8,329 / 32,998 / 65,916 token），每版 2 轮冷热，512 输出，`temperature=0`；顺序 `m4air4 → stock190 → fork190 → fork190 → stock190 → m4air4`。36 个请求全部成功。
+
+| 输入 | 指标 | m4air.4 | 官方 1.9.0 | 1.9.0-m4air.1 |
+|---|---|---:|---:|---:|
+| 8K | 冷 TTFT | 28.91 s | 29.36 s | 29.04 s |
+| 8K | 冷 / 热 Decode（tok/s） | 43.9 / 41.2 | 40.9 / 37.5 | 37.5 / 42.0 |
+| 32K | 冷 TTFT | 114.06 s | 111.25 s | 109.44 s |
+| 32K | 冷 / 热 Decode（tok/s） | 33.6 / 35.7 | 35.0 / 32.1 | 39.4 / 33.0 |
+| 64K | 冷 TTFT | 242.24 s | 224.90 s | 220.75 s |
+| 64K | 冷 / 热 Decode（tok/s） | 34.4 / 32.6 | 31.1 / 31.4 | 34.1 / 32.3 |
+| 全部 | 单轮验证周期（全部行 / 仅 `fair` 行） | 86.66 / 90.21 ms | 90.03 / 90.03 ms | 90.48 / 90.48 ms |
+
+- 单轮验证周期 = (total − TTFT) / (completion − accepted)，不受 DFlash2 接受率波动影响。m4air.4 的全部行均值偏低，是因为它第 1 轮 8K 冷热两条处在 `nominal`（73.0 / 64.8 ms）；只看同处 `fair` 的行，三者为 90.2 / 90.0 / 90.5 ms，没有可测差异。
+- 冷 TTFT 由运行顺序和热漂移主导：m4air.4 第 1 轮 32K/64K 为 102.5 / 224.9 s，排在最后的第 2 轮升到 125.6 / 259.6 s，均值因此偏高，不能当作版本差异。
+- 内存：1.9.0 默认按并发规划内存，常驻路由专家从 9,421 降到 9,234 / 10,240（`--max-concurrent-requests 1` 时为 9,298）；全程 `memory_pressure` 为 normal/warning，系统空闲内存 15–17%，swap 0.74–1.65 GB。
+- 其他代价：1.9.0 的 #1339 RoPE 修正把持久缓存格式从 2 升到 3，切换后要重建方案 A 的 23G 缓存；求和顺序变了，输出不与 1.8.2 逐位一致。
+- 校验：CI 编译打包与 SHA-256；本机 M4 GPU `MTL_SHADER_VALIDATION=1` 单测 `lora-projection`、`linear-plan`、`expert-store`、`gdn-metal`、`target-sampling`、`qwen4-kernels` 通过；`paged-attention-plan` 两次超时（开校验 1,500 s、关校验 900 s），已完成的 682 / 496 个子项全部通过；4/4 功能烟测通过（Go 修复为静态检查，本机未装 Go）。
+
+结论：No-Go。1.9.0 在这台 M4 Air 的单请求场景没有可测提速，换不来缓存重建和常驻专家减少的代价，方案 A 继续使用 `1.8.2-m4air.4`。预发布 `1.9.0-m4air.1-rc1` 和分支 `m4-air-qwen4-190` 保留，上游出 1.9.x 后重新对比；测试用运行时与缓存已删除。
+
+原始数据：`results/plan-a-190-threeway-abba.tsv`
+
 ## 4. Prefix Cache 实践
 
 Splash 已经内置 `--persistent-cache` 和 `--cached-states exact`，不需要改代码。用约 35.8K prompt、固定前缀、只改末尾问题，在独立缓存下实测：
@@ -195,4 +221,4 @@ tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.4 --strip-components=1
 - 工具调用、IAM JSON、Go 修复和真实 Coding 任务通过回归；
 - 没有比官方 1.8.2 更严重的稳定性问题。
 
-上游合并 PR #1233 或发布 1.8.3 后，先用 `SPLASH_PROFILE=stock` 做同条件对比；官方达到或超过 fork 时，切回官方并删除 `engines/splash-1.8.2-m4air.*/`，不要在 fork 上继续堆叠本地补丁。
+上游跳过 1.8.3，于 2026-12-20 发布 1.9.0（已含 PR #1233）。2026-12-21 的同条件三方对照（第 3.4 节）显示官方 1.9.0 与 fork 在同热态下没有可测差异，fork 已不满足"冷 TTFT 稳定快 3–5%"这一条；暂留 fork 只是因为切换要重建 23G 缓存、常驻专家变少，而速度没有收益。下一个 1.9.x 发布后，升级 Homebrew 官方版并用 `SPLASH_PROFILE=stock` 同条件重测；官方达到或超过 fork 时，切回官方并删除 `engines/splash-1.8.2-m4air.*/`，不要在 fork 上继续堆叠本地补丁。

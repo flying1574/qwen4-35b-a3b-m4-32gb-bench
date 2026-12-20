@@ -47,7 +47,7 @@ The archive is an arm64 macOS 26 runtime bundle (embedded Python, launcher, engi
 | No model, KV or draft change | Only the Splash engine changes; QAT 5.2-bit, DFlash2, 128K, 24G and NVFP4 flags stay the same |
 | Easy rollback | Official Homebrew 1.8.2 stays installed; `SPLASH_PROFILE=stock` switches back immediately |
 | Upstream PR still open | The fork pins a validated patch so daily use does not depend on an unreleased upstream merge |
-| Not a permanent replacement | When upstream merges PR #1233 or ships 1.8.3, compare both builds; switch back to official if it matches or beats the fork |
+| Not a permanent replacement | Upstream has shipped 1.9.0 (with PR #1233). On this M4 Air, official and fork show no measurable difference at the same thermal state (section 3.4); the fork stays only to avoid rebuilding the 23G cache, and the next 1.9.x will be compared again |
 
 ## 3. M4 Air result: PR #1233 A/B
 
@@ -122,6 +122,32 @@ The version delta was measured with the `attention-sweep` kernel benchmark inste
 
 Raw data: `results/plan-a-m4air4-qsa-sweep.tsv`, `results/plan-a-m4air4-rc1-abba.tsv`
 
+### 3.4 M4 Air result: official 1.9.0 and `1.9.0-m4air.1-rc1` vs `1.8.2-m4air.4` (2026-12-21)
+
+Upstream skipped 1.8.3 and shipped 1.9.0 (41 commits after 1.8.2), which already contains most PRs splash-fast had picked, including #1233 and #1307. A candidate `1.9.0-m4air.1-rc1` was built on it (official 1.9.0 + PR #1308 + M4 profiling hooks, branch `m4-air-qwen4-190`) and compared three ways against official 1.9.0 and `1.8.2-m4air.4`.
+
+Setup: QAT 5.2-bit, RadixArk DFlash2, NVFP4 KV, 128K, 24G, each build on its own port and temporary cache; 8K/32K/64K (8,329 / 32,998 / 65,916 tokens), 2 cold/hot rounds per build, 512 output, `temperature=0`; order `m4air4 → stock190 → fork190 → fork190 → stock190 → m4air4`. All 36 requests succeeded.
+
+| Input | Metric | m4air.4 | Official 1.9.0 | 1.9.0-m4air.1 |
+|---|---|---:|---:|---:|
+| 8K | Cold TTFT | 28.91 s | 29.36 s | 29.04 s |
+| 8K | Cold / hot decode (tok/s) | 43.9 / 41.2 | 40.9 / 37.5 | 37.5 / 42.0 |
+| 32K | Cold TTFT | 114.06 s | 111.25 s | 109.44 s |
+| 32K | Cold / hot decode (tok/s) | 33.6 / 35.7 | 35.0 / 32.1 | 39.4 / 33.0 |
+| 64K | Cold TTFT | 242.24 s | 224.90 s | 220.75 s |
+| 64K | Cold / hot decode (tok/s) | 34.4 / 32.6 | 31.1 / 31.4 | 34.1 / 32.3 |
+| All | Verify cycle (all rows / `fair` rows only) | 86.66 / 90.21 ms | 90.03 / 90.03 ms | 90.48 / 90.48 ms |
+
+- Verify cycle = (total − TTFT) / (completion − accepted), which removes DFlash2 acceptance swings. The lower all-row mean for m4air.4 comes from its first-round 8K cold/hot rows running at `nominal` (73.0 / 64.8 ms); restricted to rows at `fair`, the three builds measure 90.2 / 90.0 / 90.5 ms, no measurable difference.
+- Cold TTFT is dominated by run order and thermal drift: m4air.4's first round measured 102.5 / 224.9 s at 32K/64K, and its second round, run last, rose to 125.6 / 259.6 s, so its mean is not a version difference.
+- Memory: 1.9.0 plans memory for concurrent lanes by default, so resident routed experts drop from 9,421 to 9,234 / 10,240 (9,298 with `--max-concurrent-requests 1`); `memory_pressure` stayed normal/warning, system free memory 15–17%, swap 0.74–1.65 GB.
+- Other costs: 1.9.0's #1339 RoPE fix bumps the persistent cache format from 2 to 3, so switching rebuilds Plan A's 23G cache; summation order changed, so outputs are not bit-identical to 1.8.2.
+- Validation: CI build and package with SHA-256; local M4 GPU `MTL_SHADER_VALIDATION=1` tests `lora-projection`, `linear-plan`, `expert-store`, `gdn-metal`, `target-sampling` and `qwen4-kernels` passed; `paged-attention-plan` timed out twice (1,500 s with validation, 900 s without) with all 682 / 496 completed cases passing; 4/4 functional smoke checks passed (the Go fix was checked statically, as Go is not installed).
+
+Verdict: No-Go. 1.9.0 gives no measurable single-request speedup on this M4 Air, which does not pay for the cache rebuild and fewer resident experts; Plan A stays on `1.8.2-m4air.4`. The `1.9.0-m4air.1-rc1` prerelease and branch `m4-air-qwen4-190` are kept for a rerun once upstream ships 1.9.x; the test runtimes and caches were deleted.
+
+Raw data: `results/plan-a-190-threeway-abba.tsv`
+
 ## 4. Prefix-cache practice
 
 Splash already has `--persistent-cache` and `--cached-states exact`; no code change is needed. With a ~35.8K prompt, a fixed prefix and different suffixes, using an isolated cache:
@@ -194,4 +220,4 @@ Keep the fork only while:
 - tool calls, IAM JSON, Go fixes and real coding tasks pass regression;
 - no new crash or long-context reliability issue appears.
 
-After upstream merges PR #1233 or releases 1.8.3, compare with `SPLASH_PROFILE=stock`; if official matches or beats the fork, switch back and delete `engines/splash-1.8.2-m4air.*/` rather than stacking more local patches.
+Upstream skipped 1.8.3 and released 1.9.0 on 2026-12-20 (PR #1233 included). The 2026-12-21 three-way comparison (section 3.4) found no measurable difference between official 1.9.0 and the fork at the same thermal state, so the fork no longer meets the "3–5% faster cold TTFT" condition; it stays only because switching rebuilds the 23G cache and lowers resident experts for no speed gain. When the next 1.9.x ships, upgrade the Homebrew build and rerun under `SPLASH_PROFILE=stock`; if official matches or beats the fork, switch back and delete `engines/splash-1.8.2-m4air.*/` rather than stacking more local patches.
