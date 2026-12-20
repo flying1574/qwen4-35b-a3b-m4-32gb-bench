@@ -17,7 +17,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 - **Read the oMLX 0.8.6rc2 test:** [oQ4e, 20.5 tok/s at 8K — No-Go](docs/en/alternatives.md)
 - **Read the Qwegn 0.53.0 test:** [50K cold 250.7 s, code 32.2 tok/s — No-Go](docs/en/alternatives.md)
 - **Read the Pi-Agent v4.0 LoRA test:** [Splash `--lora`: 16K cold TTFT 50.8→101.3 s — No-Go](docs/en/alternatives.md)
-- **Read the OXIL 0.1.7 test:** [loads QAT 5.2-bit, but 8K decode 24.0 vs 49.6 tok/s and 128K hard pressure — No-Go](docs/en/alternatives.md)
+- **Read the OXIL test (0.1.7 / 0.1.10):** [0.1.10 Direct Metal decode 8K–128K 39.3/32.2/33.7/33.8 tok/s, still behind Plan A at 8K–64K; 24 GiB rejects 64K+ — No-Go](docs/en/alternatives.md)
 - **Read the LiteRT-LM Q3 test:** [runs 128K and returns facts, but decode 19–25 tok/s vs Plan A 28–50 — No-Go](docs/en/alternatives.md)
 - **Read the Anemll Forge 0.2.1 test:** [24.3→6.5 tok/s decode at 8K→64K, tools/IAM/Go pass 4/4 — No-Go](docs/en/alternatives.md)
 - **Read the PolyStrata 0.1.63 test:** [Qwen4 UD-IQ2_XS + DFlash2, decode 28.2 vs 49.6 tok/s at 8K — No-Go](docs/en/alternatives.md)
@@ -34,7 +34,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 | G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ slower, removed |
 | L1 | Swift MLX 4-bit, converted to BF16 scales/biases | 41.7–37.7 / 41.0–35.4 | 29.7 / — | — | ❌ slower, removed |
 | — | Plan A with an Inco DFlash2 draft | 40.2 / 44.0 | — | — | ❌ draft only, slower (1.8.2 retest; 64K cold/hot 35.4/37.7) |
-| — | OXIL 0.1.7 + existing QAT 5.2-bit + RadixArk DFlash2 | 24.0 / 24.2 | — | 21.9 GiB idle | ❌ slower, removed |
+| — | OXIL 0.1.10 + existing QAT 5.2-bit + RadixArk DFlash2 | 39.3 / 40.0 | — | 21.9 GiB idle; peak 27.7–28.0 GB at 64–128K | ❌ slower at 8K–64K; 24 GiB rejects 64K+, removed |
 | — | LiteRT-LM 0.21 Qwen4 Q3 Balanced (single `.litertlm`) | 24.8 / 25.0 | 23.0 / 22.7 | 14.1 GiB GPU + PLE SSD | ❌ slower, removed |
 | — | Anemll Forge 0.2.1 + GSQ-RCO IQ2_S + ANE ShExp + MTP5 | 24.3 / 23.4 | — | 0.3–1.5 GiB dirty (mmap/UBC) | ❌ slower, removed |
 | — | PolyStrata 0.1.63 + Qwen4 UD-IQ2_XS + DFlash2 | 28.2 / 28.4 | 27.4 / 27.1 | ~16.4 GiB GPU alloc / 24G RAM used | ❌ slower decode, removed |
@@ -52,7 +52,7 @@ A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3
 
 **Pi-Agent v4.0 LoRA on Plan A via Splash 1.8.1 `--lora`** was also tested at 256K: the PEFT adapter loaded into the runtime model on the QAT 5.2-bit base, but 8K cold TTFT rose **23.51→36.72 s**, 8K cold decode fell **47.6→31.2 tok/s**, 16K cold TTFT rose **50.82→101.25 s**, and 50K tool cold TTFT rose **234.36→316.29 s**. Tool/IAM/SCP smoke stayed 3/4 (IAM JSON failed in both arms); one code-generation check went FAIL→PASS. Verdict: **No-Go**; the adapter was removed and Plan A restored. Details: [alternatives](docs/en/alternatives.md).
 
-**OXIL 0.1.7 with Plan A's existing QAT 5.2-bit + RadixArk DFlash2** loaded the weights (`qwen4_moe`, DFlash2 on, MTP off) and passed basic tool-call, IAM JSON and code smoke tests, but at a 24 GiB ceiling its 8K cold decode was **24.0 vs 49.6 tok/s**, 32K **20.7 vs 34.7**, 64K **19.4 vs 36.7**, and 128K **18.4 vs 27.8 tok/s**. 128K cold TTFT was **761.5 s** and triggered `status=degraded` / `memory_pressure=hard` with swap at 3.36 GB. Verdict: **No-Go** on this 32 GB M4 Air; OXIL and its dependencies were removed and Plan A restored. Details: [alternatives](docs/en/alternatives.md).
+**OXIL 0.1.7 with Plan A's existing QAT 5.2-bit + RadixArk DFlash2** loaded the weights (`qwen4_moe`, DFlash2 on, MTP off) and passed basic smoke tests, but at a 24 GiB ceiling its 8K–128K cold decode was **24.0 / 20.7 / 19.4 / 18.4 tok/s** and 128K cold TTFT was **761.5 s** with `memory_pressure=hard`. A 2026-12-20 retest with **OXIL 0.1.10** (Direct Metal decode) raised cold decode to **39.3 / 32.2 / 33.7 / 33.8 tok/s** and 128K cold TTFT to **669.5 s**, but 8K–64K stayed 7–21% slower than Plan A, 128K TTFT stayed ~60% slower, and at a 24 GiB ceiling 64K/128K were rejected (`memory ceiling reached (23.14 GiB / 24.00 GiB)`); the default 26 GiB ceiling needed peaks of 27.7–28.0 GB with `memory_pressure=hard`. Verdict: **No-Go** on this 32 GB M4 Air; OXIL, its Homebrew `mlx 0.33.0` dependency and caches were removed and Plan A restored. Details: [alternatives](docs/en/alternatives.md).
 
 **LiteRT-LM 0.21 with Qwen4 Q3 Balanced** loaded through native Metal and passed 128K conversation-cache retrieval, tool calling and code generation, with stable memory (about 30% system memory free after load, swap flat). But even with `reasoning_effort=none` it was slower than Plan A at every size: 8K cold decode **24.8 vs 49.6 tok/s**, 16K **23.0 vs 45.7**, 64K **21.1 vs 36.7**, 128K **19.0 vs 27.8** (cold TTFT **826.3 s vs 418.2 s**). No speculative decoding is implemented. Verdict: **No-Go** as a Plan A replacement on this 32 GB M4 Air; model and runtime were removed. Details: [alternatives](docs/en/alternatives.md).
 
@@ -146,7 +146,7 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Qwegn DFlash2 draft | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-DFlash2-QWP_4> |
 | Qwegn engine | <https://github.com/qwegnai/qwegn/releases/tag/v0.53.0> |
 | Pi-Agent v4.0 LoRA | <https://huggingface.co/jamesarslan/Qwen4-35B-A3B-Pi-Agent-LoRA> |
-| OXIL engine | <https://github.com/zach0028/oxil/releases/tag/v0.1.7> |
+| OXIL engine | <https://github.com/zach0028/oxil/releases/tag/v0.1.10> |
 | LiteRT-LM Qwen4 Q3 Balanced | <https://huggingface.co/litert-community/Qwen4-35B-A3B> |
 | Anemll Forge engine (qwen4-35B branch) | <https://github.com/Anemll/anemll-forge/tree/qwen4-35B> |
 | Anemll Forge Qwen4 weights | <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> |

@@ -7,6 +7,8 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 | `plan-a-daily.tsv` | Plan A，2K–64K，3 轮，512 输出；文档中的中位数来源 |
 | `plan-a-1.8.2-256k.tsv` | Plan A，Splash 1.8.2，256K 手动上下文，8K–64K，3 轮，512 输出；冷/热、TTFT、Prefill、Decode、接受率与内存压力 |
 | `oxil-0.1.7-qat5.2-24g.tsv` | OXIL 0.1.7 加载方案 A QAT 5.2-bit + RadixArk DFlash2；8K/32K/64K/128K 单轮，512 输出，`reasoning_effort=high`，24G ceiling、TQ4 KV、PLE mmap、MTP off |
+| `oxil-0.1.10-qat5.2-auto26g.tsv` | OXIL 0.1.10 加载方案 A QAT 5.2-bit + RadixArk DFlash2；8K/32K/64K/128K 单轮，512 输出，`reasoning_effort=high`，默认 auto 26 GiB ceiling（32 GiB 机器），TQ4 KV、PLE mmap、MTP off、Direct Metal 4 Decode；64K/128K 冷 Prefill 峰值内存约 27.7–28.0 GB 且 `memory_pressure=hard` |
+| `oxil-0.1.10-qat5.2-24g.tsv` | OXIL 0.1.10 同配置但 `--memory-ceiling-gib 24`；8K/32K 完成，64K/128K 被内存守卫拒绝（rc=1，SSE `memory ceiling reached (23.14 GiB / 24.00 GiB)`） |
 | `litert-q3-daily.tsv` | LiteRT-LM 0.21.0.dev20261213 + Qwen4 Q3 Balanced；8K/16K/32K/64K/128K 单轮，512 输出，`reasoning_effort=none`；冷=新会话，热=同会话追加多轮 KV；TTFT/Prefill/Decode/RSS/swap |
 | `anemll-forge-iq2s-daily.tsv` | Anemll Forge 0.2.1（qwen4-35B）+ GSQ-RCO IQ2_S + ANE ShExp + MTP5；8K/32K/64K 单轮，512 输出，`reasoning_effort=none`，128K 上下文；TTFT/Prefill/Decode/内存空闲百分比/swap |
 | `anemll-forge-quality.json` | Anemll Forge 工具调用（read_file、s3_list_objects）、IAM 策略 JSON、Go 越界修复功能烟测；4/4 通过（关闭思考，足够输出预算） |
@@ -40,7 +42,7 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 
 列含义：`size_k, round, kind (cold/hot), prompt_tokens, cached_tokens, completion, ttft_s, prefill_tps, decode_tps, total_s, drafted, accepted, accept_rate, pressure, swap`。`plan-a-pr1233-ab.tsv` 和 `plan-a-activations-auto.tsv` 在最前面增加了 `variant` 列；`plan-a-activations-auto.tsv` 另有 `phase_round` 列。`plan-a-prefix-cache-practice.tsv` 使用：`label, prompt_tokens, cached_tokens, completion, ttft_s, total_s, decode_tps, out_sha`。
 
-OXIL 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, completion, reason_effort, client_ttft_s, server_ttft_s, prefill_tps, client_decode_tps, server_decode_tps, total_s, accept_rate, spec_al, hot_hit, cache_mode, phys_gib_after, gpu_active_gib_after, ssd_mb, pressure, swap, finish_reason, rc`。
+OXIL 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, completion, reason_effort, client_ttft_s, server_ttft_s, prefill_tps, client_decode_tps, server_decode_tps, total_s, accept_rate, spec_al, hot_hit, cache_mode, phys_gib_after, gpu_active_gib_after, ssd_mb, pressure, swap, finish_reason, rc`。OXIL 0.1.10 的 `pressure` 列记录 health `memory_pressure`/内存空闲百分比；`oxil-0.1.10-qat5.2-24g.tsv` 中 64K/128K 行 `rc=1`、`prompt_tokens=0`，对应 SSE 错误 `memory ceiling reached (23.14 GiB / 24.00 GiB)`。
 
 LiteRT 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, completion, reasoning_tokens, finish_reason, ttft_s, prefill_tps, decode_tps, total_s, pressure, swap, rss_mb, rc`。
 

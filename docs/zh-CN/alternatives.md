@@ -216,6 +216,26 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 对照：默认关闭思考的 8K 约 23.9 tok/s；`--no-dflash-q8` 把接受率降到 0.161、Decode 21.9 tok/s，且这次复用了 4,161 个 HYPIC 后缀 token，不能当作干净冷请求，因此未采用。
 - 结论：作为这台 32GB M4 Air 的方案 A 替代 **No-Go**：Decode 约为方案 A 的一半，冷 TTFT 慢 15–82%，128K 内存压力更差。OXIL、其 Homebrew 依赖/tap、缓存和临时结果均已清理；方案 A 权重和缓存未改动。原始行：`results/oxil-0.1.7-qat5.2-24g.tsv`。
 
+### 10.1 2026-12-20 复测 — OXIL 0.1.10（Direct Metal Decode，仍 No-Go）
+
+- 引擎：官方 OXIL v0.1.10 arm64 发布包（SHA-256 `3b09e7282aeb3ba16bcffc5c118ab25f0ac8f88016e345eff6ab19e558791f45` 与 Release API digest 一致），Homebrew `mlx 0.33.0`；直接加载现有 `models/qat-5.2bit` 与 `models/dflash2-radixark`，没有下载新模型。
+- 配置：`oxil-server --model-dir models/qat-5.2bit --dflash-dir models/dflash2-radixark --port 18821 --host 127.0.0.1 --kv-quant tq4 --ple-offload mmap --vision off --no-mtp`；先测 `--memory-ceiling-gib 24`（与方案 A 的 24G 相同），再测默认 auto ceiling（这台 32 GiB 机器为 26 GiB）。
+- 加载：`qwen4_moe`，`dflash_loaded=true`、`mtp_loaded=false`，`decode_backend=direct-metal4`、`direct_qwen4=true`、`direct_dflash=true`；空闲 `phys_footprint` 约 21.9 GiB。
+- 口径：512 输出、`temperature=0`、`reasoning_effort=high`，每轮生成全新随机日志语料避免 HYPIC 复用，每个尺寸单轮冷/热；prompt 8,167 / 32,438 / 64,789 / 129,468 tokens。方案 A 参考列同第 10 节（8K–64K 1.8.2 中位数；128K 为 320 输出历史单样本）。
+- 结果（默认 auto 26 GiB ceiling）：
+
+| 输入 | 冷 TTFT | 冷 Prefill | 冷 Decode（热 Decode） | 热 TTFT | 接受率 / spec_al（冷） | 方案 A 冷 TTFT / Decode |
+|---|---:|---:|---:|---:|---:|---:|
+| 8K | 28.39 s | 288 tok/s | 39.3（40.0）tok/s | 0.18 s | 0.534 / 3.81 | 22.29 s / 49.6 tok/s |
+| 32K | 131.70 s | 246 tok/s | 32.2（29.2）tok/s | 0.35 s | 0.477 / 3.12 | 121.69 s / 34.7 tok/s |
+| 64K | 269.50 s | 240 tok/s | 33.7（35.6）tok/s | 0.60 s | 0.500 / 3.62 | 259.94 s / 36.7 tok/s |
+| 128K | 669.48 s | 193 tok/s | 33.8（38.3）tok/s | 1.18 s | 0.602 / 4.48 | 418.2 s / 27.8 tok/s |
+
+- 相对 0.1.7：Direct Metal Decode 效果显著，冷 Decode 24.0→39.3、20.7→32.2、19.4→33.7、18.4→33.8 tok/s，接受率 0.366→0.534、0.281→0.477、0.340→0.500、0.423→0.602，`spec_al` 由 1.61/1.19/1.26/1.56 升至 3.81/3.12/3.62/4.48；冷 Prefill 由 300/236/196/173 变为 288/246/240/193 tok/s，长上下文 TTFT 改善（128K 761.5→669.5 s），但 8K–64K Decode 仍慢于方案 A 7–21%，128K 冷 TTFT 仍慢约 60%。
+- 内存：24 GiB ceiling 下 8K/32K 可跑（冷 Decode 35.4 / 32.6 tok/s），但 64K/128K 被 0.1.10 的内存守卫拒绝，SSE 返回 `memory ceiling reached (23.14 GiB / 24.00 GiB); retry after 2s`（HTTP 200）。默认 auto 26 GiB ceiling 下 64K/128K 可完成，但冷 Prefill 期间 `memory_pressure=hard`，`phys_footprint` 峰值约 27.67 / 27.99 GB，`gpu_active` 峰值约 27.4 / 28.1 GB；64K 期间 swap 从约 2.88 GB 升到 3.58 GB。
+- 质量烟测 4/4 通过：`get_weather` 工具调用 `{"city":"Tokyo"}` 合法；S3 只读最小权限 IAM JSON 合法；Python `two_sum` 修复正确；`17*23=391` 正确。
+- 结论：**No-Go** 作为这台 32GB M4 Air 的方案 A 替代：8K–64K 冷 Decode 落后 7–21%、冷 TTFT 慢 4–27%；128K 冷 Decode 虽高于方案 A 历史单样本（33.8 vs 27.8 tok/s），但冷 TTFT 慢约 60%，且需要突破方案 A 的 24 GiB 预算并触发 hard 内存压力。OXIL 0.1.10、Homebrew `mlx 0.33.0` 及依赖、缓存和临时目录均已删除；方案 A 未改动。原始行：`results/oxil-0.1.10-qat5.2-auto26g.tsv`、`results/oxil-0.1.10-qat5.2-24g.tsv`。
+
 ## 11. LiteRT-LM 0.21 + Qwen4 Q3 Balanced（已实测，No-Go）
 
 - 运行时/模型：`litert-lm-nightly 0.21.0.dev20261213`（用 `uv` 安装，Python 3.13），加载官方单文件 `qwen4-35b-a3b-q3.litertlm`（<https://huggingface.co/litert-community/Qwen4-35B-A3B>，26,758,283,264 bytes；SHA-256 与 HF LFS 元数据一致）。没有额外模型分片、视觉或卸载参数。

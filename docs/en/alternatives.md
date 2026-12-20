@@ -216,6 +216,26 @@ Verdict: **No-Go** for this machine. Qwegn CLI, model, draft and cache were remo
 - Controls: default reasoning-off 8K was ~23.9 tok/s; `--no-dflash-q8` lowered acceptance to 0.161 / 21.9 tok/s, and that run reused 4,161 HYPIC suffix tokens, so it is not a clean cold comparison and was not used.
 - Verdict: **No-Go** as a Plan A replacement on this 32 GB M4 Air: roughly half of Plan A's decode speed, 15–82% slower cold TTFT, and worse memory pressure at 128K. OXIL, its Homebrew dependencies/tap, caches and temporary results were removed; Plan A weights and cache were not modified. Raw rows: `results/oxil-0.1.7-qat5.2-24g.tsv`.
 
+### 10.1 2026-12-20 retest — OXIL 0.1.10 (Direct Metal decode, still No-Go)
+
+- Engine: official OXIL v0.1.10 arm64 release (SHA-256 `3b09e7282aeb3ba16bcffc5c118ab25f0ac8f88016e345eff6ab19e558791f45`, matching the Release API digest) with Homebrew `mlx 0.33.0`; loaded the existing `models/qat-5.2bit` and `models/dflash2-radixark`; no new model download.
+- Config: `oxil-server --model-dir models/qat-5.2bit --dflash-dir models/dflash2-radixark --port 18821 --host 127.0.0.1 --kv-quant tq4 --ple-offload mmap --vision off --no-mtp`; first tested with `--memory-ceiling-gib 24` (matching Plan A's 24G), then with the default auto ceiling (26 GiB on this 32 GiB machine).
+- Load: `qwen4_moe`, `dflash_loaded=true`, `mtp_loaded=false`, `decode_backend=direct-metal4`, `direct_qwen4=true`, `direct_dflash=true`; idle `phys_footprint` ~21.9 GiB.
+- Method: 512 output, `temperature=0`, `reasoning_effort=high`, fresh random log corpus per round (no HYPIC reuse), one cold/hot round per size; prompt tokens 8,167 / 32,438 / 64,789 / 129,468. Plan A reference columns are the same as section 10 (1.8.2 8K–64K medians; 128K is the historical 320-output single sample).
+- Results (default auto 26 GiB ceiling):
+
+| Input | Cold TTFT | Cold prefill | Cold decode (hot decode) | Hot TTFT | Accept / spec_al (cold) | Plan A cold TTFT / decode |
+|---|---:|---:|---:|---:|---:|---:|
+| 8K | 28.39 s | 288 tok/s | 39.3 (40.0) tok/s | 0.18 s | 0.534 / 3.81 | 22.29 s / 49.6 tok/s |
+| 32K | 131.70 s | 246 tok/s | 32.2 (29.2) tok/s | 0.35 s | 0.477 / 3.12 | 121.69 s / 34.7 tok/s |
+| 64K | 269.50 s | 240 tok/s | 33.7 (35.6) tok/s | 0.60 s | 0.500 / 3.62 | 259.94 s / 36.7 tok/s |
+| 128K | 669.48 s | 193 tok/s | 33.8 (38.3) tok/s | 1.18 s | 0.602 / 4.48 | 418.2 s / 27.8 tok/s |
+
+- Versus 0.1.7: Direct Metal decode was a large gain — cold decode 24.0→39.3, 20.7→32.2, 19.4→33.7, 18.4→33.8 tok/s; acceptance 0.366→0.534, 0.281→0.477, 0.340→0.500, 0.423→0.602; `spec_al` from 1.61/1.19/1.26/1.56 to 3.81/3.12/3.62/4.48; cold prefill 300/236/196/173→288/246/240/193 tok/s; 128K TTFT 761.5→669.5 s. Still, 8K–64K decode is 7–21% slower than Plan A and 128K cold TTFT is ~60% slower.
+- Memory: under the 24 GiB ceiling, 8K/32K ran (cold decode 35.4 / 32.6 tok/s), but 64K/128K were rejected by 0.1.10's memory guard with the SSE error `memory ceiling reached (23.14 GiB / 24.00 GiB); retry after 2s` (HTTP 200). Under the default auto 26 GiB ceiling, 64K/128K completed, but cold prefill hit `memory_pressure=hard`, `phys_footprint` peaks ~27.67 / 27.99 GB, `gpu_active` peaks ~27.4 / 28.1 GB; swap rose from ~2.88 GB to 3.58 GB during 64K.
+- Smoke checks 4/4 passed: `get_weather` tool call arguments `{"city":"Tokyo"}` valid; least-privilege S3 read-only IAM JSON valid; Python `two_sum` fix correct; `17*23=391` correct.
+- Verdict: **No-Go** as a Plan A replacement on this 32 GB M4 Air: 8K–64K cold decode is 7–21% slower and cold TTFT 4–27% slower; 128K cold decode exceeds the historical Plan A sample (33.8 vs 27.8 tok/s) but cold TTFT is ~60% slower and requires exceeding Plan A's 24 GiB budget with hard memory pressure. OXIL 0.1.10, Homebrew `mlx 0.33.0` and dependencies, caches and temporary files were removed; Plan A was not modified. Raw rows: `results/oxil-0.1.10-qat5.2-auto26g.tsv`, `results/oxil-0.1.10-qat5.2-24g.tsv`.
+
 ## 11. LiteRT-LM 0.21 + Qwen4 Q3 Balanced (tested, No-Go)
 
 - Runtime/model: `litert-lm-nightly 0.21.0.dev20261213` installed with `uv` (Python 3.13), loading the official single-file `qwen4-35b-a3b-q3.litertlm` from <https://huggingface.co/litert-community/Qwen4-35B-A3B> (26,758,283,264 bytes; SHA-256 matched the HF LFS metadata). No new model shards or vision/offload flags were used.

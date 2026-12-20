@@ -17,7 +17,7 @@
 - **看 oMLX 0.8.6rc2 实测：** [oQ4e，8K 只有 20.5 tok/s — No-Go](docs/zh-CN/alternatives.md)
 - **看 Qwegn 0.53.0 实测：** [50K 冷 TTFT 250.7s，代码 32.2 tok/s — No-Go](docs/zh-CN/alternatives.md)
 - **看 Pi-Agent v4.0 LoRA 实测：** [Splash `--lora`：16K 冷 TTFT 50.8→101.3s — No-Go](docs/zh-CN/alternatives.md)
-- **看 OXIL 0.1.7 实测：** [能加载 QAT 5.2-bit，但 8K Decode 24.0 vs 49.6 tok/s、128K 硬内存压力 — No-Go](docs/zh-CN/alternatives.md)
+- **看 OXIL 实测（0.1.7 / 0.1.10）：** [0.1.10 Direct Metal Decode 8K–128K 39.3/32.2/33.7/33.8 tok/s，8K–64K 仍落后方案 A；24G 预算下 64K+ 被拒绝 — No-Go](docs/zh-CN/alternatives.md)
 - **看 LiteRT-LM Q3 实测：** [能跑 128K 和事实检索，但 Decode 19–25 tok/s vs 方案 A 28–50 — No-Go](docs/zh-CN/alternatives.md)
 - **看 Anemll Forge 0.2.1 实测：** [8K→64K Decode 24.3→6.5 tok/s，工具/IAM/Go 4/4 — No-Go](docs/zh-CN/alternatives.md)
 - **看 PolyStrata 0.1.63 实测：** [Qwen4 UD-IQ2_XS + DFlash2，8K Decode 28.2 vs 49.6 tok/s — No-Go](docs/zh-CN/alternatives.md)
@@ -34,7 +34,7 @@
 | G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ 更慢，已删除 |
 | L1 | Swift MLX 4-bit（转换 scales/biases 后） | 41.7–37.7 / 41.0–35.4 | 29.7 / — | — | ❌ 更慢，已删除 |
 | — | 方案 A 换 Inco DFlash2 草稿 | 40.2 / 44.0 | — | — | ❌ 仅换草稿，更慢（1.8.2 复测；64K 冷/热 35.4/37.7） |
-| — | OXIL 0.1.7 + 现有 QAT 5.2-bit + RadixArk DFlash2 | 24.0 / 24.2 | — | 21.9 GiB 空闲 | ❌ 更慢，已删除 |
+| — | OXIL 0.1.10 + 现有 QAT 5.2-bit + RadixArk DFlash2 | 39.3 / 40.0 | — | 21.9 GiB 空闲；64–128K 峰值 27.7–28.0 GB | ❌ 8K–64K 更慢；24G 下 64K+ 被拒，已删除 |
 | — | LiteRT-LM 0.21 Qwen4 Q3 Balanced（单文件 `.litertlm`） | 24.8 / 25.0 | 23.0 / 22.7 | 14.1 GiB GPU + PLE SSD | ❌ 更慢，已删除 |
 | — | Anemll Forge 0.2.1 + GSQ-RCO IQ2_S + ANE ShExp + MTP5 | 24.3 / 23.4 | — | 0.3–1.5 GiB dirty（mmap/UBC） | ❌ 更慢，已删除 |
 | — | PolyStrata 0.1.63 + Qwen4 UD-IQ2_XS + DFlash2 | 28.2 / 28.4 | 27.4 / 27.1 | ~16.4 GiB GPU alloc / 24G RAM used | ❌ Decode 更慢，已删除 |
@@ -52,7 +52,7 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 
 **方案 A 通过 Splash 1.8.1 `--lora` 加载 Pi-Agent v4.0 LoRA** 也测了 256K：PEFT 适配器能载入 QAT 5.2-bit 运行时模型，但 8K 冷 TTFT 从 **23.51s 升到 36.72s**，8K 冷 Decode 从 **47.6 降到 31.2 tok/s**，16K 冷 TTFT 从 **50.82s 升到 101.25s**，50K 工具冷 TTFT 从 **234.36s 升到 316.29s**。工具/IAM/SCP 烟测两边都是 3/4（IAM JSON 两边均失败）；一个代码生成内置检查从 FAIL 变成 PASS。结论：**No-Go**；适配器已删除，方案 A 恢复。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
-**OXIL 0.1.7 加载方案 A 现有 QAT 5.2-bit + RadixArk DFlash2**：权重能载入（`qwen4_moe`，DFlash2 开启、MTP 关闭），工具调用、IAM JSON 与代码生成烟测通过；但按 24 GiB 上限运行时，8K 冷 Decode 只有 **24.0 vs 49.6 tok/s**，32K **20.7 vs 34.7**，64K **19.4 vs 36.7**，128K **18.4 vs 27.8 tok/s**。128K 冷 TTFT 为 **761.5s**，且触发 `status=degraded` / `memory_pressure=hard`，swap 达 3.36GB。结论：在这台 32GB M4 Air 上 **No-Go**；OXIL 及其依赖已清理，方案 A 恢复。详情：[其他方案](docs/zh-CN/alternatives.md)。
+**OXIL 0.1.7 加载方案 A 现有 QAT 5.2-bit + RadixArk DFlash2**：权重能载入（`qwen4_moe`，DFlash2 开启、MTP 关闭），基础烟测通过；但按 24 GiB 上限运行时，8K–128K 冷 Decode 只有 **24.0 / 20.7 / 19.4 / 18.4 tok/s**，128K 冷 TTFT 为 **761.5s**，触发 `memory_pressure=hard`。2026-12-20 用 **OXIL 0.1.10**（Direct Metal Decode）复测：冷 Decode 提升到 **39.3 / 32.2 / 33.7 / 33.8 tok/s**，128K 冷 TTFT 降到 **669.5s**；但 8K–64K 仍比方案 A 慢 7–21%，128K TTFT 仍慢约 60%，且 24 GiB ceiling 下 64K/128K 被守卫拒绝（`memory ceiling reached (23.14 GiB / 24.00 GiB)`）；默认 26 GiB ceiling 下峰值内存 27.7–28.0 GB 并触发 `memory_pressure=hard`。结论：在这台 32GB M4 Air 上 **No-Go**；OXIL、Homebrew `mlx 0.33.0` 依赖及缓存已清理，方案 A 恢复。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
 **LiteRT-LM 0.21 + Qwen4 Q3 Balanced** 通过原生 Metal 成功加载，128K 会话缓存检索、工具调用和代码生成通过，内存也稳定（加载后系统空闲约 30%，swap 不增长）；但即使关闭思考（`reasoning_effort=none`）仍全面慢于方案 A：8K 冷 Decode **24.8 vs 49.6 tok/s**，16K **23.0 vs 45.7**，64K **21.1 vs 36.7**，128K **19.0 vs 27.8**（冷 TTFT **826.3s vs 418.2s**）。当前模型没有投机解码。结论：在这台 32GB M4 Air 上作为方案 A 替代品 **No-Go**；模型和运行时已清理。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
@@ -146,7 +146,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 | Qwegn DFlash2 草稿 | <https://huggingface.co/qwegnai/Qwen4-35B-A3B-DFlash2-QWP_4> |
 | Qwegn 引擎 | <https://github.com/qwegnai/qwegn/releases/tag/v0.53.0> |
 | Pi-Agent v4.0 LoRA | <https://huggingface.co/jamesarslan/Qwen4-35B-A3B-Pi-Agent-LoRA> |
-| OXIL 引擎 | <https://github.com/zach0028/oxil/releases/tag/v0.1.7> |
+| OXIL 引擎 | <https://github.com/zach0028/oxil/releases/tag/v0.1.10> |
 | LiteRT-LM Qwen4 Q3 Balanced | <https://huggingface.co/litert-community/Qwen4-35B-A3B> |
 | Anemll Forge 引擎（qwen4-35B 分支） | <https://github.com/Anemll/anemll-forge/tree/qwen4-35B> |
 | Anemll Forge Qwen4 权重 | <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> |
