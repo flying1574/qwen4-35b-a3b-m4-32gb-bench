@@ -8,7 +8,7 @@
 
 | 部分 | 选择 | 链接 |
 |---|---|---|
-| 引擎 | Splash 1.8.2-m4air.4（[splash-fast](splash-fast-m4-air.md) fork） | <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.4> |
+| 引擎 | Splash-fast 1.0.0（基于 Splash 1.8.2；[Splash-fast 运行时](splash-fast-m4-air.md)） | <https://github.com/flying1574/splash-fast/releases/tag/1.0.0> |
 | 主模型 | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | 草稿 | `RadixArk/Qwen4-35B-A3B-Dflash2`（753 MiB） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4`（训练时的 4-bit KV） | — |
@@ -20,7 +20,7 @@
 ## 2. 安装与下载
 
 ```bash
-# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.8.2-m4air.4 到 engines/splash-1.8.2-m4air.4/
+# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.0.0 到 engines/splash-1.0.0/
 # 仅回退官方 Homebrew 1.8.2 时需要：
 # brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
@@ -109,7 +109,7 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 
 ### splash-fast 1.8.2-m4air.1（PR #1233，2026-12-18）
 
-方案 A 默认引擎改为此 fork 发布版；它与官方 1.8.2 的唯一性能差异是 PR #1233 的 Qwen4 QSA Sparse Prefill 优化。两边同样使用 QAT 5.2-bit、128K、24G、NVFP4、RadixArk DFlash2、512 输出，ABBA 顺序各 2 轮冷/热：
+方案 A 默认引擎改为此 Splash-fast 发布版；它与官方 1.8.2 的唯一性能差异是 PR #1233 的 Qwen4 QSA Sparse Prefill 优化。两边同样使用 QAT 5.2-bit、128K、24G、NVFP4、RadixArk DFlash2、512 输出，ABBA 顺序各 2 轮冷/热：
 
 | 输入 | 官方 1.8.2 冷 TTFT | PR #1233 冷 TTFT | 冷 Prefill：基线 → 候选 | 冷 TTFT 变化 |
 |---|---:|---:|---:|---:|
@@ -135,7 +135,7 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 
 ### splash-fast 1.8.2-m4air.3（ExpertStore 64 槽上限 + PR #1308 + 内联 BufferList，2026-12-19）
 
-在 `1.8.2-m4air.2` 基础上叠加 `ExpertStore` 64 槽 staging 上限（回收 495 MiB 直接转给常驻路由专家：**9,153 → 9,417 / 10,240 槽**，89.4% → 92.0%）、PR #1308 FP32 Decode 融合和内联 `BufferList`，曾是方案 A 默认引擎，现由 `1.8.2-m4air.4` 接替。与 `1.8.2-m4air.2` 的 ABBA 对照（128K、24G、NVFP4、RadixArk DFlash2、512 输出、`m4air.2 r1 → m4air.3 r1 → m4air.3 r2 → m4air.2 r2`，测于代码等价构建 `1.8.2-m4air.3-rc1`）：
+在 `1.8.2-m4air.2` 基础上叠加 `ExpertStore` 64 槽 staging 上限（回收 495 MiB 直接转给常驻路由专家：**9,153 → 9,417 / 10,240 槽**，89.4% → 92.0%）、PR #1308 FP32 Decode 融合和内联 `BufferList`，曾是方案 A 默认引擎，现由 `1.8.2-m4air.4`（独立版本号 `1.0.0`，代码相同）接替。与 `1.8.2-m4air.2` 的 ABBA 对照（128K、24G、NVFP4、RadixArk DFlash2、512 输出、`m4air.2 r1 → m4air.3 r1 → m4air.3 r2 → m4air.2 r2`，测于代码等价构建 `1.8.2-m4air.3-rc1`）：
 
 | 输入（真实 token） | 类型 | `m4air.2` ms/cycle | `m4air.3` ms/cycle | cycle 变化 | 专家 SSD 读次（`2 → 3`） | 专家读取量 MiB（`2 → 3`） |
 |---|---|---:|---:|---:|---:|---:|
@@ -150,7 +150,7 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 
 ### splash-fast 1.8.2-m4air.4（PR #1333 QSA 切片，2026-12-20）
 
-在 `1.8.2-m4air.3` 基础上叠加上游 PR #1333 的长上下文部分，现已转正为方案 A 默认引擎：64 行 block-indexer Prefill 评分 + 多步 `scoreGroups`、12-bit 两遍 Radix Top-K（每行评分只读 2 遍而不是 3 遍，block ID 全程 `uint32`，支持 256K），以及流式 PLE Scratch 复用。同一 PR 里的 Fine-Row Decode 投影和 64-lane 并发改动没有合入。
+在 `1.8.2-m4air.3` 基础上叠加上游 PR #1333 的长上下文部分，现以独立版本号 `1.0.0`（引擎代码相同）作为方案 A 默认引擎：64 行 block-indexer Prefill 评分 + 多步 `scoreGroups`、12-bit 两遍 Radix Top-K（每行评分只读 2 遍而不是 3 遍，block ID 全程 `uint32`，支持 256K），以及流式 PLE Scratch 复用。同一 PR 里的 Fine-Row Decode 投影和 64-lane 并发改动没有合入。
 
 端到端 32K/64K/128K ABBA 被无风扇热漂移主导（两边 Decode cycle 按运行顺序从 65 ms 升到 100 ms），所以版本差异改用 `attention-sweep` 内核基准测量：Qwen4 `q4` 形状、真实 QSA indexer、NVFP4 KV，每个 full-attention 层处理一个 2048 行 Prefill chunk，8 轮交替 ABBA，每轮取 5 次中位数。
 
@@ -163,7 +163,7 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 
 只有 10 层 full-attention 走 QSA，估计端到端冷 TTFT 在 64K 约 −0.4%、128K 约 −0.6%、256K 约 −1.1%。Decode verify 的 indexer 耗时降 2–9%，只占一个 Decode cycle 的约 1%，Decode 在噪声内不变。本机 M4 GPU `MTL_SHADER_VALIDATION=1` 单测（`qwen4-kernels`，含 72 行 4K 与 256K / 65,536 block 的 QSA 用例；`expert-store`、`linear-plan`、`target-sampling`）和 256K 上下文 4/4 功能烟测全部通过。
 
-为什么使用 fork、Prefix Cache 实践、`--activations auto` 负结果以及上游合并后的退休条件见 [Splash-fast：方案 A 的 M4 Air 引擎分支](splash-fast-m4-air.md)。原始数据：`results/plan-a-pr1233-ab.tsv`、`results/plan-a-m4air2-rc1-abba.tsv`、`results/plan-a-m4air3-rc1-abba.tsv`、`results/plan-a-m4air4-qsa-sweep.tsv`、`results/plan-a-m4air4-rc1-abba.tsv`、`results/plan-a-prefix-cache-practice.tsv`、`results/plan-a-activations-auto.tsv`。
+为什么使用 Splash-fast、Prefix Cache 实践、`--activations auto` 负结果以及上游合并后的退休条件见 [Splash-fast：方案 A 的 M4 Air 运行时](splash-fast-m4-air.md)。原始数据：`results/plan-a-pr1233-ab.tsv`、`results/plan-a-m4air2-rc1-abba.tsv`、`results/plan-a-m4air3-rc1-abba.tsv`、`results/plan-a-m4air4-qsa-sweep.tsv`、`results/plan-a-m4air4-rc1-abba.tsv`、`results/plan-a-prefix-cache-practice.tsv`、`results/plan-a-activations-auto.tsv`。
 
 
 ## 5. KV 格式 A/B（8K，512 输出）

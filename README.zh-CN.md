@@ -6,11 +6,11 @@
 
 **结论：方案 A 胜出。** Splash 1.8.x + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV。1.8.0/1.8.1/1.8.2 多轮结果：**8K 冷 Decode 39.8–51.1 tok/s，16K 37.3–47.4 tok/s**（512 输出）。最新 Splash 1.8.2 三轮复测（256K 手动模式，从 16K 起处于 thermal `fair`）：8K 冷 **22.3 s TTFT / 49.6 tok/s**、16K **53.4 s / 45.7 tok/s**、32K **121.7 s / 34.7 tok/s**、64K **259.9 s / 36.7 tok/s**。本机实测过的其他路线都更慢。
 
-**日常引擎是非官方 fork。** 方案 A 默认使用 [`flying1574/splash-fast`](https://github.com/flying1574/splash-fast) 发布版 `1.8.2-m4air.4`（`1.8.2-m4air.3` + 上游 PR #1333 的长上下文 QSA 切片：64 行 block-indexer 评分、12-bit 两遍 Top-K、PLE Scratch 复用）。`1.8.2-m4air.3` 已在 `1.8.2-m4air.2` 基础上把 495 MiB 专家 staging 转给常驻路由专家（**9,153 → 9,417 / 10,240 槽**），Decode cycle 降 **−3.01%**。`1.8.2-m4air.4` 在 32K–256K 历史下把 QSA block-indexer 耗时降 **21–24%**，输出逐位相同；但只有 10 层走 QSA，端到端收益很小（估计 128K 冷 TTFT 约 **−0.6%**、256K 约 **−1.1%**），Decode 不变。`1.8.2-m4air.3`（`SPLASH_PROFILE=m4air3`）、`1.8.2-m4air.2`（`m4air2`）、`1.8.2-m4air.1`（`m4air1`）和官方 Homebrew 1.8.2（`stock`）保留为回退。上游 1.9.0（2026-12-20）已测：官方 1.9.0 和基于它的 `1.9.0-m4air.1-rc1` 与 `1.8.2-m4air.4` 做 8K/32K/64K 三方对照，同热态下单轮验证周期为 90.0 / 90.5 / 90.2 ms，没有可测提速，还要重建 23G 缓存、常驻专家变少，暂不切换。详情与退休条件见：[Splash-fast 说明](docs/zh-CN/splash-fast-m4-air.md)。
+**日常引擎是独立维护的 Splash-fast 1.0.0。** 方案 A 默认使用 [`flying1574/splash-fast`](https://github.com/flying1574/splash-fast) 发布版 `1.0.0`，它是旧版 `1.8.2-m4air.4` 的独立版本号继任者（引擎代码相同）。基于上游 Splash 1.8.2（`dc47951c`），并包含上游 PR #1333 的长上下文 QSA 切片：64 行 block-indexer 评分、12-bit 两遍 Top-K、PLE Scratch 复用。`1.8.2-m4air.3` 已在 `1.8.2-m4air.2` 基础上把 495 MiB 专家 staging 转给常驻路由专家（**9,153 → 9,417 / 10,240 槽**），Decode cycle 降 **−3.01%**。QSA 切片在 32K–256K 历史下把 block-indexer 耗时降 **21–24%**，输出逐位相同；但只有 10 层走 QSA，端到端收益很小（估计 128K 冷 TTFT 约 **−0.6%**、256K 约 **−1.1%**），Decode 不变。旧版 `1.8.2-m4air.3`（`SPLASH_PROFILE=m4air3`）、`1.8.2-m4air.2`（`m4air2`）、`1.8.2-m4air.1`（`m4air1`）和官方 Homebrew 1.8.2（`stock`）保留为回退。上游 1.9.0（2026-12-20）已测：官方 1.9.0 和基于它的 `1.9.0-m4air.1-rc1` 与 `1.8.2-m4air.4` 做 8K/32K/64K 三方对照，同热态下单轮验证周期为 90.0 / 90.5 / 90.2 ms，没有可测提速，还要重建 23G 缓存、常驻专家变少，暂不切换。详情与退休条件见：[Splash-fast 说明](docs/zh-CN/splash-fast-m4-air.md)。版本映射：[VERSIONS.zh-CN.md](https://github.com/flying1574/splash-fast/blob/main/VERSIONS.zh-CN.md)。
 
 ### 从哪里开始
 - **直接部署推荐方案：** [方案 A](docs/zh-CN/plan-a-qat-splash.md)
-- **看为什么日常引擎用 fork：** [Splash-fast 1.8.2-m4air.4（PR #1233 + `m4air.2` / `m4air.3` 补丁集 + PR #1333 QSA 切片）](docs/zh-CN/splash-fast-m4-air.md)
+- **看为什么日常引擎用 Splash-fast：** [Splash-fast 1.0.0（PR #1233 + `m4air.2` / `m4air.3` 补丁集 + PR #1333 QSA 切片）](docs/zh-CN/splash-fast-m4-air.md)
 - **先看为什么是它：** [一眼对比](#一眼对比) 和 [为什么是 A](#为什么是-a)
 - **看已经排除的路线：** [其他方案](docs/zh-CN/alternatives.md)
 - **看 Strata（Mac Metal）实测：** [能加载，但 8K 卡死 — No-Go](docs/zh-CN/alternatives.md)
@@ -28,7 +28,7 @@
 
 | 方案 | 组合 | 8K 冷 / 热 Decode | 16K 冷 / 热 Decode | 运行内存 | 结论 |
 |---|---|---|---:|---:|---|
-| **A** | QAT 5.2-bit MLX + Splash 1.8.x / splash-fast 1.8.2-m4air.4 + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | ✅ 推荐 |
+| **A** | QAT 5.2-bit MLX + Splash 1.8.x / splash-fast 1.0.0 + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | ✅ 推荐 |
 | B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ 更慢，已删除 |
 | C | ISTA IQ3_XXS + llama.cpp Metal + 原生 MTP | 27.5 / — | 24.7 / — | 17.6 GiB | ⚠️ 很省内存，但只有 A 的 55–65% |
 | G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ 更慢，已删除 |
@@ -80,13 +80,13 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 git clone https://github.com/YOUR_GITHUB_NAME/qwen4-35b-a3b-m4-32gb-bench.git
 cd qwen4-35b-a3b-m4-32gb-bench
 
-# 方案 A 默认运行时：splash-fast fork（1.8.2-m4air.4）
-DL=splash-1.8.2-m4air.4-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.8.2-m4air.4
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.4/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.4/$DL.sha256"
+# 方案 A 默认运行时：splash-fast 1.0.0
+DL=splash-1.0.0-arm64-macos26.tar.gz
+mkdir -p engines/splash-1.0.0
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.0.0/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.0.0/$DL.sha256"
 test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
-tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.4 --strip-components=1
+tar -xzf "/tmp/$DL" -C engines/splash-1.0.0 --strip-components=1
 # 可选官方回退：brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
 
@@ -119,7 +119,7 @@ BASE=http://127.0.0.1:18800 MODEL=qwen4 SIZES="8 16 32" ROUNDS=3 \
 
 ```
 README.md / README.zh-CN.md       英文 / 中文总览
-docs/en/, docs/zh-CN/             硬件与口径、方案 A、splash-fast fork、其他方案
+docs/en/, docs/zh-CN/             硬件与口径、方案 A、Splash-fast 运行时、其他方案
 results/                          512-token 基准原始 TSV
 scripts/start-plan-a.sh       可复现的方案 A 启动器
 scripts/bench-daily.sh        冷/热基准脚本
@@ -127,7 +127,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 
 - [硬件与测评方法](docs/zh-CN/hardware-and-methodology.md) · [Hardware & methodology](docs/en/hardware-and-methodology.md)
 - [方案 A 部署与结果](docs/zh-CN/plan-a-qat-splash.md) · [Plan A deployment & results](docs/en/plan-a-qat-splash.md)
-- [Splash-fast：方案 A 为什么使用该 fork](docs/zh-CN/splash-fast-m4-air.md) · [Splash-fast fork: why Plan A uses it](docs/en/splash-fast-m4-air.md)
+- [Splash-fast：方案 A 的 M4 Air 运行时](docs/zh-CN/splash-fast-m4-air.md) · [Splash-fast: the M4 Air runtime for Plan A](docs/en/splash-fast-m4-air.md)
 - [其他方案：B/C/G/L1、草稿、其他引擎与运行时 LoRA](docs/zh-CN/alternatives.md) · [Alternatives](docs/en/alternatives.md)
 - [Splash 优化调查记录：profile、逐 kernel 归因、接受率波动与已排除试验](docs/zh-CN/splash-optimization-investigation.md) · [Splash optimization investigation](docs/en/splash-optimization-investigation.md)
 
@@ -138,7 +138,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 | 方案 A 主模型 | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | DFlash2 草稿（RadixArk） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | Splash（上游） | <https://github.com/incoai/splash> |
-| Splash-fast fork（方案 A 默认运行时） | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.4> |
+| Splash-fast（方案 A 默认运行时） | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.0.0> |
 | PolyStrata 引擎（已测替代方案） | <https://github.com/simplexai-labs/PolyStrata> |
 | 方案 B 模型 | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
 | Unsloth Qwen4 GGUF UD-Q4_K_M | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |

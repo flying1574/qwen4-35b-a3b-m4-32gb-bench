@@ -1,23 +1,24 @@
-# Splash-fast: the M4 Air engine fork for Plan A
+# Splash-fast: the M4 Air runtime for Plan A
 
-> 中文版：[Splash-fast：方案 A 的 M4 Air 引擎分支](../zh-CN/splash-fast-m4-air.md)
+> 中文版：[Splash-fast：方案 A 的 M4 Air 运行时](../zh-CN/splash-fast-m4-air.md)
 
 ## 1. What it is
 
-**Splash-fast** is an unofficial fork of [incoai/splash](https://github.com/incoai/splash):
+**Splash-fast** is an independently versioned runtime derived from [incoai/splash](https://github.com/incoai/splash) 1.8.2 (not an official upstream build):
 
 - Repository: <https://github.com/flying1574/splash-fast>
-- Long-lived branches: `main` / `m4-air-qwen4`
-- Current release: `1.8.2-m4air.4` (prerelease, not an upstream official build; `1.8.2-m4air.3`, `1.8.2-m4air.2` and `1.8.2-m4air.1` retained as fallbacks)
-- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.4>
-- Archive: `splash-1.8.2-m4air.4-arm64-macos26.tar.gz`
-- SHA-256: `dafd5a67d432e0698d3e2cf30724efb4f907afb90c779fcf71ee0b8113a06ee8`
-- Commit: `2a622b72e66fad62c531839a877de368ae91810d`
+- Long-lived branches: `main` / `m4-air-qwen4` (plus `m4-air-qwen4-1.9` for the 1.9.0 experiment)
+- Current release: `1.0.0` (independent versioning; same engine code as the legacy `1.8.2-m4air.4`; legacy `1.8.2-m4air.3`, `.2`, `.1` remain fallback builds)
+- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.0.0>
+- Archive: `splash-1.0.0-arm64-macos26.tar.gz`
+- SHA-256: `bbcd8aa73a5a8494373f1c56e77538a5385eca5ce9b2daa6ea83bd9ec8897943`
+- Commit: `1ad25e23a4368204ba8f281e2e0e4baf27450433`
+- Version map: <https://github.com/flying1574/splash-fast/blob/main/VERSIONS.md>
 
-It contains:
+The changes below were staged as legacy `1.8.2-m4air.1`–`.4` builds and are all included in `1.0.0` with unchanged engine code. It contains:
 
 1. Upstream **Splash 1.8.2** (`dc47951c`);
-2. Everything from `1.8.2-m4air.1`: open upstream PR [#1233](https://github.com/incoai/splash/pull/1233) (per-part block lists for Qwen4 QSA sparse prefill, commit `aabfb326`) + fork-local M4 Air profiling/A/B hooks (default off);
+2. Everything from `1.8.2-m4air.1`: open upstream PR [#1233](https://github.com/incoai/splash/pull/1233) (per-part block lists for Qwen4 QSA sparse prefill, commit `aabfb326`) + local M4 Air profiling/A/B hooks (default off);
 3. Eight additional open upstream optimization PRs in `1.8.2-m4air.2`:
    - [#1307](https://github.com/incoai/splash/pull/1307) (rebased onto `#1233`): precompute sparse attention block base pointers, vectorize NVFP4 block expansion, and step 8 blocks (32 tokens) for GQA-8;
    - [#1245](https://github.com/incoai/splash/pull/1245): fast-path single-split attention reduce and stage split sums in threadgroup memory;
@@ -46,8 +47,8 @@ The archive is an arm64 macOS 26 runtime bundle (embedded Python, launcher, engi
 | Directly targets the bottleneck | With QAT 5.2-bit + NVFP4 KV + RadixArk DFlash2, PR #1233 cuts 32K/64K cold prefill TTFT by about 5–6% on this M4 Air |
 | No model, KV or draft change | Only the Splash engine changes; QAT 5.2-bit, DFlash2, 128K, 24G and NVFP4 flags stay the same |
 | Easy rollback | Official Homebrew 1.8.2 stays installed; `SPLASH_PROFILE=stock` switches back immediately |
-| Upstream PR still open | The fork pins a validated patch so daily use does not depend on an unreleased upstream merge |
-| Not a permanent replacement | Upstream has shipped 1.9.0 (with PR #1233). On this M4 Air, official and fork show no measurable difference at the same thermal state (section 3.4); the fork stays only to avoid rebuilding the 23G cache, and the next 1.9.x will be compared again |
+| Upstream PR still open | Splash-fast pins a validated patch so daily use does not depend on an unreleased upstream merge |
+| Not a permanent replacement | Upstream has shipped 1.9.0 (with PR #1233). On this M4 Air, official and Splash-fast show no measurable difference at the same thermal state (section 3.4); Splash-fast stays only to avoid rebuilding the 23G cache, and the next 1.9.x will be compared again |
 
 ## 3. M4 Air result: PR #1233 A/B
 
@@ -124,7 +125,7 @@ Raw data: `results/plan-a-m4air4-qsa-sweep.tsv`, `results/plan-a-m4air4-rc1-abba
 
 ### 3.4 M4 Air result: official 1.9.0 and `1.9.0-m4air.1-rc1` vs `1.8.2-m4air.4` (2026-12-21)
 
-Upstream skipped 1.8.3 and shipped 1.9.0 (41 commits after 1.8.2), which already contains most PRs splash-fast had picked, including #1233 and #1307. A candidate `1.9.0-m4air.1-rc1` was built on it (official 1.9.0 + PR #1308 + M4 profiling hooks, branch `m4-air-qwen4-190`) and compared three ways against official 1.9.0 and `1.8.2-m4air.4`.
+Upstream skipped 1.8.3 and shipped 1.9.0 (41 commits after 1.8.2), which already contains most PRs splash-fast had picked, including #1233 and #1307. A candidate `1.9.0-m4air.1-rc1` was built on it (official 1.9.0 + PR #1308 + M4 profiling hooks, branch `m4-air-qwen4-1.9`) and compared three ways against official 1.9.0 and `1.8.2-m4air.4` (now `1.0.0`).
 
 Setup: QAT 5.2-bit, RadixArk DFlash2, NVFP4 KV, 128K, 24G, each build on its own port and temporary cache; 8K/32K/64K (8,329 / 32,998 / 65,916 tokens), 2 cold/hot rounds per build, 512 output, `temperature=0`; order `m4air4 → stock190 → fork190 → fork190 → stock190 → m4air4`. All 36 requests succeeded.
 
@@ -144,7 +145,7 @@ Setup: QAT 5.2-bit, RadixArk DFlash2, NVFP4 KV, 128K, 24G, each build on its own
 - Other costs: 1.9.0's #1339 RoPE fix bumps the persistent cache format from 2 to 3, so switching rebuilds Plan A's 23G cache; summation order changed, so outputs are not bit-identical to 1.8.2.
 - Validation: CI build and package with SHA-256; local M4 GPU `MTL_SHADER_VALIDATION=1` tests `lora-projection`, `linear-plan`, `expert-store`, `gdn-metal`, `target-sampling` and `qwen4-kernels` passed; `paged-attention-plan` timed out twice (1,500 s with validation, 900 s without) with all 682 / 496 completed cases passing; 4/4 functional smoke checks passed (the Go fix was checked statically, as Go is not installed).
 
-Verdict: No-Go. 1.9.0 gives no measurable single-request speedup on this M4 Air, which does not pay for the cache rebuild and fewer resident experts; Plan A stays on `1.8.2-m4air.4`. The `1.9.0-m4air.1-rc1` prerelease and branch `m4-air-qwen4-190` are kept for a rerun once upstream ships 1.9.x; the test runtimes and caches were deleted.
+Verdict: No-Go. 1.9.0 gives no measurable single-request speedup on this M4 Air, which does not pay for the cache rebuild and fewer resident experts; Plan A stays on `1.0.0` (same engine code as `1.8.2-m4air.4`). The `1.9.0-m4air.1-rc1` prerelease and branch `m4-air-qwen4-1.9` are kept for a rerun once upstream ships 1.9.x; the test runtimes and caches were deleted.
 
 Raw data: `results/plan-a-190-threeway-abba.tsv`
 
@@ -185,7 +186,7 @@ Raw data: `results/plan-a-activations-auto.tsv`
 In the local `localai` directory:
 
 ```bash
-# Default: 1.8.2-m4air.4 (1.8.2-m4air.3 + PR #1333 QSA slice)
+# Default: 1.0.0 (same engine code as 1.8.2-m4air.4: 1.8.2-m4air.3 + PR #1333 QSA slice)
 ./scripts/start-A.sh
 
 # Fallback to 1.8.2-m4air.3, 1.8.2-m4air.2 or 1.8.2-m4air.1
@@ -200,24 +201,24 @@ SPLASH_PROFILE=stock ./scripts/start-A.sh
 ./scripts/start-A.sh --print-config
 ```
 
-The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air3`, `m4air2`, `m4air1`, `stock`). Download and extract the release into `engines/splash-1.8.2-m4air.4/` first:
+The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air3`, `m4air2`, `m4air1`, `stock`). Download and extract the release into `engines/splash-1.0.0/` first:
 
 ```bash
-DL=splash-1.8.2-m4air.4-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.8.2-m4air.4
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.4/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.4/$DL.sha256"
+DL=splash-1.0.0-arm64-macos26.tar.gz
+mkdir -p engines/splash-1.0.0
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.0.0/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.0.0/$DL.sha256"
 test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
-tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.4 --strip-components=1
+tar -xzf "/tmp/$DL" -C engines/splash-1.0.0 --strip-components=1
 ```
 
 ## 7. Promotion / retirement criteria
 
-Keep the fork only while:
+Keep Splash-fast only while:
 
 - 32K/64K cold TTFT stays at least ~3–5% faster than official;
 - decode, acceptance, memory pressure and stability do not regress;
 - tool calls, IAM JSON, Go fixes and real coding tasks pass regression;
 - no new crash or long-context reliability issue appears.
 
-Upstream skipped 1.8.3 and released 1.9.0 on 2026-12-20 (PR #1233 included). The 2026-12-21 three-way comparison (section 3.4) found no measurable difference between official 1.9.0 and the fork at the same thermal state, so the fork no longer meets the "3–5% faster cold TTFT" condition; it stays only because switching rebuilds the 23G cache and lowers resident experts for no speed gain. When the next 1.9.x ships, upgrade the Homebrew build and rerun under `SPLASH_PROFILE=stock`; if official matches or beats the fork, switch back and delete `engines/splash-1.8.2-m4air.*/` rather than stacking more local patches.
+Upstream skipped 1.8.3 and released 1.9.0 on 2026-12-20 (PR #1233 included). The 2026-12-21 three-way comparison (section 3.4) found no measurable difference between official 1.9.0 and Splash-fast at the same thermal state, so Splash-fast no longer meets the "3–5% faster cold TTFT" condition; it stays only because switching rebuilds the 23G cache and lowers resident experts for no speed gain. When the next 1.9.x ships, upgrade the Homebrew build and rerun under `SPLASH_PROFILE=stock`; if official matches or beats Splash-fast, switch back and delete `engines/splash-1.0.0/` and legacy `engines/splash-1.8.2-m4air.*/` rather than stacking more local patches.

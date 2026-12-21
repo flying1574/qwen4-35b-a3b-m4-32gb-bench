@@ -27,7 +27,7 @@
 
 | 组件 | 版本 |
 |---|---|
-| 引擎 | Splash-fast `1.8.2-m4air.4`（`1.8.2-m4air.3` + PR #1333 QSA 切片：64 行 block-indexer 评分、12-bit 两遍 Top-K、PLE Scratch 复用；`m4air3`/`m4air2`/`m4air1`/`stock` 通过 `SPLASH_PROFILE` 回退） |
+| 引擎 | Splash-fast `1.0.0`（独立发布版；与旧版 `1.8.2-m4air.4` 引擎代码相同：Splash 1.8.2 + PR #1333 QSA 切片：64 行 block-indexer 评分、12-bit 两遍 Top-K、PLE Scratch 复用；旧版 `m4air3`/`m4air2`/`m4air1`/`stock` 通过 `SPLASH_PROFILE` 回退） |
 | 方案 A 模型 | QAT 5.2-bit MLX，权重约 34.5 GiB |
 | 草稿 | RadixArk DFlash2，753 MiB |
 | KV 缓存 | `nvfp4`（Qwen4 训练时使用的 4-bit KV） |

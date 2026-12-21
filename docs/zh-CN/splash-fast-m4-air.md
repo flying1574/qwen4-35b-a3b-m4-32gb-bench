@@ -1,20 +1,21 @@
-# Splash-fast：方案 A 的 M4 Air 引擎分支
+# Splash-fast：方案 A 的 M4 Air 运行时
 
 > English: [Splash-fast M4 Air runtime](../en/splash-fast-m4-air.md)
 
 ## 1. 它是什么
 
-**Splash-fast** 是 [incoai/splash](https://github.com/incoai/splash) 的非官方 fork：
+**Splash-fast** 是基于 [incoai/splash](https://github.com/incoai/splash) 1.8.2 派生、独立版本化维护的运行时（不是上游官方构建）：
 
 - 仓库：<https://github.com/flying1574/splash-fast>
-- 长期分支：`main` / `m4-air-qwen4`
-- 当前发布：`1.8.2-m4air.4`（预发布，不是上游正式版；`1.8.2-m4air.3`、`1.8.2-m4air.2` 与 `1.8.2-m4air.1` 保留作回退）
-- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.8.2-m4air.4>
-- 归档：`splash-1.8.2-m4air.4-arm64-macos26.tar.gz`
-- SHA-256：`dafd5a67d432e0698d3e2cf30724efb4f907afb90c779fcf71ee0b8113a06ee8`
-- Commit：`2a622b72e66fad62c531839a877de368ae91810d`
+- 长期分支：`main` / `m4-air-qwen4`（另保留 `m4-air-qwen4-1.9` 作为 1.9.0 实验分支）
+- 当前发布：`1.0.0`（独立版本号；与旧版 `1.8.2-m4air.4` 引擎代码相同；旧版 `1.8.2-m4air.3`、`.2`、`.1` 保留作回退）
+- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.0.0>
+- 归档：`splash-1.0.0-arm64-macos26.tar.gz`
+- SHA-256：`bbcd8aa73a5a8494373f1c56e77538a5385eca5ce9b2daa6ea83bd9ec8897943`
+- Commit：`1ad25e23a4368204ba8f281e2e0e4baf27450433`
+- 版本映射：<https://github.com/flying1574/splash-fast/blob/main/VERSIONS.zh-CN.md>
 
-内容来源：
+以下改动曾以旧标签 `1.8.2-m4air.1`–`.4` 发布，全部包含在 `1.0.0` 中（引擎代码未变）：
 
 1. 上游 **Splash 1.8.2**（`dc47951c`）；
 2. `1.8.2-m4air.1` 已有内容：上游开放 PR [#1233](https://github.com/incoai/splash/pull/1233)（Qwen4 QSA Sparse Prefill 的 per-part block list 优化，提交 `aabfb326`）+ M4 Air profiling / A/B 钩子（默认关闭）；
@@ -46,8 +47,8 @@
 | 直接针对当前瓶颈 | 方案 A 在 QAT 5.2-bit + NVFP4 KV + RadixArk DFlash2 下，PR #1233 在 32K/64K 冷 Prefill 上实测下降约 5–6% TTFT |
 | 不换模型、KV 或草稿 | 只替换 Splash 引擎；模型、DFlash2、128K、24G、NVFP4 KV 与启动参数都不变 |
 | 可回退 | 官方 Homebrew 1.8.2 保持不动，`SPLASH_PROFILE=stock` 可立即切回 |
-| 上游仍在审核 | PR #1233 尚未合并；fork 发布版把已验证的补丁固定下来，方便日常使用和继续做 A/B |
-| 不是永久替代 | 上游已发布 1.9.0（含 PR #1233）。M4 Air 同热态下官方与 fork 没有可测差异（第 3.4 节）；暂不切换只是为了不重建 23G 缓存，下一个 1.9.x 发布后再对比 |
+| 上游仍在审核 | PR #1233 尚未合并；Splash-fast 把已验证的补丁固定下来，方便日常使用和继续做 A/B |
+| 不是永久替代 | 上游已发布 1.9.0（含 PR #1233）。M4 Air 同热态下官方与 Splash-fast 没有可测差异（第 3.4 节）；Splash-fast 暂留只是为了不重建 23G 缓存，下一个 1.9.x 发布后再对比 |
 
 ## 3. M4 Air 实测：PR #1233 A/B
 
@@ -124,7 +125,7 @@
 
 ### 3.4 M4 Air 实测：官方 1.9.0 与 `1.9.0-m4air.1-rc1` vs `1.8.2-m4air.4`（2026-12-21）
 
-上游跳过 1.8.3，直接发布了 1.9.0（比 1.8.2 多 41 个提交），splash-fast 之前挑入的 PR #1233、#1307 等改动大多已在其中。为此基于 1.9.0 构建了候选 `1.9.0-m4air.1-rc1`（官方 1.9.0 + PR #1308 + M4 测量钩子，分支 `m4-air-qwen4-190`），与官方 1.9.0、`1.8.2-m4air.4` 做三方对照。
+上游跳过 1.8.3，直接发布了 1.9.0（比 1.8.2 多 41 个提交），splash-fast 之前挑入的 PR #1233、#1307 等改动大多已在其中。为此基于 1.9.0 构建了候选 `1.9.0-m4air.1-rc1`（官方 1.9.0 + PR #1308 + M4 测量钩子，分支 `m4-air-qwen4-1.9`），与官方 1.9.0、`1.8.2-m4air.4`（现 `1.0.0`）做三方对照。
 
 条件：QAT 5.2-bit、RadixArk DFlash2、NVFP4 KV、128K、24G，三个版本各用独立端口和临时缓存；8K/32K/64K（8,329 / 32,998 / 65,916 token），每版 2 轮冷热，512 输出，`temperature=0`；顺序 `m4air4 → stock190 → fork190 → fork190 → stock190 → m4air4`。36 个请求全部成功。
 
@@ -144,7 +145,7 @@
 - 其他代价：1.9.0 的 #1339 RoPE 修正把持久缓存格式从 2 升到 3，切换后要重建方案 A 的 23G 缓存；求和顺序变了，输出不与 1.8.2 逐位一致。
 - 校验：CI 编译打包与 SHA-256；本机 M4 GPU `MTL_SHADER_VALIDATION=1` 单测 `lora-projection`、`linear-plan`、`expert-store`、`gdn-metal`、`target-sampling`、`qwen4-kernels` 通过；`paged-attention-plan` 两次超时（开校验 1,500 s、关校验 900 s），已完成的 682 / 496 个子项全部通过；4/4 功能烟测通过（Go 修复为静态检查，本机未装 Go）。
 
-结论：No-Go。1.9.0 在这台 M4 Air 的单请求场景没有可测提速，换不来缓存重建和常驻专家减少的代价，方案 A 继续使用 `1.8.2-m4air.4`。预发布 `1.9.0-m4air.1-rc1` 和分支 `m4-air-qwen4-190` 保留，上游出 1.9.x 后重新对比；测试用运行时与缓存已删除。
+结论：No-Go。1.9.0 在这台 M4 Air 的单请求场景没有可测提速，换不来缓存重建和常驻专家减少的代价，方案 A 继续使用 `1.0.0`（与 `1.8.2-m4air.4` 引擎代码相同）。预发布 `1.9.0-m4air.1-rc1` 和分支 `m4-air-qwen4-1.9` 保留，上游出 1.9.x 后重新对比；测试用运行时与缓存已删除。
 
 原始数据：`results/plan-a-190-threeway-abba.tsv`
 
@@ -185,7 +186,7 @@ ABBA 实测（8K/32K，各 2 轮冷/热）与 `--activations bf16` 无系统性�
 在本机 `localai` 目录：
 
 ```bash
-# 默认：1.8.2-m4air.4（1.8.2-m4air.3 + PR #1333 QSA 切片）
+# 默认：1.0.0（与 1.8.2-m4air.4 引擎代码相同：1.8.2-m4air.3 + PR #1333 QSA 切片）
 ./scripts/start-A.sh
 
 # 回退 1.8.2-m4air.3、1.8.2-m4air.2 或 1.8.2-m4air.1
@@ -200,25 +201,25 @@ SPLASH_PROFILE=stock ./scripts/start-A.sh
 ./scripts/start-A.sh --print-config
 ```
 
-公开仓库的 `scripts/start-plan-a.sh` 支持同样的五个 profile（`m4air`、`m4air3`、`m4air2`、`m4air1`、`stock`）；先下载并解压 release 到 `engines/splash-1.8.2-m4air.4/`：
+公开仓库的 `scripts/start-plan-a.sh` 支持同样的五个 profile（`m4air`、`m4air3`、`m4air2`、`m4air1`、`stock`）；先下载并解压 release 到 `engines/splash-1.0.0/`：
 
 ```bash
-DL=splash-1.8.2-m4air.4-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.8.2-m4air.4
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.4/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.8.2-m4air.4/$DL.sha256"
+DL=splash-1.0.0-arm64-macos26.tar.gz
+mkdir -p engines/splash-1.0.0
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.0.0/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.0.0/$DL.sha256"
 test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
-tar -xzf "/tmp/$DL" -C engines/splash-1.8.2-m4air.4 --strip-components=1
+tar -xzf "/tmp/$DL" -C engines/splash-1.0.0 --strip-components=1
 ```
 
 
 ## 7. 推广/退休条件
 
-继续使用 fork 的前提：
+继续使用 Splash-fast 的前提：
 
 - 32K/64K 冷 TTFT 相对官方仍有约 3–5% 以上稳定提升；
 - Decode、接受率、内存压力不恶化；
 - 工具调用、IAM JSON、Go 修复和真实 Coding 任务通过回归；
 - 没有比官方 1.8.2 更严重的稳定性问题。
 
-上游跳过 1.8.3，于 2026-12-20 发布 1.9.0（已含 PR #1233）。2026-12-21 的同条件三方对照（第 3.4 节）显示官方 1.9.0 与 fork 在同热态下没有可测差异，fork 已不满足"冷 TTFT 稳定快 3–5%"这一条；暂留 fork 只是因为切换要重建 23G 缓存、常驻专家变少，而速度没有收益。下一个 1.9.x 发布后，升级 Homebrew 官方版并用 `SPLASH_PROFILE=stock` 同条件重测；官方达到或超过 fork 时，切回官方并删除 `engines/splash-1.8.2-m4air.*/`，不要在 fork 上继续堆叠本地补丁。
+上游跳过 1.8.3，于 2026-12-20 发布 1.9.0（已含 PR #1233）。2026-12-21 的同条件三方对照（第 3.4 节）显示官方 1.9.0 与 Splash-fast 在同热态下没有可测差异，Splash-fast 已不满足"冷 TTFT 稳定快 3–5%"这一条；暂留 Splash-fast 只是因为切换要重建 23G 缓存、常驻专家变少，而速度没有收益。下一个 1.9.x 发布后，升级 Homebrew 官方版并用 `SPLASH_PROFILE=stock` 同条件重测；官方达到或超过 Splash-fast 时，切回官方并删除 `engines/splash-1.0.0/` 与旧版 `engines/splash-1.8.2-m4air.*/`，不要在 Splash-fast 上继续堆叠本地补丁。
