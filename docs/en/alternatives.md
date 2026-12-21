@@ -4,7 +4,7 @@
 
 All plans use 512-output-token requests and the same 24 GiB server budget unless noted. “Memory” is server memory. None of the plans below was a better overall fit than Plan A on this M4 Air; the numbers are kept so others do not repeat the same dead ends.
 
-## 1. Plan B — mlx-community 4-bit + Splash + DFlash2
+## 1. Legacy Plan B (removed) — mlx-community 4-bit + Splash + DFlash2
 
 - Model: <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit>
 - Engine: Splash 1.8.0, `nvfp4` KV, RadixArk DFlash2, 128K context.
@@ -446,15 +446,33 @@ Verdict for `omp-preview`: on real omp tasks it saves about 43% of output tokens
 - Coverage: only `/health`, `/v1/models`, normal chat and SSE streaming smoke (reasoning output worked and DFlash2 was active); 64K/128K and full tool/IAM/Go regression were not run because the 32K decode result was already decisive.
 - Verdict: **No-Go, do not replace Plan A**. Even with the smallest 2-bit IQ2 model and all 10,240 experts resident in GPU memory, M4 Air decode was only ~55–72% of Plan A; larger/higher-precision GGUFs (e.g. UD-Q4_K_XL 36.2 GB) are more likely to stream experts on a 32 GB machine and were not tested. The PolyStrata engine, 24.5 GB model, DFlash2, cache, temporary directories and `~/.config/polystrata` / `~/.local/state/polystrata` were removed; Plan A assets were untouched. Raw rows: `results/polystrata-0.1.63-metal-qwen4-ud-iq2_xs-dflash2-128k.tsv`.
 
-## 17. Not tested on this machine
+## 17. Plan B (uncensored) — AtomicChat Qwen4-35B-A3B Uncensored v6 AD-IQ4_XS + Splash 1.9.1 / splash-fast 1.0.0 (2026-12-22)
+
+- Model: <https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF>, `v6` tag (commit `dbc6fe05b1d4f517c2a7f166f092b7ff91c844fd`); an abliteration (scale 1.8) uncensored edit of `Qwen/Qwen4-35B-A3B`, in two `AD-IQ4_XS` GGUF shards: shard 1 is 22,629,933,344 B and shard 2 (PLE n-gram table) is 12,800,286,912 B; full SHA-256 values are in the model directory's `SHA256SUMS`. It is GGUF IQ4_XS, not Plan A's QAT 5.2-bit MLX; this machine validated loading, speed and streaming responses only, not safety, capability or full tool-call regression for this uncensored model.
+- Companions: Inco DFlash2 BF16 safetensors (790,326,328 B, SHA-256 `9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1`), BF16 mmproj (902,822,048 B, not enabled in the test), and the AtomicChat v6 Repair LoRA (GGUF, 4,006,208 B; Splash `--lora` accepts only PEFT, so it was not loaded). Both GGUF shards sit in the same directory.
+- Setup: `--language-only --max-memory 24G --max-context 262144 --kv-format nvfp4 --cached-states exact --persistent-cache`, separate port `18821` and separate temporary caches (8G quota each); Inco DFlash2, 512 output tokens, `temperature=0`. Compared official Splash 1.9.1 (`4250b866`) with splash-fast 1.0.0 (based on 1.8.2); ABBA order `official191 r1 → fast100 r1 → fast100 r2 → official191 r2`, at 8K/32K/64K/128K (prompts 8,333 / 33,002 / 65,920 / 131,659 tokens), 2 cold/hot rounds each.
+
+| Input | Official 1.9.1 cold TTFT / prefill / decode | 1.0.0 cold TTFT / prefill / decode | Official 1.9.1 hot TTFT / decode | 1.0.0 hot TTFT / decode |
+|---|---:|---:|---:|---:|
+| 8K | **19.45 s / 430 tok/s / 50.6** | 22.06 s / 378 / 50.3 | 0.12 s / 56.0 | 0.14 s / 47.5 |
+| 32K | 92.80 s / 364 / 47.3 | 92.26 s / 360 / 44.0 | 0.15 s / 48.0 | 0.15 s / 44.8 |
+| 64K | 190.66 s / 350 / 39.9 | 198.76 s / 333 / 39.1 | 0.24 s / 53.0 | 0.24 s / 37.0 |
+| 128K | **401.73 s / 330 / 36.4** | 417.32 s / 316 / 36.8 | 0.17 s / 41.0 | 0.18 s / 33.8 |
+
+- The official 1.9.1 advantage is most consistent in 8K cold prefill: two-round TTFT was 18.43 / 20.48 s versus 21.47 / 22.66 s for 1.0.0 (median −11.8%, prefill +13.8%). At 128K the median was −3.7%, with rounds 369.11 / 434.35 vs 393.00 / 441.64; 32K/64K were masked by fanless thermal drift (32K 79.16 / 106.44 vs 84.96 / 99.56; 64K 169.66 / 211.65 vs 186.88 / 210.65) and are not reliable version gains.
+- Cold decode is close on both builds. Hot decode medians favor official 1.9.1, but acceptance varied widely from 0.33 to 0.68 and states alternated between `nominal` and `fair`, so this is not evidence of decode acceleration. Memory stayed at `memory_pressure=warning`, system free 13–16%, swap fixed at 436.00M with no extra swapping; thermal moved gradually from `nominal` to `fair`.
+- Restart and 128K near-miss follow-up: the same 131,659-token prompt with only the final question changed, sent after restarting the service. Official 1.9.1 restored `6 restore points / 7464 KV blocks / 2948 MiB` at startup, but the request still reported `KV matched 131,616 tokens past the last state` and `cached_tokens=0`, doing a full prefill (TTFT 430.52 s / decode 30.1). 1.0.0 restored `0 restore points / 0 KV blocks`, reported `nothing matched`, and also did a full prefill (427.88 s / 39.5). Neither had a usable state boundary for this scenario, so this near-miss follow-up is not accelerated; true multi-turn message-boundary prefix reuse remains untested. Raw rows: `results/plan-b-atomicchat-v6-191-abba.tsv`, `results/plan-b-atomicchat-v6-191-restart-128k.tsv`.
+- Verdict: official 1.9.1 brings a measurable prefill update on Plan B, especially at 8K (about −12% cold TTFT), but it is not sufficient on its own to replace Plan A; it supports a next-round candidate evaluation of 1.9.1 on Plan A. Plan B's uncensored GGUF weights differ from Plan A's QAT 5.2-bit in quality and safety properties; keep it as an independent alternative and integration test target, without changing the default runtime.
+
+## 18. Not tested on this machine
 
 These were considered but not benchmarked, so they are not part of the comparison table:
 
-- Unsloth MLX 4-bit: same family as Plan B; not downloaded.
+- Unsloth MLX 4-bit: same family as the legacy Plan B (mlx-community 4-bit); not downloaded.
 - EXL3 2.5 bpw, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
 - llama.cpp + IQ4_XS: a reasonable low-risk baseline, but the tested ISTA IQ3_XXS already showed the Metal attention bottleneck.
 
-## 18. Common lesson
+## 19. Common lesson
 
 
 

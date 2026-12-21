@@ -149,6 +149,21 @@ Verdict: No-Go. 1.9.0 gives no measurable single-request speedup on this M4 Air,
 
 Raw data: `results/plan-a-190-threeway-abba.tsv`
 
+### 3.5 Official 1.9.1 vs 1.0.0 on Plan B (uncensored GGUF), 2026-12-22
+
+Official Splash 1.9.1 (`4250b866`) and Splash-fast 1.0.0 ran ABBA on Plan B (AtomicChat Uncensored v6 AD-IQ4_XS + Inco DFlash2, 256K, 24G, nvfp4, separate temporary caches): 8K/32K/64K/128K, 2 cold/hot rounds each, 512 output, `temperature=0`.
+
+| Input | Official 1.9.1 cold TTFT / prefill / decode | 1.0.0 cold TTFT / prefill / decode | Official 1.9.1 hot TTFT / decode | 1.0.0 hot TTFT / decode |
+|---|---:|---:|---:|---:|
+| 8K | **19.45 s / 430 tok/s / 50.6** | 22.06 s / 378 / 50.3 | 0.12 s / 56.0 | 0.14 s / 47.5 |
+| 32K | 92.80 s / 364 / 47.3 | 92.26 s / 360 / 44.0 | 0.15 s / 48.0 | 0.15 s / 44.8 |
+| 64K | 190.66 s / 350 / 39.9 | 198.76 s / 333 / 39.1 | 0.24 s / 53.0 | 0.24 s / 37.0 |
+| 128K | **401.73 s / 330 / 36.4** | 417.32 s / 316 / 36.8 | 0.17 s / 41.0 | 0.18 s / 33.8 |
+
+- 8K cold prefill is the most consistent gain: two-round TTFT 18.43 / 20.48 s vs 21.47 / 22.66 s (median −11.8%, prefill +13.8%); 128K median is −3.7%, while 32K/64K are inside `nominal → fair` thermal drift and are not reliable version gains. Cold decode is close; hot decode medians favor official 1.9.1, but acceptance and thermal states vary widely.
+- Restart + 128K near-miss follow-up (same prompt, only the final question changed): official 1.9.1 restored `6 restore points / 7464 KV blocks / 2948 MiB` at startup, but the request reported `KV matched 131,616 tokens past the last state`, `cached_tokens=0`, and did a full prefill (430.52 s); 1.0.0 restored 0 points and also did a full prefill (427.88 s). Neither had a usable state boundary here; true multi-turn message-boundary prefix reuse remains untested.
+- This shows a real prefill update from 1.9.1 on Qwen4 GGUF, but Plan A uses QAT MLX weights and a different cache/residency path, so it cannot be extrapolated; 1.9.0 had no measurable single-request gain on Plan A (3.4). Do not switch defaults yet; build a 1.9.1 candidate and retest on Plan A per section 7. Details: [alternatives section 17](alternatives.md); raw rows: `results/plan-b-atomicchat-v6-191-abba.tsv`, `results/plan-b-atomicchat-v6-191-restart-128k.tsv`.
+
 ## 4. Prefix-cache practice
 
 Splash already has `--persistent-cache` and `--cached-states exact`; no code change is needed. With a ~35.8K prompt, a fixed prefix and different suffixes, using an isolated cache:
@@ -221,4 +236,9 @@ Keep Splash-fast only while:
 - tool calls, IAM JSON, Go fixes and real coding tasks pass regression;
 - no new crash or long-context reliability issue appears.
 
-Upstream skipped 1.8.3 and released 1.9.0 on 2026-12-20 (PR #1233 included). The 2026-12-21 three-way comparison (section 3.4) found no measurable difference between official 1.9.0 and Splash-fast at the same thermal state, so Splash-fast no longer meets the "3–5% faster cold TTFT" condition; it stays only because switching rebuilds the 23G cache and lowers resident experts for no speed gain. When the next 1.9.x ships, upgrade the Homebrew build and rerun under `SPLASH_PROFILE=stock`; if official matches or beats Splash-fast, switch back and delete `engines/splash-1.0.0/` and legacy `engines/splash-1.8.2-m4air.*/` rather than stacking more local patches.
+Upstream skipped 1.8.3 and released 1.9.0 on 2026-12-20 (PR #1233 included); the 2026-12-21 three-way comparison (section 3.4) found no measurable single-request gain on Plan A. Official 1.9.1 on 2026-12-22 did show a prefill increment on Plan B (uncensored GGUF, section 3.5: about −12% cold TTFT at 8K and −3.7% at 128K), but it has not been verified on Plan A. Next-stage plan:
+
+1. **Stop stacking local patches on 1.8.2 / 1.0.0**; keep it as Plan A's stable default and fallback.
+2. Use upstream **1.9.1** as the base, retain the M4 profiling hooks, and check still-open validated changes (PR #1308 is still open; PR #1233/#1333 are in 1.9.x); build candidate **`1.9.1-m4air.1`**.
+3. Run same-thermal ABBA on Plan A (32K/64K/128K, 128K context, 24G, nvfp4, RadixArk DFlash2), recording persistent-cache v3 rebuild, non-bit-identical outputs, resident experts, decode and memory pressure; promote only if cold TTFT is stably 3–5% faster with no regression.
+4. If the candidate does not win, keep `1.0.0` daily, use 1.9.1 only for Plan B or fallback tests, and next do focused microbenchmarks (for example choosing MoE prefill `m64/m128` tiles by rows per expert) instead of switching engines again.

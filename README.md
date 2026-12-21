@@ -8,6 +8,8 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 
 **Daily engine is Splash-fast 1.0.0.** Plan A defaults to [`flying1574/splash-fast`](https://github.com/flying1574/splash-fast) release `1.0.0`, the independent-version successor of the legacy `1.8.2-m4air.4` build (same engine code). It is based on upstream Splash 1.8.2 (`dc47951c`) plus the long-context QSA slice of upstream PR #1333: 64-row block-indexer scoring, 12-bit two-pass top-k, PLE scratch reuse. `1.8.2-m4air.3` had already moved 495 MiB of expert staging into resident routed experts (**9,153 → 9,417 / 10,240 slots**) and cut decode cycle time by **−3.01%** versus `1.8.2-m4air.2`. The QSA slice cuts block-indexer time by **21–24%** at 32K–256K history with bit-identical outputs; only 10 layers use QSA, so the estimated end-to-end gain is small (about **−0.6%** cold TTFT at 128K, **−1.1%** at 256K) and decode is unchanged. Legacy `1.8.2-m4air.3` (`SPLASH_PROFILE=m4air3`), `1.8.2-m4air.2` (`m4air2`), `1.8.2-m4air.1` (`m4air1`) and official Homebrew 1.8.2 (`stock`) remain fallbacks. Upstream 1.9.0 (2026-12-20) was tested: an 8K/32K/64K three-way comparison of official 1.9.0, a `1.9.0-m4air.1-rc1` built on it, and `1.8.2-m4air.4` measured 90.0 / 90.5 / 90.2 ms per verify cycle at the same thermal state, with no measurable speedup, a 23G cache rebuild and fewer resident experts, so Plan A has not switched. Details and retirement criteria: [Splash-fast M4 Air runtime](docs/en/splash-fast-m4-air.md). Version map: [VERSIONS](https://github.com/flying1574/splash-fast/blob/main/VERSIONS.md).
 
+**Plan B (uncensored GGUF)** was also prepared and measured: AtomicChat Uncensored v6 AD-IQ4_XS + Inco DFlash2. On 2026-12-22, official Splash 1.9.1 and splash-fast 1.0.0 were compared at 256K, 24G, nvfp4 (8K/32K/64K/128K, ABBA, 2 rounds each, 512 output): official 1.9.1 cold TTFT medians were **19.45 / 92.80 / 190.66 / 401.73 s** and cold decode **50.6 / 47.3 / 39.9 / 36.4 tok/s**; versus 1.0.0, 8K cold TTFT was ~11.8% lower and 128K 3.7% lower, while 32K/64K sat inside fanless thermal drift. After restart, both still did a full prefill for the 128K near-miss follow-up. This is an uncensored GGUF alternative whose quality and safety properties differ from Plan A's QAT 5.2-bit; **it does not change the Plan A default**. Details: [Plan B (alternatives section 17)](docs/en/alternatives.md).
+
 ### Where to start
 - **Deploy the recommended setup:** [Plan A](docs/en/plan-a-qat-splash.md)
 - **Read why the daily engine is Splash-fast:** [Splash-fast 1.0.0 (PR #1233 + `m4air.2` / `m4air.3` sets + PR #1333 QSA slice)](docs/en/splash-fast-m4-air.md)
@@ -29,7 +31,8 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 | Plan | Stack | 8K cold / hot decode | 16K cold / hot decode | Server memory | Verdict |
 |---|---|---|---:|---:|---|
 | **A** | QAT 5.2-bit MLX + Splash 1.8.x / splash-fast 1.0.0 + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | ✅ recommended |
-| B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ slower, removed |
+| Legacy B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ slower, removed |
+| **B (uncensored)** | AtomicChat Uncensored v6 AD-IQ4_XS (GGUF) + official Splash 1.9.1 / splash-fast 1.0.0 + Inco DFlash2 | **50.6 / 56.0** (official 1.9.1) | — (not tested) | 22.7 GiB fixed runtime (24G budget) | ⚠️ 8K cold prefill gains; uncensored GGUF, alternative only, no quality/safety regression |
 | C | ISTA IQ3_XXS + llama.cpp Metal + native MTP | 27.5 / — | 24.7 / — | 17.6 GiB | ⚠️ much lighter, 55–65% of A |
 | G | Sushi 1.9.3 + STQ 3 bpw | 32.3–27.0 / 31.9–24.8 | 21.2 / 24.8 | ~16 GiB footprint | ❌ slower, removed |
 | L1 | Swift MLX 4-bit, converted to BF16 scales/biases | 41.7–37.7 / 41.0–35.4 | 29.7 / — | — | ❌ slower, removed |
@@ -140,7 +143,8 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Splash (upstream) | <https://github.com/incoai/splash> |
 | Splash-fast (Plan A default runtime) | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.0.0> |
 | PolyStrata engine (tested alternative) | <https://github.com/simplexai-labs/PolyStrata> |
-| Plan B model | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
+| Plan B (uncensored) model | <https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF> |
+| Legacy Plan B model (removed) | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
 | Unsloth Qwen4 GGUF UD-Q4_K_M | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |
 | ISTA Qwen4 GSQ-RCO Q3_K / IQ3_XXS / Q8_0 n-gram | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
 | Plan C model / PLE | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |

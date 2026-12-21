@@ -1,0 +1,3 @@
+engine	size_k	kind	prompt_tokens	cached_tokens	completion	ttft_s	prefill_tps	decode_tps	total_s	drafted	accepted	accept_rate	pressure_start	pressure_end	thermal_start	thermal_end
+official191	128	after_restart_nearmiss	131659	0	512	430.52	306	30.1	447.52	886	313	0.353	16	13	nominal	fair
+fast100	128	after_restart_nearmiss	131658	0	512	427.88	308	39.5	440.83	659	370	0.561	15	13	nominal	fair

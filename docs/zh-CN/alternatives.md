@@ -4,7 +4,7 @@
 
 除非特别说明，全部使用 512 输出 token、相同的 24 GiB 服务预算。“运行内存”指服务占用，不是设备存储。以下方案在本机都没有整体超过方案 A；数字保留下来，避免其他人重复踩坑。
 
-## 1. 方案 B：mlx-community 4-bit + Splash + DFlash2
+## 1. 旧方案 B（已删除）：mlx-community 4-bit + Splash + DFlash2
 
 - 模型：<https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit>
 - 引擎：Splash 1.8.0、`nvfp4` KV、RadixArk DFlash2、128K 上下文。
@@ -446,15 +446,33 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 功能范围：只做了 `/health`、`/v1/models`、普通 chat 与 SSE 流式烟测（能输出 reasoning，DFlash2 生效）；因 32K Decode 已足够判定，未继续测 64K/128K，也未跑工具/IAM/Go 完整质量回归。
 - 结论：**No-Go，不替换方案 A**。即使用最小的 2-bit IQ2 模型且 10,240 个专家全部常驻 GPU 内存，M4 Air 上 Decode 仍只有方案 A 的约 55–72%；更大、更高精度的 GGUF（如 UD-Q4_K_XL 36.2GB）在同为 32GB 的机器上更可能触发专家流式读取，未继续测试。PolyStrata 测试引擎、24.5GB 模型、DFlash2、缓存、临时目录与 `~/.config/polystrata` / `~/.local/state/polystrata` 已全部删除，方案 A 资产未改动。原始行：`results/polystrata-0.1.63-metal-qwen4-ud-iq2_xs-dflash2-128k.tsv`。
 
-## 17. 本机未实测
+## 17. 方案 B（无审查版）：AtomicChat Qwen4-35B-A3B Uncensored v6 AD-IQ4_XS + Splash 1.9.1 / splash-fast 1.0.0（2026-12-22）
+
+- 模型：<https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF>，`v6` tag（commit `dbc6fe05b1d4f517c2a7f166f092b7ff91c844fd`）；基于 `Qwen/Qwen4-35B-A3B` 的 abliteration（scale 1.8）无审查编辑，`AD-IQ4_XS` 两片 GGUF：分片 1 为 22,629,933,344 B，分片 2（PLE n-gram 表）为 12,800,286,912 B；完整 SHA-256 见模型目录 `SHA256SUMS`。它是 GGUF IQ4_XS，不是方案 A 的 QAT 5.2-bit MLX；本机只验证了加载、速度与流式响应，未做无审查模型的安全、能力或完整工具调用回归。
+- 配套：Inco DFlash2 BF16 safetensors（790,326,328 B，SHA-256 `9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1`）、BF16 mmproj（902,822,048 B，测试中未启用）、AtomicChat v6 Repair LoRA（GGUF，4,006,208 B；Splash `--lora` 只接受 PEFT，未加载）。目标 GGUF 拆片放在同一目录。
+- 配置：`--language-only --max-memory 24G --max-context 262144 --kv-format nvfp4 --cached-states exact --persistent-cache`，独立端口 `18821` 与独立临时缓存（每版 8G 配额）；Inco DFlash2，512 输出、`temperature=0`。对比对象是官方 Splash 1.9.1（`4250b866`）与 splash-fast 1.0.0（基于 1.8.2）；ABBA 顺序 `official191 r1 → fast100 r1 → fast100 r2 → official191 r2`，8K/32K/64K/128K（prompt 8,333 / 33,002 / 65,920 / 131,659 token）各 2 轮冷/热。
+
+| 输入 | 官方 1.9.1 冷 TTFT / Prefill / Decode | 1.0.0 冷 TTFT / Prefill / Decode | 官方 1.9.1 热 TTFT / Decode | 1.0.0 热 TTFT / Decode |
+|---|---:|---:|---:|---:|
+| 8K | **19.45 s / 430 tok/s / 50.6** | 22.06 s / 378 / 50.3 | 0.12 s / 56.0 | 0.14 s / 47.5 |
+| 32K | 92.80 s / 364 / 47.3 | 92.26 s / 360 / 44.0 | 0.15 s / 48.0 | 0.15 s / 44.8 |
+| 64K | 190.66 s / 350 / 39.9 | 198.76 s / 333 / 39.1 | 0.24 s / 53.0 | 0.24 s / 37.0 |
+| 128K | **401.73 s / 330 / 36.4** | 417.32 s / 316 / 36.8 | 0.17 s / 41.0 | 0.18 s / 33.8 |
+
+- 8K 冷 Prefill 的官方 1.9.1 优势最稳定：两轮 TTFT 为 18.43 / 20.48 s，1.0.0 为 21.47 / 22.66 s（中位数 −11.8%，Prefill +13.8%）。128K 中位数 −3.7%，但两轮分别 369.11 / 434.35 vs 393.00 / 441.64；32K/64K 被无风扇热漂移掩盖（32K 79.16 / 106.44 vs 84.96 / 99.56；64K 169.66 / 211.65 vs 186.88 / 210.65），不能当作稳定版本收益。
+- 冷 Decode 两边接近；热 Decode 中位数官方更高，但两版接受率在 0.33–0.68 大幅波动，且状态交替处于 `nominal`/`fair`，不能据此认定 Decode 加速。内存全程 `memory_pressure=warning`，系统空闲 13–16%，swap 固定 436.00M，无额外换页；热状态逐渐从 `nominal` 进入 `fair`。
+- 重启后的 128K 近失追问：同一 131,659-token prompt 只改最后一句问题，重启服务后发送。官方 1.9.1 启动恢复 `6 restore points / 7464 KV blocks / 2948 MiB`，但请求仍报 `KV matched 131,616 tokens past the last state`、`cached_tokens=0`，做完整 Prefill（TTFT 430.52 s / Decode 30.1）；1.0.0 启动恢复 `0 restore points / 0 KV blocks`、`nothing matched`，也做完整 Prefill（427.88 s / 39.5）。两者在该场景都没有可用的状态边界，不能把近失追问当作已提速；真正的多轮消息边界前缀复用尚未测试。原始行：`results/plan-b-atomicchat-v6-191-abba.tsv`、`results/plan-b-atomicchat-v6-191-restart-128k.tsv`。
+- 结论：官方 1.9.1 是方案 B 上可见的 Prefill 更新，尤其 8K（约 −12% 冷 TTFT），但还不足以单独判定替换方案 A；它支持在 1.9.1 基础上做下一轮方案 A 候选验证。方案 B 的无审查 GGUF 权重与方案 A 的 QAT 5.2-bit 质量/安全属性不同，保留为独立备选与接入测试对象，不改默认运行时。
+
+## 18. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：
 
-- Unsloth MLX 4-bit：与方案 B 同族，没有下载。
+- Unsloth MLX 4-bit：与旧方案 B（mlx-community 4-bit）同族，没有下载。
 - EXL3 2.5 bpw、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
 - llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
 
-## 18. 共同结论
+## 19. 共同结论
 
 
 在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。

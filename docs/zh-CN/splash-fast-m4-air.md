@@ -149,6 +149,21 @@
 
 原始数据：`results/plan-a-190-threeway-abba.tsv`
 
+### 3.5 方案 B（无审查 GGUF）上的官方 1.9.1 vs 1.0.0 对照（2026-12-22）
+
+官方 Splash 1.9.1（`4250b866`）与 Splash-fast 1.0.0 在方案 B（AtomicChat Uncensored v6 AD-IQ4_XS + Inco DFlash2、256K、24G、nvfp4、独立临时缓存）上做 ABBA：8K/32K/64K/128K 各 2 轮冷/热，512 输出、`temperature=0`。
+
+| 输入 | 官方 1.9.1 冷 TTFT / Prefill / Decode | 1.0.0 冷 TTFT / Prefill / Decode | 官方 1.9.1 热 TTFT / Decode | 1.0.0 热 TTFT / Decode |
+|---|---:|---:|---:|---:|
+| 8K | **19.45 s / 430 tok/s / 50.6** | 22.06 s / 378 / 50.3 | 0.12 s / 56.0 | 0.14 s / 47.5 |
+| 32K | 92.80 s / 364 / 47.3 | 92.26 s / 360 / 44.0 | 0.15 s / 48.0 | 0.15 s / 44.8 |
+| 64K | 190.66 s / 350 / 39.9 | 198.76 s / 333 / 39.1 | 0.24 s / 53.0 | 0.24 s / 37.0 |
+| 128K | **401.73 s / 330 / 36.4** | 417.32 s / 316 / 36.8 | 0.17 s / 41.0 | 0.18 s / 33.8 |
+
+- 8K 冷 Prefill 最稳定：两轮 TTFT 为 18.43 / 20.48 s vs 21.47 / 22.66 s（中位数 −11.8%，Prefill +13.8%）；128K 中位数 −3.7%，但 32K/64K 处于 `nominal → fair` 热漂移内，不能当作稳定版本收益。冷 Decode 两边接近；热 Decode 中位数官方更高，但接受率与热状态波动大。
+- 重启后 128K 近失追问（同一 prompt 只改最后问题）：官方 1.9.1 启动恢复了 `6 restore points / 7464 KV blocks / 2948 MiB`，但请求 `KV matched 131,616 tokens past the last state`、`cached_tokens=0`，仍完整 Prefill（430.52 s）；1.0.0 启动恢复 0 个 restore points，也完整 Prefill（427.88 s）。该场景两边都没有可用的 state 边界，真正的多轮消息边界前缀复用尚未测试。
+- 这说明 1.9.1 的 Prefill 更新在 Qwen4 GGUF 上有效，但方案 A 是 QAT MLX 权重与另一条缓存/常驻路径，不能直接外推；1.9.0 在方案 A 的三方测试没有可测收益（3.4）。因此先不直接切默认，按第 7 节在 1.9.1 上构建候选并回到方案 A 实测。详细数据与适用边界见[其他方案第 17 节](alternatives.md)；原始行：`results/plan-b-atomicchat-v6-191-abba.tsv`、`results/plan-b-atomicchat-v6-191-restart-128k.tsv`。
+
 ## 4. Prefix Cache 实践
 
 Splash 已经内置 `--persistent-cache` 和 `--cached-states exact`，不需要改代码。用约 35.8K prompt、固定前缀、只改末尾问题，在独立缓存下实测：
@@ -222,4 +237,9 @@ tar -xzf "/tmp/$DL" -C engines/splash-1.0.0 --strip-components=1
 - 工具调用、IAM JSON、Go 修复和真实 Coding 任务通过回归；
 - 没有比官方 1.8.2 更严重的稳定性问题。
 
-上游跳过 1.8.3，于 2026-12-20 发布 1.9.0（已含 PR #1233）。2026-12-21 的同条件三方对照（第 3.4 节）显示官方 1.9.0 与 Splash-fast 在同热态下没有可测差异，Splash-fast 已不满足"冷 TTFT 稳定快 3–5%"这一条；暂留 Splash-fast 只是因为切换要重建 23G 缓存、常驻专家变少，而速度没有收益。下一个 1.9.x 发布后，升级 Homebrew 官方版并用 `SPLASH_PROFILE=stock` 同条件重测；官方达到或超过 Splash-fast 时，切回官方并删除 `engines/splash-1.0.0/` 与旧版 `engines/splash-1.8.2-m4air.*/`，不要在 Splash-fast 上继续堆叠本地补丁。
+上游跳过 1.8.3，于 2026-12-20 发布 1.9.0（已含 PR #1233），2026-12-21 的三方对照（第 3.4 节）在方案 A 上没有可测的单请求收益。2026-12-22 的官方 1.9.1 在方案 B（无审查 GGUF）上出现可见的 Prefill 增量（3.5，8K 冷 TTFT 约 −12%、128K 约 −3.7%），但尚未在方案 A 验证。下一阶段路线：
+
+1. **停止在 1.8.2 / 1.0.0 上继续堆叠本地补丁**；它继续作为方案 A 的稳定默认和回退。
+2. 以上游 **1.9.1** 为基，保留 M4 测量钩子，并核对仍未合入的已验证改动（PR #1308 目前仍开放；PR #1233/#1333 已在 1.9.x 中），构建候选 **`1.9.1-m4air.1`**。
+3. 在方案 A 上做同热态 ABBA（32K/64K/128K、128K 上下文、24G、nvfp4、RadixArk DFlash2），同时记录持久缓存 v3 重建、输出非逐位一致、常驻专家数、Decode 和内存压力；只有冷 TTFT 稳定快 3–5% 且无回归才转正。
+4. 若候选不赢，保留 `1.0.0` 作为日常，1.9.1 只用于方案 B 或回退测试；随后优先做局部微基准（例如按每专家行数选择 MoE Prefill `m64/m128` tile），而不是再换整套引擎。
