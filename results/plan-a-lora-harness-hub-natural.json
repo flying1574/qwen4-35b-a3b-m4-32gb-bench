@@ -1,0 +1,316 @@
+{
+ "date": "2026-12-19",
+ "engine": "splash-fast 1.8.2-m4air.3",
+ "settings": {
+  "max_context": "128K",
+  "max_memory": "24G",
+  "kv": "nvfp4",
+  "draft": "RadixArk DFlash2",
+  "temperature": 0,
+  "reasoning_effort": "xhigh"
+ },
+ "abba_4k_512out": [
+  {
+   "arm": "base",
+   "ttft": 13.510414083999997,
+   "pref": 349.43414544125244,
+   "dec": 42.62289665289233,
+   "wall": 25.522737042,
+   "log_tok_s": 42.5,
+   "tok_per_cycle": 2.6,
+   "thermal": "nominal"
+  },
+  {
+   "arm": "pi",
+   "ttft": 14.691004250000006,
+   "pref": 321.3531164828298,
+   "dec": 33.42478471941576,
+   "wall": 30.008978749999997,
+   "log_tok_s": 33.4,
+   "tok_per_cycle": 2.6,
+   "thermal": "fair"
+  },
+  {
+   "arm": "omp",
+   "ttft": 20.49048495800001,
+   "pref": 232.40055126859227,
+   "dec": 21.876997885853758,
+   "wall": 43.894061750000006,
+   "log_tok_s": 21.8,
+   "tok_per_cycle": 2.6,
+   "thermal": "fair"
+  },
+  {
+   "arm": "omp",
+   "ttft": 20.592730791000008,
+   "pref": 231.2466495255315,
+   "dec": 25.913653353539907,
+   "wall": 40.35065504100001,
+   "log_tok_s": 25.9,
+   "tok_per_cycle": 2.7,
+   "thermal": "fair"
+  },
+  {
+   "arm": "pi",
+   "ttft": 19.706521250000037,
+   "pref": 239.565367225836,
+   "dec": 24.10971152482942,
+   "wall": 40.942777000000035,
+   "log_tok_s": 24.1,
+   "tok_per_cycle": 2.4,
+   "thermal": "fair"
+  },
+  {
+   "arm": "base",
+   "ttft": 19.508301666000023,
+   "pref": 241.99953849534626,
+   "dec": 28.673193005541435,
+   "wall": 37.36470154099999,
+   "log_tok_s": 28.6,
+   "tok_per_cycle": 2.9,
+   "thermal": "fair"
+  }
+ ],
+ "tasks": {
+  "base_T1_tool": {
+   "usage": {
+    "prompt_tokens": 212,
+    "completion_tokens": 95,
+    "total_tokens": 307,
+    "prompt_tokens_details": {
+     "cached_tokens": 0,
+     "prefix_tokens": 0,
+     "state_source": null,
+     "lost_state": false,
+     "reuse_end": "nothing_matched",
+     "reuse_end_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 32
+    }
+   },
+   "finish_reason": "tool_calls",
+   "content": "I'll list the objects in that bucket with the specified prefix.",
+   "reasoning_chars": 101,
+   "tool_calls": [
+    {
+     "name": "list_s3_objects",
+     "arguments": "{\"bucket\":\"prod-logs\",\"prefix\":\"2026/12/\"}"
+    }
+   ],
+   "sha": "f83fdf743c3c",
+   "wall_s": 2.902545250000003,
+   "ttft_ms": 932.343
+  },
+  "base_T2_gobug": {
+   "usage": {
+    "prompt_tokens": 145,
+    "completion_tokens": 1694,
+    "total_tokens": 1839,
+    "prompt_tokens_details": {
+     "cached_tokens": 0,
+     "prefix_tokens": 0,
+     "state_source": null,
+     "lost_state": false,
+     "reuse_end": "nothing_matched",
+     "reuse_end_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 1406
+    }
+   },
+   "finish_reason": "stop",
+   "content": "**The two bugs:** The `stop` channel is never received in the `select`, so the goroutine can never be shut down and leaks (and the ticker is never stopped, leaking that too — a single-case `select` is also pointless). The purge condition `time.Since(v.expires) > 0` is off by one at the boundary: it keeps items whose expiry instant is exactly *now*, so the check should be `>= 0` (i.e. `now >= expires`).\n\n```go\nfunc (c *Cache) BackgroundPurge(stop <-chan struct{}) {\n\tticker := time.NewTicker(time.Second)\n\tdefer ticker.Stop()\n\n\tfor {\n\t\tselect {\n\t\tcase <-stop:\n\t\t\treturn\n\t\tcase <-ticker.C:\n\t\t\tc.mu.Lock()\n\t\t\tnow := time.Now()\n\t\t\tfor k, v := range c.items {\n\t\t\t\tif !now.Before(v.expires) { // now >= expires => expired\n\t\t\t\t\tdelete(c.items, k)\n\t\t\t\t}\n\t\t\t}\n\t\t\tc.mu.Unlock()\n\t\t}\n\t}\n}\n```\n\nTwo notes: deleting from a map while ranging over it is safe in Go, so that part was fine; and this assumes `expires` is an absolute time — if it instead holds a remaining TTL duration, the comparison flips to `v.expires <= 0`.",
+   "reasoning_chars": 5501,
+   "tool_calls": [],
+   "sha": "95b242aaa91e",
+   "wall_s": 33.08128154100001,
+   "ttft_ms": 726.936
+  },
+  "base_T3_iam": {
+   "usage": {
+    "prompt_tokens": 70,
+    "completion_tokens": 316,
+    "total_tokens": 386,
+    "prompt_tokens_details": {
+     "cached_tokens": 0,
+     "prefix_tokens": 0,
+     "state_source": null,
+     "lost_state": false,
+     "reuse_end": "nothing_matched",
+     "reuse_end_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 197
+    }
+   },
+   "finish_reason": "stop",
+   "content": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": \"s3:GetObject\",\n      \"Resource\": \"arn:aws:s3:::my-bucket/*\"\n    },\n    {\n      \"Effect\": \"Deny\",\n      \"Action\": \"s3:PutObject\",\n      \"Resource\": \"arn:aws:s3:::my-bucket/*\"\n    }\n  ]\n}",
+   "reasoning_chars": 720,
+   "tool_calls": [],
+   "sha": "e7d67eb97588",
+   "wall_s": 5.951796792000039,
+   "ttft_ms": 451.603
+  },
+  "omp_T1_tool": {
+   "usage": {
+    "prompt_tokens": 212,
+    "completion_tokens": 95,
+    "total_tokens": 307,
+    "prompt_tokens_details": {
+     "cached_tokens": 0,
+     "prefix_tokens": 0,
+     "state_source": null,
+     "lost_state": false,
+     "reuse_end": "nothing_matched",
+     "reuse_end_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 32
+    }
+   },
+   "finish_reason": "tool_calls",
+   "content": "I'll list the objects in that bucket with the specified prefix.",
+   "reasoning_chars": 101,
+   "tool_calls": [
+    {
+     "name": "list_s3_objects",
+     "arguments": "{\"bucket\":\"prod-logs\",\"prefix\":\"2026/12/\"}"
+    }
+   ],
+   "sha": "f83fdf743c3c",
+   "wall_s": 3.399779333000197,
+   "ttft_ms": 1150.33
+  },
+  "omp_T2_gobug": {
+   "usage": {
+    "prompt_tokens": 145,
+    "completion_tokens": 1218,
+    "total_tokens": 1363,
+    "prompt_tokens_details": {
+     "cached_tokens": 0,
+     "prefix_tokens": 0,
+     "state_source": null,
+     "lost_state": false,
+     "reuse_end": "nothing_matched",
+     "reuse_end_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 955
+    }
+   },
+   "finish_reason": "stop",
+   "content": "**The two bugs:** The `stop` channel is never selected on (and the ticker is never stopped), so the goroutine can never be shut down and leaks forever. The purge test uses a strict `> 0`, so an entry whose expiry is exactly `now` is treated as still valid — the boundary should be inclusive (`expires <= now`).\n\n```go\nfunc (c *Cache) BackgroundPurge(stop <-chan struct{}) {\n\tticker := time.NewTicker(time.Second)\n\tdefer ticker.Stop()\n\n\tfor {\n\t\tselect {\n\t\tcase <-stop:\n\t\t\treturn\n\t\tcase <-ticker.C:\n\t\t\tnow := time.Now()\n\t\t\tc.mu.Lock()\n\t\t\tfor k, v := range c.items {\n\t\t\t\tif !v.expires.After(now) { // expired: expires <= now\n\t\t\t\t\tdelete(c.items, k)\n\t\t\t\t}\n\t\t\t}\n\t\t\tc.mu.Unlock()\n\t\t}\n\t}\n}\n```\n\nNotes: `defer ticker.Stop()` releases the ticker's underlying resources when the goroutine exits, and taking `now` once per pass keeps the comparison consistent across the whole sweep. Deleting from a map while ranging over it is safe in Go, so that part of the original was fine.",
+   "reasoning_chars": 3696,
+   "tool_calls": [],
+   "sha": "082fedbeff1d",
+   "wall_s": 30.307992999999897,
+   "ttft_ms": 975.73
+  },
+  "omp_T3_iam": {
+   "usage": {
+    "prompt_tokens": 70,
+    "completion_tokens": 297,
+    "total_tokens": 367,
+    "prompt_tokens_details": {
+     "cached_tokens": 0,
+     "prefix_tokens": 0,
+     "state_source": null,
+     "lost_state": false,
+     "reuse_end": "nothing_matched",
+     "reuse_end_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 156
+    }
+   },
+   "finish_reason": "stop",
+   "content": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Sid\": \"AllowReadObjectsOnly\",\n      \"Effect\": \"Allow\",\n      \"Action\": \"s3:GetObject\",\n      \"Resource\": \"arn:aws:s3:::my-bucket/*\"\n    },\n    {\n      \"Sid\": \"DenyWriteObjects\",\n      \"Effect\": \"Deny\",\n      \"Action\": \"s3:PutObject\",\n      \"Resource\": \"arn:aws:s3:::my-bucket/*\"\n    }\n  ]\n}",
+   "reasoning_chars": 519,
+   "tool_calls": [],
+   "sha": "ce8f333732c6",
+   "wall_s": 6.4616418750001685,
+   "ttft_ms": 569.847
+  },
+  "pi_T1_tool": {
+   "usage": {
+    "prompt_tokens": 212,
+    "completion_tokens": 82,
+    "total_tokens": 294,
+    "prompt_tokens_details": {
+     "cached_tokens": 0,
+     "prefix_tokens": 0,
+     "state_source": null,
+     "lost_state": false,
+     "reuse_end": "nothing_matched",
+     "reuse_end_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 32
+    }
+   },
+   "finish_reason": "tool_calls",
+   "content": "",
+   "reasoning_chars": 101,
+   "tool_calls": [
+    {
+     "name": "list_s3_objects",
+     "arguments": "{\"bucket\":\"prod-logs\",\"prefix\":\"2026/12/\"}"
+    }
+   ],
+   "sha": "1146c34f37ef",
+   "wall_s": 2.9845655000000306,
+   "ttft_ms": 1037.2
+  },
+  "pi_T2_gobug": {
+   "usage": {
+    "prompt_tokens": 145,
+    "completion_tokens": 1250,
+    "total_tokens": 1395,
+    "prompt_tokens_details": {
+     "cached_tokens": 0,
+     "prefix_tokens": 0,
+     "state_source": null,
+     "lost_state": false,
+     "reuse_end": "nothing_matched",
+     "reuse_end_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 939
+    }
+   },
+   "finish_reason": "stop",
+   "content": "**The bugs:** The `stop` channel is never received in the `select`, so the goroutine can never be shut down and leaks forever (and the ticker is never `Stop`ped, leaking its underlying timer). The purge test `time.Since(v.expires) > 0` uses a strict comparison, so an entry whose expiry instant is exactly `now` is treated as still valid and survives an extra tick — it should be `>= 0`.\n\n```go\nfunc (c *Cache) BackgroundPurge(stop <-chan struct{}) {\n\tticker := time.NewTicker(time.Second)\n\tdefer ticker.Stop()\n\n\tfor {\n\t\tselect {\n\t\tcase <-stop:\n\t\t\treturn\n\t\tcase <-ticker.C:\n\t\t\tnow := time.Now()\n\t\t\tc.mu.Lock()\n\t\t\tfor k, v := range c.items {\n\t\t\t\tif !now.Before(v.expires) { // now >= expires\n\t\t\t\t\tdelete(c.items, k)\n\t\t\t\t}\n\t\t\t}\n\t\t\tc.mu.Unlock()\n\t\t}\n\t}\n}\n```\n\nTwo notes: hoisting `time.Now()` out of the loop makes the sweep use one consistent timestamp instead of drifting per entry, and deleting from a map while ranging over it is safe in Go, so that part was fine. If your semantics are \"an item is valid *through* its expiry instant,\" then the original `> 0` was correct and you only need the `stop`/`ticker.Stop()` fix.",
+   "reasoning_chars": 3761,
+   "tool_calls": [],
+   "sha": "064eb25768a5",
+   "wall_s": 27.718669417,
+   "ttft_ms": 841.789
+  },
+  "pi_T3_iam": {
+   "usage": {
+    "prompt_tokens": 70,
+    "completion_tokens": 267,
+    "total_tokens": 337,
+    "prompt_tokens_details": {
+     "cached_tokens": 0,
+     "prefix_tokens": 0,
+     "state_source": null,
+     "lost_state": false,
+     "reuse_end": "nothing_matched",
+     "reuse_end_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 148
+    }
+   },
+   "finish_reason": "stop",
+   "content": "{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    {\n      \"Effect\": \"Allow\",\n      \"Action\": \"s3:GetObject\",\n      \"Resource\": \"arn:aws:s3:::my-bucket/*\"\n    },\n    {\n      \"Effect\": \"Deny\",\n      \"Action\": \"s3:PutObject\",\n      \"Resource\": \"arn:aws:s3:::my-bucket/*\"\n    }\n  ]\n}",
+   "reasoning_chars": 539,
+   "tool_calls": [],
+   "sha": "0b8325b393bb",
+   "wall_s": 5.6168560840000055,
+   "ttft_ms": 514.644
+  }
+ }
+}

@@ -196,6 +196,39 @@ Verdict: **No-Go** for this machine. Qwegn CLI, model, draft and cache were remo
 - Cause: Pi-Agent's 310 adapted modules include `mlp.shared_expert.*`; Splash's LoRA path runs adapted shared experts separately on the GPU, which can add work per token. The adapter loaded successfully; this is inference overhead, not a format failure.
 - Verdict: **No-Go** on this 32 GB M4 Air. Adapter, prepared model directory, KV cache and temporary files were removed; Plan A was restored to 256K without LoRA. If Pi-Agent is revisited, use the separate GGUF + llama.cpp route and an independent quality suite, not runtime LoRA on the 256K Plan A configuration.
 
+### 9.1 harness-hub `pi-adapted` / `omp-adapted-xhigh-preview` LoRA (2026-12-19/21, not replacing Plan A)
+
+- Adapters: [`harness-hub/Qwen4-35B-A3B-pi-adapted`](https://huggingface.co/harness-hub/Qwen4-35B-A3B-pi-adapted) and [`harness-hub/Qwen4-35B-A3B-omp-adapted-xhigh-preview`](https://huggingface.co/harness-hub/Qwen4-35B-A3B-omp-adapted-xhigh-preview). Both are 26.26 MB PEFT adapters: rank 32, alpha 64, F32, touching only `q/k/v/o_proj` of the 10 full-attention layers, not the MoE or shared experts. Upstream trained them with AsyncGRPO inside the pi 1.8.0 harness; its BF16 + vLLM evaluation kept accuracy within noise while cutting output tokens by 9–33%.
+- Difference from section 9: Pi-Agent v4.0 adapts 310 modules (shared experts included) and costs a lot per token; these adapters only touch attention and cost much less.
+- Runtime: splash-fast `1.8.2-m4air.3`/`.4` loads them directly with `serve --lora DIR`; the model layout hash in `/status` changes with the adapter, confirming it is applied.
+
+**Round 1 (2026-12-19, `m4air.3`, single API requests, `reasoning_effort=xhigh`, temperature 0)**
+
+| Naturally ending task | No LoRA | `pi-adapted` | `omp-preview` |
+|---|---:|---:|---:|
+| Tool call `list_s3_objects` | 95 tok / 2.9 s | 82 tok / 3.0 s | 95 tok / 3.4 s |
+| Go concurrency bug explain + fix | 1,694 tok / 33.1 s | 1,250 tok / 27.7 s | 1,218 tok / 30.3 s |
+| Least-privilege IAM JSON | 316 tok / 6.0 s | 267 tok / 5.6 s | 297 tok / 6.5 s |
+
+All three arms answered correctly. With fixed 512 output, the 64K comparison at the same `fair` thermal state showed pi prefill/decode about −11%, and omp-preview decode −34% with accepted tokens per verify cycle down from 3.3 to 2.7; 8K/32K were confounded by thermal throttling, so the exact overhead there could not be separated.
+
+**Round 2 (2026-12-21, `m4air.4`, real omp agent tasks)**
+
+omp 19.8.6 in non-interactive mode (isolated profile, `--thinking xhigh`, tools `read,edit,write,bash,grep`) pointed at a separate port 18821; each task ran in a fresh directory, and success meant the fixture's `unittest` passed with the test file unchanged. Three tasks: fix a pagination off-by-one, implement a TTL+LRU cache from its docstring, and write a read-only S3 IAM policy and self-check it. Order `base → pi → pi → base`, a fresh server and cache for every round; 128K, 24G, nvfp4, RadixArk DFlash2; `thermal_state=nominal` throughout.
+
+| Task (mean per round) | No LoRA wall / output tokens | `pi-adapted` wall / output tokens | Change |
+|---|---:|---:|---:|
+| Pagination fix | 32.2 s / 615 | 36.9 s / 842 | +15% / +37% |
+| TTL+LRU cache | 75.5 s / 3,578 | 95.2 s / 5,009 | +26% / +40% |
+| IAM policy | 33.6 s / 1,790 | 22.2 s / 1,021 | −34% / −43% |
+| **Total** | **141.3 s / 5,982** | **154.4 s / 6,872** | **+9% / +15%** |
+
+- Success was 6/6 in both arms; no test file was modified.
+- Output-weighted decode: 56.0 vs 56.1 tok/s; accepted tokens per verify cycle 3.67 vs 3.71. **On omp's short-context (about 5–10K) agent tasks, the pi LoRA had no measurable speed cost.**
+- It did not save tokens either: only the IAM task was shorter. The pi round 2 of the TTL cache produced 6,175 tokens, 60–75% more than the other three rounds (3,497–3,843), the noisiest cell. With 2 rounds per task the per-task direction is unreliable; in total +15% output and +9% wall time.
+
+Verdict: **not replacing the Plan A default**. The upstream "9–33% fewer tokens" came from the pi harness on BF16 weights and did not reproduce on omp tasks with QAT 5.2-bit; the speed cost is negligible at short context, so the adapter is harmless but brings no gain. Both adapters are kept locally in `models/lora/` (outside this repository); raw data: `results/plan-a-lora-harness-hub-ab.tsv`, `results/plan-a-lora-harness-hub-natural.json`, `results/plan-a-lora-pi-omp-ab.tsv`.
+
 ## 10. OXIL 0.1.7 on Plan A's QAT 5.2-bit + RadixArk DFlash2 (tested, No-Go)
 
 - Engine: official OXIL v0.1.7 arm64 release, running against the existing `models/qat-5.2bit` and `models/dflash2-radixark`; no new model download. The Homebrew tap formula checksum was stale, so the release archive was verified against the GitHub Release API digest and the published `.sha256` before installing.

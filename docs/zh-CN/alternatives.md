@@ -196,6 +196,39 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 原因：Pi-Agent 的 310 个适配模块包含 `mlp.shared_expert.*`；Splash 的 LoRA 路径会把适配后的共享专家放到 GPU 单独执行，可能增加每 token 工作量。适配器确实加载成功；这是推理开销，不是格式失败。
 - 结论：**No-Go**。适配器、准备后的模型目录、KV 缓存和临时文件均已删除；方案 A 已恢复为无 LoRA 的 256K 配置。若重新考虑 Pi-Agent，应走独立的 GGUF + llama.cpp 路线和独立质量评测，而不是在 256K 的方案 A 上常驻运行时 LoRA。
 
+### 9.1 harness-hub `pi-adapted` / `omp-adapted-xhigh-preview` LoRA（2026-12-19/21，不替换方案 A）
+
+- 适配器：[`harness-hub/Qwen4-35B-A3B-pi-adapted`](https://huggingface.co/harness-hub/Qwen4-35B-A3B-pi-adapted) 与 [`harness-hub/Qwen4-35B-A3B-omp-adapted-xhigh-preview`](https://huggingface.co/harness-hub/Qwen4-35B-A3B-omp-adapted-xhigh-preview)。两者都是 26.26 MB 的 PEFT 适配器：rank 32、alpha 64、F32，只改 10 个 full-attention 层的 `q/k/v/o_proj`，不碰 MoE 专家和共享专家。官方在 pi 1.8.0 harness 里用 AsyncGRPO 训练；BF16 + vLLM 评测中准确率在噪声内持平，输出 token 少 9%–33%。
+- 与第 9 节的区别：Pi-Agent v4.0 改了 310 个模块（含共享专家），每 token 开销很大；这两个只改 attention，开销小得多。
+- 运行时：splash-fast `1.8.2-m4air.3`/`.4` 的 `serve --lora DIR` 直接加载，`/status` 的模型布局哈希随适配器改变，确认已生效。
+
+**第一轮（2026-12-19，`m4air.3`，单次 API 请求，`reasoning_effort=xhigh`，temperature 0）**
+
+| 自然结束任务 | 无 LoRA | `pi-adapted` | `omp-preview` |
+|---|---:|---:|---:|
+| 工具调用 `list_s3_objects` | 95 tok / 2.9 s | 82 tok / 3.0 s | 95 tok / 3.4 s |
+| Go 并发 bug 解释+修复 | 1,694 tok / 33.1 s | 1,250 tok / 27.7 s | 1,218 tok / 30.3 s |
+| IAM 最小权限 JSON | 316 tok / 6.0 s | 267 tok / 5.6 s | 297 tok / 6.5 s |
+
+三边结果都正确。固定 512 输出时，同热态 `fair` 的 64K 对比 pi Prefill/Decode 约 −11%，omp-preview Decode −34%、每轮验证接受 token 从 3.3 降到 2.7；8K/32K 被热降频干扰，无法拆出准确开销。
+
+**第二轮（2026-12-21，`m4air.4`，真实 omp agent 任务）**
+
+用 omp 19.8.6 非交互模式（隔离 profile、`--thinking xhigh`，工具 `read,edit,write,bash,grep`）连接独立端口 18821，每个任务在新目录跑，成功以 fixture 的 `unittest` 通过且测试文件未被改动为准。三个任务：修分页 off-by-one、按 docstring 实现 TTL+LRU 缓存、按说明写 S3 只读 IAM 策略并自测。顺序 `base → pi → pi → base`，每轮新起服务和新缓存；128K、24G、nvfp4、RadixArk DFlash2；全程 `thermal_state=nominal`。
+
+| 任务（每轮均值） | 无 LoRA 墙钟 / 输出 token | `pi-adapted` 墙钟 / 输出 token | 变化 |
+|---|---:|---:|---:|
+| 分页修复 | 32.2 s / 615 | 36.9 s / 842 | +15% / +37% |
+| TTL+LRU 缓存 | 75.5 s / 3,578 | 95.2 s / 5,009 | +26% / +40% |
+| IAM 策略 | 33.6 s / 1,790 | 22.2 s / 1,021 | −34% / −43% |
+| **合计** | **141.3 s / 5,982** | **154.4 s / 6,872** | **+9% / +15%** |
+
+- 成功率两边都是 6/6，测试文件都没被改。
+- 按输出 token 加权的 Decode：56.0 vs 56.1 tok/s，每轮验证接受 token 3.67 vs 3.71。**在 omp 的短上下文（约 5–10K）agent 任务里，pi LoRA 没有可测的速度开销。**
+- 但它没有省 token：3 个任务里只有 IAM 一项更省；TTL 缓存的 pi 第 2 轮输出 6,175 token，比其他三轮（3,497–3,843）多 60%–75%，是方差最大的一组。每个任务只有 2 轮，单任务方向不可靠；合计 +15% 输出、+9% 墙钟。
+
+结论：**不替换方案 A 默认**。官方"省 9%–33% token"来自 pi harness 与 BF16 权重，在 omp 任务和 QAT 5.2-bit 上没有复现；速度开销在短上下文可以忽略，所以它不是负担，只是没有收益。两个适配器保存在本机 `models/lora/`（在本仓库之外，不随仓库发布），原始数据：`results/plan-a-lora-harness-hub-ab.tsv`、`results/plan-a-lora-harness-hub-natural.json`、`results/plan-a-lora-pi-omp-ab.tsv`。
+
 ## 10. OXIL 0.1.7 加载方案 A 的 QAT 5.2-bit + RadixArk DFlash2（已实测，No-Go）
 
 - 引擎：官方 OXIL v0.1.7 arm64 发布包，直接加载现有 `models/qat-5.2bit` 与 `models/dflash2-radixark`，没有下载新模型。Homebrew tap 公式校验和过期，因此安装前同时核对 GitHub Release API digest 与官方 `.sha256`。

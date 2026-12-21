@@ -1,0 +1,28 @@
+phase	arm	case	prompt_tokens	completion_tokens	reasoning_tokens	ttft_s	prefill_tps	wall_s	decode_tps	log_tok_s	tok_per_cycle	prefill_gpu_s	decode_gpu_s	ex_reads	ex_read_mb	thermal	pressure	finish	sha
+A	base	8K_cold	7916	512	512	20.867	379.3	31.26	49.26			20.794	10.38	568	3437.3	nominal	normal	length	cfcced0430be
+A	base	8K_hot	7916	512	512	0.133	59630.4	11.917	43.45			0.128	11.782	114	2425.4	nominal	normal	length	9f48f94e4537
+A	base	32K_cold	31262	512	512	80.617	387.8	90.86	49.98			80.344	10.211	102	2106.2	nominal	warning	length	996f9415f83d
+A	base	32K_hot	31262	512	512	0.187	166966.6	10.401	50.13			0.181	10.211	55	1873.9	nominal	warning	length	bff4013a9363
+A	base	64K_cold	62447	512	512	171.682	363.7	182.62	46.81			171.213	10.868	80	1906.0	fair	warning	length	1ca10f1d5387
+A	base	64K_hot	62447	512	512	0.139	448874.7	10.849	47.8			0.131	10.707	18	1788.6	fair	warning	length	f1a32bfcd017
+B	base	T1_tool	212	95	32	0.932	227.4	2.903	48.22			0.0	0.0	0	0.0	fair	warning	tool_calls	f83fdf743c3c
+B	base	T2_gobug	145	1694	1406	0.727	199.5	33.081	52.36			0.0	0.0	0	0.0	fair	warning	stop	95b242aaa91e
+B	base	T3_iam	70	316	197	0.452	155.0	5.952	57.45	57.3	3.8	0.0	0.0	0	0.0	fair	warning	stop	e7d67eb97588
+A	pi	8K_cold	7916	512	512	24.318	325.5	36.855	40.84			24.24	12.525	651	3888.3	fair	normal	length	853a1308d10f
+A	pi	8K_hot	7916	512	512	0.158	50021.8	11.641	44.59			0.151	11.48	104	2456.0	fair	warning	length	b3833907bdb1
+A	pi	32K_cold	31262	512	512	92.569	337.7	103.911	45.14			92.27	11.309	137	3189.9	fair	warning	length	04dd139583d9
+A	pi	32K_hot	31262	512	512	0.227	137923.4	10.983	47.6			0.219	10.753	63	2726.1	fair	warning	length	8183a95ebbec
+A	pi	64K_cold	62447	512	512	193.295	323.1	205.655	41.42			192.803	12.295	66	2831.8	fair	warning	length	c9864348cc56
+A	pi	64K_hot	62447	512	512	0.161	387518.2	11.864	43.75			0.152	11.699	37	2766.4	fair	warning	length	aca1e209955e
+B	pi	T1_tool	212	82	32	1.037	204.4	2.985	42.11			0.0	0.0	0	0.0	fair	warning	tool_calls	1146c34f37ef
+B	pi	T2_gobug	145	1250	939	0.842	172.3	27.719	46.51			0.0	0.0	0	0.0	fair	warning	stop	064eb25768a5
+B	pi	T3_iam	70	267	148	0.515	136.0	5.617	52.33	52.2	4.0	0.0	0.0	0	0.0	fair	warning	stop	0b8325b393bb
+A	omp	8K_cold	7997	512	512	24.556	325.7	37.825	38.59			24.5	13.251	719	3863.7	fair	normal	length	3127762546ae
+A	omp	8K_hot	7997	512	512	0.277	28865.8	14.5	36.0			0.271	14.219	139	2836.1	fair	normal	length	bbbf58edbfaf
+A	omp	32K_cold	31578	512	512	102.223	308.9	116.02	37.11			101.939	13.749	121	2905.0	fair	normal	length	1e3433d6850d
+A	omp	32K_hot	31578	512	512	0.284	111069.3	12.212	42.92			0.277	11.923	77	2561.7	fair	normal	length	0fc5ff038ff8
+A	omp	64K_cold	63078	512	512	212.961	296.2	229.564	30.84			212.463	16.515	73	3482.0	fair	warning	length	2364760e1e67
+A	omp	64K_hot	63078	512	512	0.097	647179.5	15.992	32.21			0.086	15.89	58	3158.4	fair	warning	length	b9e3f29cd148
+B	omp	T1_tool	212	95	32	1.15	184.3	3.4	42.23			0.0	0.0	0	0.0	fair	normal	tool_calls	f83fdf743c3c
+B	omp	T2_gobug	145	1218	955	0.976	148.6	30.308	41.52			0.0	0.0	0	0.0	fair	normal	stop	082fedbeff1d
+B	omp	T3_iam	70	297	156	0.57	122.8	6.462	50.41	50.3	4.3	0.0	0.0	0	0.0	fair	normal	stop	ce8f333732c6
