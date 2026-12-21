@@ -52,7 +52,7 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 
 **方案 A 通过 Splash 1.8.1 `--lora` 加载 Pi-Agent v4.0 LoRA** 也测了 256K：PEFT 适配器能载入 QAT 5.2-bit 运行时模型，但 8K 冷 TTFT 从 **23.51s 升到 36.72s**，8K 冷 Decode 从 **47.6 降到 31.2 tok/s**，16K 冷 TTFT 从 **50.82s 升到 101.25s**，50K 工具冷 TTFT 从 **234.36s 升到 316.29s**。工具/IAM/SCP 烟测两边都是 3/4（IAM JSON 两边均失败）；一个代码生成内置检查从 FAIL 变成 PASS。结论：**No-Go**；适配器已删除，方案 A 恢复。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
-**harness-hub `pi-adapted` LoRA**（只改 attention，26 MB）在真实 omp agent 任务上测了（修分页、实现 TTL+LRU 缓存、写 IAM 策略；`base → pi → pi → base`，128K，`m4air.4`）。两边成功率都是 6/6，Decode 56.0 vs 56.1 tok/s，短上下文下没有速度开销；但在 omp 里没有省 token：总输出 **+15%**、墙钟 **+9%**，官方在 pi harness + BF16 上测到的省 9%–33% 没有复现。结论：**不替换默认**，适配器保留在本机。详情：[其他方案 9.1 节](docs/zh-CN/alternatives.md)。
+**harness-hub LoRA**（只改 attention，26 MB）在真实 omp agent 任务上测了两个（修分页、实现 TTL+LRU 缓存、写 IAM 策略；128K，`m4air.4`，ABBA）。`pi-adapted` 没有省 token：总输出 **+15%**、墙钟 **+9%**。`omp-adapted-xhigh-preview` 总输出 **−43%**、墙钟 **−37%**，6/6 通过；64K/128K 长上下文在同热态下冷 TTFT −3% ~ −1%、Decode −4% ~ 0%，needle 检索 8/8 正确。结论：**omp-preview 作为可选开关 `SPLASH_LORA=omp`，默认仍关闭**（每任务只有 2 轮、预览版、开启后需要用独立缓存冷 Prefill 一次）。详情：[其他方案 9.1 节](docs/zh-CN/alternatives.md)。
 
 **OXIL 0.1.7 加载方案 A 现有 QAT 5.2-bit + RadixArk DFlash2**：权重能载入（`qwen4_moe`，DFlash2 开启、MTP 关闭），基础烟测通过；但按 24 GiB 上限运行时，8K–128K 冷 Decode 只有 **24.0 / 20.7 / 19.4 / 18.4 tok/s**，128K 冷 TTFT 为 **761.5s**，触发 `memory_pressure=hard`。2026-12-20 用 **OXIL 0.1.10**（Direct Metal Decode）复测：冷 Decode 提升到 **39.3 / 32.2 / 33.7 / 33.8 tok/s**，128K 冷 TTFT 降到 **669.5s**；但 8K–64K 仍比方案 A 慢 7–21%，128K TTFT 仍慢约 60%，且 24 GiB ceiling 下 64K/128K 被守卫拒绝（`memory ceiling reached (23.14 GiB / 24.00 GiB)`）；默认 26 GiB ceiling 下峰值内存 27.7–28.0 GB 并触发 `memory_pressure=hard`。结论：在这台 32GB M4 Air 上 **No-Go**；OXIL、Homebrew `mlx 0.33.0` 依赖及缓存已清理，方案 A 恢复。详情：[其他方案](docs/zh-CN/alternatives.md)。
 
@@ -102,6 +102,7 @@ SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 
 - 日常 128K：`./scripts/start-plan-a.sh`；默认 `SPLASH_PROFILE=m4air`（splash-fast 发布版），官方 Homebrew 1.8.2 用 `SPLASH_PROFILE=stock`
 - 大上下文临时模式：`./scripts/start-plan-a.sh 256K`；256K 冷 prefill 约 16 分钟，必须依赖前缀缓存。
+- 可选 LoRA：`SPLASH_LORA=omp ./scripts/start-plan-a.sh`（默认关闭；适配器放在 `models/lora/`，启用后使用独立缓存 `cache/splash-lora-*`，见 [其他方案 9.1 节](docs/zh-CN/alternatives.md)）。
 - 停止：`./scripts/start-plan-a.sh stop`
 
 ### 跑基准

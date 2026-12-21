@@ -196,7 +196,7 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 原因：Pi-Agent 的 310 个适配模块包含 `mlp.shared_expert.*`；Splash 的 LoRA 路径会把适配后的共享专家放到 GPU 单独执行，可能增加每 token 工作量。适配器确实加载成功；这是推理开销，不是格式失败。
 - 结论：**No-Go**。适配器、准备后的模型目录、KV 缓存和临时文件均已删除；方案 A 已恢复为无 LoRA 的 256K 配置。若重新考虑 Pi-Agent，应走独立的 GGUF + llama.cpp 路线和独立质量评测，而不是在 256K 的方案 A 上常驻运行时 LoRA。
 
-### 9.1 harness-hub `pi-adapted` / `omp-adapted-xhigh-preview` LoRA（2026-12-19/21，不替换方案 A）
+### 9.1 harness-hub `pi-adapted` / `omp-adapted-xhigh-preview` LoRA（2026-12-19/21；omp-preview 为可选开关，默认不变）
 
 - 适配器：[`harness-hub/Qwen4-35B-A3B-pi-adapted`](https://huggingface.co/harness-hub/Qwen4-35B-A3B-pi-adapted) 与 [`harness-hub/Qwen4-35B-A3B-omp-adapted-xhigh-preview`](https://huggingface.co/harness-hub/Qwen4-35B-A3B-omp-adapted-xhigh-preview)。两者都是 26.26 MB 的 PEFT 适配器：rank 32、alpha 64、F32，只改 10 个 full-attention 层的 `q/k/v/o_proj`，不碰 MoE 专家和共享专家。官方在 pi 1.8.0 harness 里用 AsyncGRPO 训练；BF16 + vLLM 评测中准确率在噪声内持平，输出 token 少 9%–33%。
 - 与第 9 节的区别：Pi-Agent v4.0 改了 310 个模块（含共享专家），每 token 开销很大；这两个只改 attention，开销小得多。
@@ -227,7 +227,46 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 按输出 token 加权的 Decode：56.0 vs 56.1 tok/s，每轮验证接受 token 3.67 vs 3.71。**在 omp 的短上下文（约 5–10K）agent 任务里，pi LoRA 没有可测的速度开销。**
 - 但它没有省 token：3 个任务里只有 IAM 一项更省；TTL 缓存的 pi 第 2 轮输出 6,175 token，比其他三轮（3,497–3,843）多 60%–75%，是方差最大的一组。每个任务只有 2 轮，单任务方向不可靠；合计 +15% 输出、+9% 墙钟。
 
-结论：**不替换方案 A 默认**。官方"省 9%–33% token"来自 pi harness 与 BF16 权重，在 omp 任务和 QAT 5.2-bit 上没有复现；速度开销在短上下文可以忽略，所以它不是负担，只是没有收益。两个适配器保存在本机 `models/lora/`（在本仓库之外，不随仓库发布），原始数据：`results/plan-a-lora-harness-hub-ab.tsv`、`results/plan-a-lora-harness-hub-natural.json`、`results/plan-a-lora-pi-omp-ab.tsv`。
+`pi-adapted` 的结论：**不替换方案 A 默认**。官方"省 9%–33% token"来自 pi harness 与 BF16 权重，在 omp 任务和 QAT 5.2-bit 上没有复现；速度开销在短上下文可以忽略，所以它不是负担，只是没有收益。两个适配器保存在本机 `models/lora/`（在本仓库之外，不随仓库发布），原始数据：`results/plan-a-lora-harness-hub-ab.tsv`、`results/plan-a-lora-harness-hub-natural.json`、`results/plan-a-lora-pi-omp-ab.tsv`。
+
+**第三轮（2026-12-21，`m4air.4`，`omp-adapted-xhigh-preview` 跑真实 omp 任务）**
+
+任务、omp 配置和成功标准与第二轮相同，顺序 `base → omp → omp → base`。无 LoRA 一列合并了本轮和第二轮各 2 轮（配置相同，共 4 轮），用来压低方差。本轮最后两个任务结束时 `thermal_state` 为 `fair`，其余为 `nominal`。
+
+| 任务（每轮均值） | 无 LoRA（4 轮）墙钟 / 输出 token | `omp-preview`（2 轮） | 变化 |
+|---|---:|---:|---:|
+| 分页修复 | 33.9 s / 700 | 32.9 s / 656 | −3% / −6% |
+| TTL+LRU 缓存 | 86.4 s / 4,128 | 42.2 s / 2,076 | −51% / −50% |
+| IAM 策略 | 37.0 s / 1,902 | 24.4 s / 1,076 | −34% / −43% |
+| **合计** | **157.2 s / 6,730** | **99.5 s / 3,808** | **−37% / −43%** |
+
+- 成功 6/6，测试文件都没被改。
+- 按输出 token 加权的 Decode：54.5 vs 56.5 tok/s，每轮验证接受 token 3.57 vs 3.83，短上下文下没有速度开销。
+- 各任务的稳定性：IAM 最稳，omp 两轮 1,301 / 850 都低于无 LoRA 4 轮的最小值 1,776；TTL 缓存的无 LoRA 4 轮在 2,991–6,364 之间，omp 两轮是 3,004 / 1,149；分页没有差别。
+- 只和单次无 LoRA 比：对本轮是墙钟 −43%、token −49%，对第二轮是 −30% / −36%，方向一致。官方预览版在 omp 下宣称省 54%–57% token、36%–52% 墙钟，本机 token 节省低于宣称，墙钟落在区间内。
+
+**第四轮（2026-12-21，`m4air.4`，`omp-preview` 64K/128K 长上下文）**
+
+固定 512 输出，`reasoning_effort=xhigh`，temperature 0，`--max-context 256K`、24G、nvfp4、RadixArk DFlash2；prompt 为 71,555 / 142,876 token 的随机服务日志。每个长度 3 个请求：cold（全新前缀）、hot（同一请求重发）、needle（同前缀换问题，要求取出埋在 25% 和 75% 深度的两个值）。顺序 `base → omp → omp → base`，每轮新起服务和新缓存，每个冷请求前先等 `thermal_state` 回到 `nominal`（最多 7 分钟）。
+
+| 场景 | base | omp-preview（2 轮均值） | 变化 |
+|---|---:|---:|---:|
+| 64K 冷 TTFT / Prefill / Decode | 217.9 s / 328 / 38.9 | 211.8 s / 338 / 39.0 | −2.8% / +3% / +0.3% |
+| 128K 冷 TTFT / Prefill / Decode | 436.5 s / 327 / 42.6 | 433.1 s / 330 / 41.1 | −0.8% / +1% / −3.5% |
+| 64K 热 Decode（起点 `fair`） | 42.4 | 41.8 | −1.4% |
+| 128K 热 Decode（起点 `fair`） | 42.8 | 41.2 | −3.6% |
+| 每轮验证接受 token（冷+热） | 3.27–3.35 | 3.20–3.25 | 基本相同 |
+
+冷请求的 base 列取 base 第 2 轮；热请求只比起点同为 `fair` 的轮次。
+
+- base 第 1 轮是在机器最凉时跑的：冷请求前不用等，64K 冷请求 188.8 s / 47.8 tok/s。其余 3 轮的冷请求前都要等约 30 s 才回到 `nominal`，结束时都升到 `fair`。直接取 4 轮平均，Decode 差距会被放大到 −8% ~ −15%，这部分来自热状态差异，不是 LoRA。
+- 第一轮在 64K 看到的 omp-preview Decode −34% 主要也是热降频：本轮 base 自己从第 1 轮到第 2 轮，64K 冷 Decode 就从 47.8 降到 38.9。
+- needle 8/8 全部答对，LoRA 没有损坏长程检索。
+- 内存：两边 `memory_pressure` 都是 `warning`，swap 都是 650.94M。
+- 128K needle 的 TTFT 为 414–465 s，等于一次冷 Prefill：KV 前缀能对上，但 Splash 只在请求边界保存 state，换问题后接不上。两边相同，不影响对比。
+- 同热态对比每组只有 1–2 个样本，1%–4% 的差距在噪声内。
+
+`omp-preview` 的结论：在 omp 真实任务上省约 43% 输出 token、37% 墙钟，长上下文速度开销在 0–4% 以内，检索不受损。作为**可选开关**提供，默认仍关闭：`SPLASH_LORA=omp ./scripts/start-plan-a.sh`。不设为默认的原因：每个任务只有 2 轮且 TTL 方差大；它是预览版，作者还可能更新；加载 LoRA 后模型布局哈希改变，原前缀缓存不能复用。脚本因此为 LoRA 使用独立缓存目录 `cache/splash-lora-<名称>`，无 LoRA 的缓存保持不动，但开启后第一个长会话需要冷 Prefill（128K 约 7 分钟）。原始数据：`results/plan-a-lora-omp-preview-omp-ab.tsv`、`results/plan-a-lora-omp-preview-long-ab.tsv`。
 
 ## 10. OXIL 0.1.7 加载方案 A 的 QAT 5.2-bit + RadixArk DFlash2（已实测，No-Go）
 

@@ -1,0 +1,13 @@
+arm	round	task	success	tests_untouched	wall_s	requests	output_tokens	input_tokens_sum	cached_tokens_sum	ttft_sum_s	decode_tps_wavg	tok_per_cycle_wavg	omp_rc	thermal_end	mem_end	plan_a_released
+base	1	t1_pagination	1	1	34.2	11	685	23129	17120	37.6	58.6	4.18	0	nominal	warning	True
+base	1	t2_ttlcache	1	1	131.5	7	6364	61473	59712	6.1	51.1	3.22	0	nominal	warning	True
+base	1	t3_iam	1	1	35.9	6	1780	37072	35904	4.4	58.0	3.91	0	nominal	warning	True
+omp	1	t1_pagination	1	1	31.6	4	600	22958	17088	19.7	53.1	3.71	0	nominal	warning	True
+omp	1	t2_ttlcache	1	1	59.7	6	3004	44772	42784	6.8	57.7	3.86	0	nominal	warning	True
+omp	1	t3_iam	1	1	29.9	6	1301	37318	36032	4.9	53.5	3.67	0	nominal	warning	True
+omp	2	t1_pagination	1	1	34.1	4	713	22954	17088	20.1	53.4	3.83	0	nominal	warning	True
+omp	2	t2_ttlcache	1	1	24.7	5	1149	30810	29632	4.3	58.7	3.88	0	nominal	warning	True
+omp	2	t3_iam	1	1	19.0	5	850	30177	29056	4.3	59.1	4.03	0	nominal	warning	True
+base	2	t1_pagination	1	1	36.8	4	885	23753	17856	19.9	54.6	3.61	0	nominal	warning	True
+base	2	t2_ttlcache	1	1	63.1	5	2991	33840	32640	4.3	51.3	3.34	0	fair	warning	True
+base	2	t3_iam	1	1	44.7	5	2251	32741	31616	4.3	56.4	3.79	0	fair	warning	True

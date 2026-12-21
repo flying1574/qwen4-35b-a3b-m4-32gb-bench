@@ -196,7 +196,7 @@ Verdict: **No-Go** for this machine. Qwegn CLI, model, draft and cache were remo
 - Cause: Pi-Agent's 310 adapted modules include `mlp.shared_expert.*`; Splash's LoRA path runs adapted shared experts separately on the GPU, which can add work per token. The adapter loaded successfully; this is inference overhead, not a format failure.
 - Verdict: **No-Go** on this 32 GB M4 Air. Adapter, prepared model directory, KV cache and temporary files were removed; Plan A was restored to 256K without LoRA. If Pi-Agent is revisited, use the separate GGUF + llama.cpp route and an independent quality suite, not runtime LoRA on the 256K Plan A configuration.
 
-### 9.1 harness-hub `pi-adapted` / `omp-adapted-xhigh-preview` LoRA (2026-12-19/21, not replacing Plan A)
+### 9.1 harness-hub `pi-adapted` / `omp-adapted-xhigh-preview` LoRA (2026-12-19/21; omp-preview is an opt-in switch, default unchanged)
 
 - Adapters: [`harness-hub/Qwen4-35B-A3B-pi-adapted`](https://huggingface.co/harness-hub/Qwen4-35B-A3B-pi-adapted) and [`harness-hub/Qwen4-35B-A3B-omp-adapted-xhigh-preview`](https://huggingface.co/harness-hub/Qwen4-35B-A3B-omp-adapted-xhigh-preview). Both are 26.26 MB PEFT adapters: rank 32, alpha 64, F32, touching only `q/k/v/o_proj` of the 10 full-attention layers, not the MoE or shared experts. Upstream trained them with AsyncGRPO inside the pi 1.8.0 harness; its BF16 + vLLM evaluation kept accuracy within noise while cutting output tokens by 9–33%.
 - Difference from section 9: Pi-Agent v4.0 adapts 310 modules (shared experts included) and costs a lot per token; these adapters only touch attention and cost much less.
@@ -227,7 +227,46 @@ omp 19.8.6 in non-interactive mode (isolated profile, `--thinking xhigh`, tools 
 - Output-weighted decode: 56.0 vs 56.1 tok/s; accepted tokens per verify cycle 3.67 vs 3.71. **On omp's short-context (about 5–10K) agent tasks, the pi LoRA had no measurable speed cost.**
 - It did not save tokens either: only the IAM task was shorter. The pi round 2 of the TTL cache produced 6,175 tokens, 60–75% more than the other three rounds (3,497–3,843), the noisiest cell. With 2 rounds per task the per-task direction is unreliable; in total +15% output and +9% wall time.
 
-Verdict: **not replacing the Plan A default**. The upstream "9–33% fewer tokens" came from the pi harness on BF16 weights and did not reproduce on omp tasks with QAT 5.2-bit; the speed cost is negligible at short context, so the adapter is harmless but brings no gain. Both adapters are kept locally in `models/lora/` (outside this repository); raw data: `results/plan-a-lora-harness-hub-ab.tsv`, `results/plan-a-lora-harness-hub-natural.json`, `results/plan-a-lora-pi-omp-ab.tsv`.
+Verdict for `pi-adapted`: **not replacing the Plan A default**. The upstream "9–33% fewer tokens" came from the pi harness on BF16 weights and did not reproduce on omp tasks with QAT 5.2-bit; the speed cost is negligible at short context, so the adapter is harmless but brings no gain. Both adapters are kept locally in `models/lora/` (outside this repository); raw data: `results/plan-a-lora-harness-hub-ab.tsv`, `results/plan-a-lora-harness-hub-natural.json`, `results/plan-a-lora-pi-omp-ab.tsv`.
+
+**Round 3 (2026-12-21, `m4air.4`, `omp-adapted-xhigh-preview` on real omp tasks)**
+
+Same tasks, omp setup and success criterion as round 2; order `base → omp → omp → base`. The no-LoRA column merges the 2 base rounds from this run and the 2 from round 2 (identical configuration, 4 rounds) to reduce variance. The last two tasks of this run ended at `thermal_state=fair`; the rest were `nominal`.
+
+| Task (mean per round) | No LoRA (4 rounds) wall / output tokens | `omp-preview` (2 rounds) | Change |
+|---|---:|---:|---:|
+| Pagination fix | 33.9 s / 700 | 32.9 s / 656 | −3% / −6% |
+| TTL+LRU cache | 86.4 s / 4,128 | 42.2 s / 2,076 | −51% / −50% |
+| IAM policy | 37.0 s / 1,902 | 24.4 s / 1,076 | −34% / −43% |
+| **Total** | **157.2 s / 6,730** | **99.5 s / 3,808** | **−37% / −43%** |
+
+- Success 6/6; no test file was modified.
+- Output-weighted decode: 54.5 vs 56.5 tok/s; accepted tokens per verify cycle 3.57 vs 3.83. No speed cost at short context.
+- Per-task stability: IAM is the clearest — the two omp rounds (1,301 / 850) were both below the smallest of the four base rounds (1,776). TTL cache base rounds spread over 2,991–6,364, omp rounds were 3,004 / 1,149. Pagination showed no difference.
+- Against a single base run: −43% wall / −49% tokens versus this run's base, −30% / −36% versus round 2's base; the direction agrees. Upstream claims 54–57% fewer tokens and 36–52% less wall time under omp for the preview; the token saving here is lower than claimed, the wall-time saving falls within the claimed range.
+
+**Round 4 (2026-12-21, `m4air.4`, `omp-preview` at 64K/128K)**
+
+Fixed 512 output, `reasoning_effort=xhigh`, temperature 0, `--max-context 256K`, 24G, nvfp4, RadixArk DFlash2; prompts are 71,555 / 142,876 tokens of generated service logs. Three requests per size: cold (fresh prefix), hot (same request again) and needle (same prefix, a different question asking for two values planted at 25% and 75% depth). Order `base → omp → omp → base`, a fresh server and cache per round; before each cold request the script waited for `thermal_state` to return to `nominal` (up to 7 minutes).
+
+| Scenario | base | omp-preview (mean of 2) | Change |
+|---|---:|---:|---:|
+| 64K cold TTFT / prefill / decode | 217.9 s / 328 / 38.9 | 211.8 s / 338 / 39.0 | −2.8% / +3% / +0.3% |
+| 128K cold TTFT / prefill / decode | 436.5 s / 327 / 42.6 | 433.1 s / 330 / 41.1 | −0.8% / +1% / −3.5% |
+| 64K hot decode (starting at `fair`) | 42.4 | 41.8 | −1.4% |
+| 128K hot decode (starting at `fair`) | 42.8 | 41.2 | −3.6% |
+| Accepted tokens per verify cycle (cold+hot) | 3.27–3.35 | 3.20–3.25 | about the same |
+
+The cold base column uses base round 2; hot rows compare only rounds that started at `fair`.
+
+- Base round 1 ran with the machine at its coolest: no wait before the cold requests, 64K cold 188.8 s / 47.8 tok/s. The other three rounds each waited about 30 s to get back to `nominal` before the cold requests and ended at `fair`. A plain four-round average inflates the decode gap to −8% to −15%; that part comes from thermal state, not the LoRA.
+- The −34% omp-preview decode seen at 64K in round 1 was mostly thermal throttling too: in this run base itself dropped from 47.8 to 38.9 tok/s at 64K cold between its two rounds.
+- Needle 8/8 correct; the LoRA does not damage long-range retrieval.
+- Memory: `memory_pressure=warning` and swap 650.94M in both arms.
+- 128K needle TTFT was 414–465 s, i.e. a full cold prefill: the KV prefix matched, but Splash only stores state at request boundaries, so a different question cannot resume from it. Both arms paid this equally.
+- Same-thermal comparisons have only 1–2 samples per cell; differences of 1–4% are within noise.
+
+Verdict for `omp-preview`: on real omp tasks it saves about 43% of output tokens and 37% of wall time, the long-context speed cost is within 0–4%, and retrieval is intact. It is offered as an **opt-in switch**, off by default: `SPLASH_LORA=omp ./scripts/start-plan-a.sh`. Reasons it is not the default: only 2 rounds per task with high TTL variance; it is a preview the author may still change; and loading a LoRA changes the model layout hash, so the existing prefix cache cannot be reused. The launcher therefore uses a separate cache directory `cache/splash-lora-<name>` for LoRA runs, leaving the plain cache untouched, but the first long session after enabling it needs a cold prefill (about 7 minutes at 128K). Raw data: `results/plan-a-lora-omp-preview-omp-ab.tsv`, `results/plan-a-lora-omp-preview-long-ab.tsv`.
 
 ## 10. OXIL 0.1.7 on Plan A's QAT 5.2-bit + RadixArk DFlash2 (tested, No-Go)
 

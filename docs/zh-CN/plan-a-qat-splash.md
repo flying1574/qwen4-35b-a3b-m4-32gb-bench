@@ -40,7 +40,7 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
 SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 ```
 
-启动脚本默认 `SPLASH_PROFILE=m4air`（splash-fast 发布版）；回退官方 Homebrew 1.8.2 时使用 `SPLASH_PROFILE=stock ./scripts/start-plan-a.sh 128K`。
+启动脚本默认 `SPLASH_PROFILE=m4air`（splash-fast 发布版）；回退官方 Homebrew 1.8.2 时使用 `SPLASH_PROFILE=stock ./scripts/start-plan-a.sh 128K`。可选运行时 LoRA 用 `SPLASH_LORA=omp`（默认关闭，使用独立缓存目录，见 [其他方案 9.1 节](alternatives.md)）。
 
 等价的核心命令：
 

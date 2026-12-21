@@ -40,7 +40,7 @@ In mainland China, ModelScope mirrors are faster and more stable than direct HF 
 SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 ```
 
-The launcher defaults to `SPLASH_PROFILE=m4air` (splash-fast release); for official Homebrew 1.8.2 use `SPLASH_PROFILE=stock ./scripts/start-plan-a.sh 128K`.
+The launcher defaults to `SPLASH_PROFILE=m4air` (splash-fast release); for official Homebrew 1.8.2 use `SPLASH_PROFILE=stock ./scripts/start-plan-a.sh 128K`. An optional runtime LoRA is enabled with `SPLASH_LORA=omp` (off by default, with its own cache directory; see [alternatives §9.1](alternatives.md)).
 
 Equivalent core command:
 

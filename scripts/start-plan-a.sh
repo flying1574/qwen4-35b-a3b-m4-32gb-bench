@@ -16,6 +16,9 @@
 #   SPLASH_PROFILE=m4air|m4air3|m4air2|m4air1|stock   engine profile (default m4air -> 1.8.2-m4air.4)
 #   SPLASH_ROOT=...              extracted splash-fast runtime directory
 #   SPLASH_BIN=/path/to/splash   explicit launcher override
+#   SPLASH_LORA=omp|pi|/path     optional runtime LoRA, off by default; omp/pi map to
+#                                models/lora/qwen4-omp-adapted-xhigh-preview and models/lora/qwen4-pi-adapted.
+#                                With a LoRA the default cache moves to cache/splash-lora-<name>.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -28,7 +31,25 @@ MODEL_ID=${MODEL_ID:-local/qwen4-qat-5.2}
 SERVED=${SERVED:-qwen4}
 MODEL_DIR=${MODEL_DIR:-$ROOT/models/qat-5.2bit}
 DRAFT_DIR=${DRAFT_DIR:-$ROOT/models/dflash2-radixark}
-CACHE_DIR=${CACHE_DIR:-$ROOT/cache/splash}
+# Optional LoRA. It changes the model layout hash, so the plain prefix cache cannot be reused;
+# a separate default cache directory keeps the two from evicting each other under one quota.
+SPLASH_LORA=${SPLASH_LORA:-}
+LORA_DIR=""
+case "$SPLASH_LORA" in
+  ""|off|none) SPLASH_LORA="" ;;
+  omp) LORA_DIR="$ROOT/models/lora/qwen4-omp-adapted-xhigh-preview" ;;
+  pi) LORA_DIR="$ROOT/models/lora/qwen4-pi-adapted" ;;
+  *) LORA_DIR="$SPLASH_LORA" ;;
+esac
+DEFAULT_CACHE_DIR="$ROOT/cache/splash"
+if [ -n "$LORA_DIR" ]; then
+  if [ ! -f "$LORA_DIR/adapter_config.json" ] || [ ! -f "$LORA_DIR/adapter_model.safetensors" ]; then
+    echo "SPLASH_LORA=$SPLASH_LORA is not a PEFT adapter directory (needs adapter_config.json and adapter_model.safetensors): $LORA_DIR"
+    exit 2
+  fi
+  DEFAULT_CACHE_DIR="$ROOT/cache/splash-lora-$(basename "$LORA_DIR")"
+fi
+CACHE_DIR=${CACHE_DIR:-$DEFAULT_CACHE_DIR}
 CACHE_QUOTA=${CACHE_QUOTA:-24G}
 KV=${KV:-nvfp4}
 
@@ -61,6 +82,7 @@ Usage:
 Environment: BIND PORT MEM MODEL_ID SERVED MODEL_DIR DRAFT_DIR CACHE_DIR KV
              SPLASH_PROFILE=m4air|m4air3|m4air2|m4air1|stock  SPLASH_ROOT  SPLASH_BIN
              SPLASH_API_KEY (optional Bearer auth)
+             SPLASH_LORA=omp|pi|/path (optional LoRA, off by default)
 EOF
 }
 
@@ -106,6 +128,7 @@ if [ "$PRINT" = 1 ]; then
   echo "DRAFT_DIR=$DRAFT_DIR"
   echo "KV=$KV CACHE_DIR=$CACHE_DIR CACHE_QUOTA=$CACHE_QUOTA"
   echo "SPLASH_PROFILE=$SPLASH_PROFILE SPLASH_ROOT=$SPLASH_ROOT SPLASH_BIN=${SPLASH_BIN:-}"
+  echo "LORA=${LORA_DIR:-off}"
   [ -n "${SPLASH_API_KEY:-}" ] && echo "AUTH=enabled" || echo "AUTH=disabled"
   exit 0
 fi
@@ -135,6 +158,9 @@ echo "[start] $(date '+%F %T') context=$CTX bind=$BIND:$PORT mem=$MEM log=$LOG"
 if [ "$CTX" != "128K" ]; then
   echo "[note] Large-context mode. Cold prefill at 256K is ~16 minutes; keep prefixes stable and close memory-heavy apps."
 fi
+if [ -n "$LORA_DIR" ]; then
+  echo "[lora] $LORA_DIR (cache: $CACHE_DIR; the first long session needs a cold prefill)"
+fi
 
 ARGS=(
   --model "$MODEL_ID"
@@ -154,6 +180,7 @@ ARGS=(
   --served-model-name "$SERVED"
   --announce-served-name
 )
+if [ -n "$LORA_DIR" ]; then ARGS+=(--lora "$LORA_DIR"); fi
 
 "${SPLASH_CMD[@]}" serve "${ARGS[@]}" >"$LOG" 2>&1 &
 SPID=$!
@@ -181,6 +208,7 @@ echo
 echo "================ ready ================"
 echo "model:  $MODEL_ID (API: $SERVED)"
 echo "ctx:    $CTX    KV: $KV    mem: $MEM"
+echo "lora:   ${LORA_DIR:-off}"
 echo "local:  http://127.0.0.1:$PORT"
 echo "openai: http://127.0.0.1:$PORT/v1"
 if [ -n "${SPLASH_API_KEY:-}" ]; then echo "auth:   enabled (Authorization: Bearer ...)"; else echo "auth:   disabled"; fi
