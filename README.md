@@ -6,13 +6,13 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 
 **TL;DR — Plan A wins.** Splash 1.8.x + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV. Across 1.8.0/1.8.1/1.8.2 runs: **8K cold decode 39.8–51.1 tok/s, 16K 37.3–47.4 tok/s** (512 output). In the latest Splash 1.8.2 3-round retest (256K manual mode, thermal `fair` from 16K onward): 8K cold **22.3 s TTFT / 49.6 tok/s**, 16K **53.4 s / 45.7 tok/s**, 32K **121.7 s / 34.7 tok/s**, 64K **259.9 s / 36.7 tok/s**. Every alternative tested on this machine was slower.
 
-**Daily engine is Splash-fast 1.0.0.** Plan A defaults to [`flying1574/splash-fast`](https://github.com/flying1574/splash-fast) release `1.0.0`, the independent-version successor of the legacy `1.8.2-m4air.4` build (same engine code). It is based on upstream Splash 1.8.2 (`dc47951c`) plus the long-context QSA slice of upstream PR #1333: 64-row block-indexer scoring, 12-bit two-pass top-k, PLE scratch reuse. `1.8.2-m4air.3` had already moved 495 MiB of expert staging into resident routed experts (**9,153 → 9,417 / 10,240 slots**) and cut decode cycle time by **−3.01%** versus `1.8.2-m4air.2`. The QSA slice cuts block-indexer time by **21–24%** at 32K–256K history with bit-identical outputs; only 10 layers use QSA, so the estimated end-to-end gain is small (about **−0.6%** cold TTFT at 128K, **−1.1%** at 256K) and decode is unchanged. Legacy `1.8.2-m4air.3` (`SPLASH_PROFILE=m4air3`), `1.8.2-m4air.2` (`m4air2`), `1.8.2-m4air.1` (`m4air1`) and official Homebrew 1.8.2 (`stock`) remain fallbacks. Upstream 1.9.0 (2026-12-20) was tested: an 8K/32K/64K three-way comparison of official 1.9.0, a `1.9.0-m4air.1-rc1` built on it, and `1.8.2-m4air.4` measured 90.0 / 90.5 / 90.2 ms per verify cycle at the same thermal state, with no measurable speedup, a 23G cache rebuild and fewer resident experts, so Plan A has not switched. Details and retirement criteria: [Splash-fast M4 Air runtime](docs/en/splash-fast-m4-air.md). Version map: [VERSIONS](https://github.com/flying1574/splash-fast/blob/main/VERSIONS.md).
+**Daily engine is Splash-fast 1.0.1.** Plan A defaults to [`flying1574/splash-fast`](https://github.com/flying1574/splash-fast) release `1.0.1`, an independent version mapped to upstream Splash 1.9.1 (`4250b866`) plus default-off M4 measurement hooks (PR #1308 removed). Versus `1.0.0`, upstream 1.9.1 prefill/prefix changes cut Plan A cold TTFT medians at 8K/32K/64K/128K by about **12.9% / 10.2% / 8.9% / 7.2%**; against official 1.9.1 in a 128K three-round matched-thermal ABBA it is equivalent (cold TTFT 400.38 vs 410.69 s, cold decode 35.3 vs 36.3 tok/s, cold acceptance 0.369 vs 0.363), with no independent gain. Costs: persistent cache format v3 needs a rebuild; outputs are not bit-identical to 1.8.2; resident routed experts 9,300 vs 9,368 / 10,240. This round measured speed only; the 4 functional smoke checks and output-quality regression were not rerun. `SPLASH_PROFILE=m4air100` falls back to `1.0.0`; `m4air3/.2/.1` and official Homebrew 1.8.2 (`stock`) remain. Details: [Splash-fast M4 Air runtime](docs/en/splash-fast-m4-air.md). Version map: [VERSIONS](https://github.com/flying1574/splash-fast/blob/main/VERSIONS.md).
 
 **Plan B (uncensored GGUF)** was also prepared and measured: AtomicChat Uncensored v6 AD-IQ4_XS + Inco DFlash2. On 2026-12-22, official Splash 1.9.1 and splash-fast 1.0.0 were compared at 256K, 24G, nvfp4 (8K/32K/64K/128K, ABBA, 2 rounds each, 512 output): official 1.9.1 cold TTFT medians were **19.45 / 92.80 / 190.66 / 401.73 s** and cold decode **50.6 / 47.3 / 39.9 / 36.4 tok/s**; versus 1.0.0, 8K cold TTFT was ~11.8% lower and 128K 3.7% lower, while 32K/64K sat inside fanless thermal drift. After restart, both still did a full prefill for the 128K near-miss follow-up. This is an uncensored GGUF alternative whose quality and safety properties differ from Plan A's QAT 5.2-bit; **it does not change the Plan A default**. Details: [Plan B (alternatives section 17)](docs/en/alternatives.md).
 
 ### Where to start
 - **Deploy the recommended setup:** [Plan A](docs/en/plan-a-qat-splash.md)
-- **Read why the daily engine is Splash-fast:** [Splash-fast 1.0.0 (PR #1233 + `m4air.2` / `m4air.3` sets + PR #1333 QSA slice)](docs/en/splash-fast-m4-air.md)
+- **Read why the daily engine is Splash-fast:** [Splash-fast 1.0.1 (mapped to upstream 1.9.1 + M4 hooks; 1.0.0 fallback)](docs/en/splash-fast-m4-air.md)
 - **See why it wins:** [At a glance](#at-a-glance) and [Why Plan A](#why-plan-a)
 - **Compare the dead ends:** [Alternatives](docs/en/alternatives.md)
 - **Read the Strata (Mac Metal) test:** [loads, but 8K stalls — No-Go](docs/en/alternatives.md)
@@ -30,7 +30,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 
 | Plan | Stack | 8K cold / hot decode | 16K cold / hot decode | Server memory | Verdict |
 |---|---|---|---:|---:|---|
-| **A** | QAT 5.2-bit MLX + Splash 1.8.x / splash-fast 1.0.0 + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | ✅ recommended |
+| **A** | QAT 5.2-bit MLX + Splash 1.9.1 / splash-fast 1.0.1 (1.8.x / 1.0.0 fallback) + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | ✅ recommended |
 | Legacy B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ slower, removed |
 | **B (uncensored)** | AtomicChat Uncensored v6 AD-IQ4_XS (GGUF) + official Splash 1.9.1 / splash-fast 1.0.0 + Inco DFlash2 | **50.6 / 56.0** (official 1.9.1) | — (not tested) | 22.7 GiB fixed runtime (24G budget) | ⚠️ 8K cold prefill gains; uncensored GGUF, alternative only, no quality/safety regression |
 | C | ISTA IQ3_XXS + llama.cpp Metal + native MTP | 27.5 / — | 24.7 / — | 17.6 GiB | ⚠️ much lighter, 55–65% of A |
@@ -83,13 +83,13 @@ A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3
 git clone https://github.com/YOUR_GITHUB_NAME/qwen4-35b-a3b-m4-32gb-bench.git
 cd qwen4-35b-a3b-m4-32gb-bench
 
-# Plan A default runtime: splash-fast 1.0.0
-DL=splash-1.0.0-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.0.0
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.0.0/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.0.0/$DL.sha256"
+# Plan A default runtime: splash-fast 1.0.1 (mapped to upstream 1.9.1 + M4 hooks)
+DL=splash-1.0.1-arm64-macos26.tar.gz
+mkdir -p engines/splash-1.0.1
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.0.1/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.0.1/$DL.sha256"
 test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
-tar -xzf "/tmp/$DL" -C engines/splash-1.0.0 --strip-components=1
+tar -xzf "/tmp/$DL" -C engines/splash-1.0.1 --strip-components=1
 # Optional official fallback: brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
 
@@ -103,7 +103,7 @@ SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 
 Then point any OpenAI-compatible client at `http://127.0.0.1:18800/v1` with model name `qwen4`.
 
-- Daily context: **128K** (`./scripts/start-plan-a.sh`); default engine is `SPLASH_PROFILE=m4air` (splash-fast release). Use `SPLASH_PROFILE=stock` for official Homebrew 1.8.2.
+- Daily 128K: `./scripts/start-plan-a.sh`; default `SPLASH_PROFILE=m4air` (Splash-fast 1.0.1), `1.0.0` fallback via `SPLASH_PROFILE=m4air100`, official Homebrew 1.8.2 via `SPLASH_PROFILE=stock`. Note: 1.0.1 uses persistent cache format v3, so the old v2 cache needs one rebuild.
 - Large-context mode: `./scripts/start-plan-a.sh 256K`; 256K cold prefill is ~16 minutes, so prefix caching matters.
 - Optional LoRA: `SPLASH_LORA=omp ./scripts/start-plan-a.sh` (off by default; adapters go in `models/lora/`, and LoRA runs use a separate cache `cache/splash-lora-*`; see [alternatives §9.1](docs/en/alternatives.md)).
 - Stop: `./scripts/start-plan-a.sh stop`.
@@ -141,7 +141,7 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Plan A model | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | DFlash2 draft (RadixArk) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | Splash (upstream) | <https://github.com/incoai/splash> |
-| Splash-fast (Plan A default runtime) | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.0.0> |
+| Splash-fast (Plan A default runtime) | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.0.1> |
 | PolyStrata engine (tested alternative) | <https://github.com/simplexai-labs/PolyStrata> |
 | Plan B (uncensored) model | <https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF> |
 | Legacy Plan B model (removed) | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |

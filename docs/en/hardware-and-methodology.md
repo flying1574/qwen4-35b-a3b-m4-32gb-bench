@@ -27,7 +27,7 @@ Metal’s practical working-set ceiling on this machine is about 24 GiB; passing
 
 | Component | Version |
 |---|---|
-| Engine | Splash-fast `1.0.0` (independent release; same engine code as legacy `1.8.2-m4air.4`: Splash 1.8.2 + PR #1333 QSA slice: 64-row block-indexer scoring, 12-bit two-pass top-k, PLE scratch reuse; legacy `m4air3`/`m4air2`/`m4air1`/`stock` via `SPLASH_PROFILE`) |
+| Engine | Splash-fast `1.0.1` (independent version mapped to upstream Splash 1.9.1 + default-off M4 measurement hooks, no PR #1308; persistent cache format v3; `1.0.0` fallback via `SPLASH_PROFILE=m4air100`, plus legacy `m4air3`/`m4air2`/`m4air1`/`stock`) |
 | Plan A model | QAT 5.2-bit MLX, 34.5 GiB of weights |
 | Draft | RadixArk DFlash2, 753 MiB |
 | KV cache | `nvfp4` (the 4-bit KV Qwen4 was trained with) |

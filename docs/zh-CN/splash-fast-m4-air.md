@@ -4,15 +4,15 @@
 
 ## 1. 它是什么
 
-**Splash-fast** 是基于 [incoai/splash](https://github.com/incoai/splash) 1.8.2 派生、独立版本化维护的运行时（不是上游官方构建）：
+**Splash-fast** 是独立版本化维护的运行时（不是上游官方构建）：
 
 - 仓库：<https://github.com/flying1574/splash-fast>
-- 长期分支：`main` / `m4-air-qwen4`（另保留 `m4-air-qwen4-1.9` 作为 1.9.0 实验分支）
-- 当前发布：`1.0.0`（独立版本号；与旧版 `1.8.2-m4air.4` 引擎代码相同；旧版 `1.8.2-m4air.3`、`.2`、`.1` 保留作回退）
-- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.0.0>
-- 归档：`splash-1.0.0-arm64-macos26.tar.gz`
-- SHA-256：`bbcd8aa73a5a8494373f1c56e77538a5385eca5ce9b2daa6ea83bd9ec8897943`
-- Commit：`1ad25e23a4368204ba8f281e2e0e4baf27450433`
+- 长期分支：`main` / `m4-air-qwen4`（`m4-air-qwen4-1.9.1` 为 1.9.1 候选构建分支；`m4-air-qwen4-1.9` 保留 1.9.0 实验）
+- 当前发布：`1.0.1`（独立版本号，对应上游 Splash 1.9.1；引擎 = 官方 1.9.1 + 默认关闭的 M4 测量钩子，PR #1308 已移除；`1.0.0` 保留作回退）
+- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.0.1>
+- 归档：`splash-1.0.1-arm64-macos26.tar.gz`
+- SHA-256：`5887d23d7d061583cb567b552cd66d9d8e90ab449ddf8b6646b34016981ee3de`
+- Commit：`c4bfd343885eae8706440aeaa1c071005ab63e1d`
 - 版本映射：<https://github.com/flying1574/splash-fast/blob/main/VERSIONS.zh-CN.md>
 
 以下改动曾以旧标签 `1.8.2-m4air.1`–`.4` 发布，全部包含在 `1.0.0` 中（引擎代码未变）：
@@ -164,6 +164,13 @@
 - 重启后 128K 近失追问（同一 prompt 只改最后问题）：官方 1.9.1 启动恢复了 `6 restore points / 7464 KV blocks / 2948 MiB`，但请求 `KV matched 131,616 tokens past the last state`、`cached_tokens=0`，仍完整 Prefill（430.52 s）；1.0.0 启动恢复 0 个 restore points，也完整 Prefill（427.88 s）。该场景两边都没有可用的 state 边界，真正的多轮消息边界前缀复用尚未测试。
 - 这说明 1.9.1 的 Prefill 更新在 Qwen4 GGUF 上有效，但方案 A 是 QAT MLX 权重与另一条缓存/常驻路径，不能直接外推；1.9.0 在方案 A 的三方测试没有可测收益（3.4）。因此先不直接切默认，按第 7 节在 1.9.1 上构建候选并回到方案 A 实测。详细数据与适用边界见[其他方案第 17 节](alternatives.md)；原始行：`results/plan-b-atomicchat-v6-191-abba.tsv`、`results/plan-b-atomicchat-v6-191-restart-128k.tsv`。
 
+### 3.6 官方 1.9.1 在方案 A 的候选验证与 1.0.1 转正（2026-12-22）
+
+1. **`1.9.1-m4air.1-rc1`（官方 1.9.1 + PR #1308 + M4 钩子）vs `1.0.0`**：方案 A 配置（QAT 5.2-bit + RadixArk DFlash2 + NFVP4、256K 手动上限、24G、8K/32K/64K/128K，各 2 轮冷/热，ABBA）。冷 TTFT 中位数：候选 **20.38 / 88.59 / 184.93 / 386.74 s** vs `1.0.0` 23.39 / 98.68 / 203.09 / 416.69 s（**−12.9% / −10.2% / −8.9% / −7.2%**）；冷 Prefill：410 / 375.5 / 358 / 340.5 vs 357 / 335 / 324.5 / 316 tok/s。8K 冷 Decode 42.5 vs 51.7 tok/s（接受率 0.343 vs 0.491），32K/64K/128K 冷 Decode 接近（42.0 / 41.1 / 36.9 vs 40.3 / 41.5 / 36.8）。原始：`results/plan-a-191-cand-vs-100-abba.tsv`。
+2. **rc1 vs 官方 1.9.1**：同配置 ABBA（8/32/64/128，各 2 轮）。候选冷 TTFT 中位数 21.81 / 89.03 / 181.62 / 381.94 s vs 官方 21.59 / 87.23 / 181.22 / 374.83 s（候选 +1.0% / +2.1% / +0.2% / +1.9%，均在无风扇热漂移内）；冷 Prefill 候选低 1.2–2.9%；128K 冷 Decode 37.1 vs 44.8 tok/s、接受率 0.357 vs 0.456。结论：#1308 在方案 A 没有 Prefill 增益，Decode/接受率反而偏低。原始：`results/plan-a-191-official-vs-cand-abba.tsv`。
+3. **rc2（移除 #1308，仅官方 1.9.1 + M4 钩子）vs 官方 1.9.1**：128K 三轮对称 ABBA（顺序 official r1 → rc2 r1 → rc2 r2 → official r2 → official r3 → rc2 r3），12 个请求全部成功。冷 TTFT 中位数 **400.38 vs 410.69 s（−2.5%）**，冷 Prefill 329 vs 321 tok/s，冷 Decode **35.3 vs 36.3 tok/s**，冷接受率 **0.369 vs 0.363**；差异在无风扇热漂移/接受率波动内，没有独立增益。热 Decode 中位数 33.9 vs 42.0 tok/s，但官方三轮为 46.0 / 34.5 / 42.0，波动大。swap 全程 428 MB；常驻路由专家 9,300 / 10,240。原始：`results/plan-a-191-rc2-128k-3r.tsv`。
+4. **转正为 `1.0.1`**：rc2 于 2026-12-22 转正并定档独立版本 `1.0.1`（上游 1.9.1 + M4 钩子，不含 #1308）。相对 `1.0.0` 的 Prefill 提升来自上游 1.9.1；相对官方 1.9.1 基本等价。代价：持久缓存格式 v3，旧 v2 缓存需重建；常驻路由专家 9,300 vs 9,368；输出不与 1.8.2 逐位一致。`1.0.0` 保留为 `SPLASH_PROFILE=m4air100` 回退。本轮只测速度/接受率，未重跑 4 项功能烟测与输出质量回归。
+
 ## 4. Prefix Cache 实践
 
 Splash 已经内置 `--persistent-cache` 和 `--cached-states exact`，不需要改代码。用约 35.8K prompt、固定前缀、只改末尾问题，在独立缓存下实测：
@@ -201,10 +208,11 @@ ABBA 实测（8K/32K，各 2 轮冷/热）与 `--activations bf16` 无系统性�
 在本机 `localai` 目录：
 
 ```bash
-# 默认：1.0.0（与 1.8.2-m4air.4 引擎代码相同：1.8.2-m4air.3 + PR #1333 QSA 切片）
+# 默认：1.0.1（对应上游 1.9.1 + M4 测量钩子；旧 23-25G v2 缓存不兼容，首次长会话需重建）
 ./scripts/start-A.sh
 
-# 回退 1.8.2-m4air.3、1.8.2-m4air.2 或 1.8.2-m4air.1
+# 回退 1.0.0（旧 1.8.2 基线）以及更早的 1.8.2-m4air.3/.2/.1
+SPLASH_PROFILE=m4air100 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air3 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air2 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air1 ./scripts/start-A.sh
@@ -216,15 +224,15 @@ SPLASH_PROFILE=stock ./scripts/start-A.sh
 ./scripts/start-A.sh --print-config
 ```
 
-公开仓库的 `scripts/start-plan-a.sh` 支持同样的五个 profile（`m4air`、`m4air3`、`m4air2`、`m4air1`、`stock`）；先下载并解压 release 到 `engines/splash-1.0.0/`：
+公开仓库的 `scripts/start-plan-a.sh` 支持同样的 profile（`m4air`、`m4air100`、`m4air3`、`m4air2`、`m4air1`、`stock`）；先下载并解压 release 到 `engines/splash-1.0.1/`：
 
 ```bash
-DL=splash-1.0.0-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.0.0
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.0.0/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.0.0/$DL.sha256"
+DL=splash-1.0.1-arm64-macos26.tar.gz
+mkdir -p engines/splash-1.0.1
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.0.1/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.0.1/$DL.sha256"
 test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
-tar -xzf "/tmp/$DL" -C engines/splash-1.0.0 --strip-components=1
+tar -xzf "/tmp/$DL" -C engines/splash-1.0.1 --strip-components=1
 ```
 
 
@@ -237,9 +245,9 @@ tar -xzf "/tmp/$DL" -C engines/splash-1.0.0 --strip-components=1
 - 工具调用、IAM JSON、Go 修复和真实 Coding 任务通过回归；
 - 没有比官方 1.8.2 更严重的稳定性问题。
 
-上游跳过 1.8.3，于 2026-12-20 发布 1.9.0（已含 PR #1233），2026-12-21 的三方对照（第 3.4 节）在方案 A 上没有可测的单请求收益。2026-12-22 的官方 1.9.1 在方案 B（无审查 GGUF）上出现可见的 Prefill 增量（3.5，8K 冷 TTFT 约 −12%、128K 约 −3.7%），但尚未在方案 A 验证。下一阶段路线：
+2026-12-22 的方案 A 验证（第 3.6 节）已完成：1.9.1 候选相对 `1.0.0` 在 64K/128K 冷 TTFT 约 −8.9% / −7.2%，但相对官方 1.9.1 没有独立增益；移除 PR #1308 后以 **`1.0.1`** 转正。后续规则：
 
-1. **停止在 1.8.2 / 1.0.0 上继续堆叠本地补丁**；它继续作为方案 A 的稳定默认和回退。
-2. 以上游 **1.9.1** 为基，保留 M4 测量钩子，并核对仍未合入的已验证改动（PR #1308 目前仍开放；PR #1233/#1333 已在 1.9.x 中），构建候选 **`1.9.1-m4air.1`**。
-3. 在方案 A 上做同热态 ABBA（32K/64K/128K、128K 上下文、24G、nvfp4、RadixArk DFlash2），同时记录持久缓存 v3 重建、输出非逐位一致、常驻专家数、Decode 和内存压力；只有冷 TTFT 稳定快 3–5% 且无回归才转正。
-4. 若候选不赢，保留 `1.0.0` 作为日常，1.9.1 只用于方案 B 或回退测试；随后优先做局部微基准（例如按每专家行数选择 MoE Prefill `m64/m128` tile），而不是再换整套引擎。
+1. `1.0.1` 作为方案 A 日常默认（`SPLASH_PROFILE=m4air`），`1.0.0` 保留为 `m4air100` 回退；旧的 `1.8.2-m4air.3/.2/.1` 和官方 1.8.2 继续保留。
+2. 新上游版本（1.9.x 后续）必须在本机做同热态 ABBA（32K/64K/128K，记录缓存重建、专家数、Decode、接受率、内存压力）；冷 TTFT 稳定快 3–5% 且无回归才进入新版本。
+3. 由于本轮只测速度，正式日常使用前建议补一次工具调用 / IAM JSON / Go 修复 / 真实 Coding 回归，以及持久缓存 v3 首次重建验证。
+4. 后续优先做局部微基准（例如按每专家行数选择 MoE Prefill `m64/m128` tile），不再仅因上游版本号升级而切换引擎。

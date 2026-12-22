@@ -4,15 +4,15 @@
 
 ## 1. What it is
 
-**Splash-fast** is an independently versioned runtime derived from [incoai/splash](https://github.com/incoai/splash) 1.8.2 (not an official upstream build):
+**Splash-fast** is an independently versioned runtime (not an official upstream build):
 
 - Repository: <https://github.com/flying1574/splash-fast>
-- Long-lived branches: `main` / `m4-air-qwen4` (plus `m4-air-qwen4-1.9` for the 1.9.0 experiment)
-- Current release: `1.0.0` (independent versioning; same engine code as the legacy `1.8.2-m4air.4`; legacy `1.8.2-m4air.3`, `.2`, `.1` remain fallback builds)
-- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.0.0>
-- Archive: `splash-1.0.0-arm64-macos26.tar.gz`
-- SHA-256: `bbcd8aa73a5a8494373f1c56e77538a5385eca5ce9b2daa6ea83bd9ec8897943`
-- Commit: `1ad25e23a4368204ba8f281e2e0e4baf27450433`
+- Long-lived branches: `main` / `m4-air-qwen4` (`m4-air-qwen4-1.9.1` is the 1.9.1 candidate branch; `m4-air-qwen4-1.9` keeps the 1.9.0 experiment)
+- Current release: `1.0.1` (independent version mapped to upstream Splash 1.9.1; engine = official 1.9.1 + default-off M4 measurement hooks, PR #1308 removed; `1.0.0` remains as fallback)
+- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.0.1>
+- Archive: `splash-1.0.1-arm64-macos26.tar.gz`
+- SHA-256: `5887d23d7d061583cb567b552cd66d9d8e90ab449ddf8b6646b34016981ee3de`
+- Commit: `c4bfd343885eae8706440aeaa1c071005ab63e1d`
 - Version map: <https://github.com/flying1574/splash-fast/blob/main/VERSIONS.md>
 
 The changes below were staged as legacy `1.8.2-m4air.1`–`.4` builds and are all included in `1.0.0` with unchanged engine code. It contains:
@@ -164,6 +164,13 @@ Official Splash 1.9.1 (`4250b866`) and Splash-fast 1.0.0 ran ABBA on Plan B (Ato
 - Restart + 128K near-miss follow-up (same prompt, only the final question changed): official 1.9.1 restored `6 restore points / 7464 KV blocks / 2948 MiB` at startup, but the request reported `KV matched 131,616 tokens past the last state`, `cached_tokens=0`, and did a full prefill (430.52 s); 1.0.0 restored 0 points and also did a full prefill (427.88 s). Neither had a usable state boundary here; true multi-turn message-boundary prefix reuse remains untested.
 - This shows a real prefill update from 1.9.1 on Qwen4 GGUF, but Plan A uses QAT MLX weights and a different cache/residency path, so it cannot be extrapolated; 1.9.0 had no measurable single-request gain on Plan A (3.4). Do not switch defaults yet; build a 1.9.1 candidate and retest on Plan A per section 7. Details: [alternatives section 17](alternatives.md); raw rows: `results/plan-b-atomicchat-v6-191-abba.tsv`, `results/plan-b-atomicchat-v6-191-restart-128k.tsv`.
 
+### 3.6 Official 1.9.1 on Plan A and promotion to 1.0.1 (2026-12-22)
+
+1. **`1.9.1-m4air.1-rc1` (official 1.9.1 + PR #1308 + M4 hooks) vs `1.0.0`**: Plan A (QAT 5.2-bit + RadixArk DFlash2 + NVFP4, 256K manual limit, 24G, 8K/32K/64K/128K, 2 cold/hot rounds each, ABBA). Cold TTFT medians: candidate **20.38 / 88.59 / 184.93 / 386.74 s** vs `1.0.0` 23.39 / 98.68 / 203.09 / 416.69 s (**−12.9% / −10.2% / −8.9% / −7.2%**); cold prefill: 410 / 375.5 / 358 / 340.5 vs 357 / 335 / 324.5 / 316 tok/s. 8K cold decode 42.5 vs 51.7 tok/s (acceptance 0.343 vs 0.491), while 32K/64K/128K cold decode was close (42.0 / 41.1 / 36.9 vs 40.3 / 41.5 / 36.8). Raw: `results/plan-a-191-cand-vs-100-abba.tsv`.
+2. **rc1 vs official 1.9.1**: same-config ABBA (8/32/64/128, 2 rounds each). Candidate cold TTFT medians 21.81 / 89.03 / 181.62 / 381.94 s vs official 21.59 / 87.23 / 181.22 / 374.83 s (+1.0% / +2.1% / +0.2% / +1.9%, all within fanless thermal drift); candidate cold prefill 1.2–2.9% lower; 128K cold decode 37.1 vs 44.8 tok/s and acceptance 0.357 vs 0.456. Conclusion: PR #1308 gives no prefill gain on Plan A and lowers decode/acceptance. Raw: `results/plan-a-191-official-vs-cand-abba.tsv`.
+3. **rc2 (PR #1308 removed, official 1.9.1 + M4 hooks only) vs official 1.9.1**: 128K balanced three-round ABBA (`official r1 → rc2 r1 → rc2 r2 → official r2 → official r3 → rc2 r3`), all 12 requests succeeded. Cold TTFT median **400.38 vs 410.69 s (−2.5%)**, cold prefill 329 vs 321 tok/s, cold decode **35.3 vs 36.3 tok/s**, cold acceptance **0.369 vs 0.363**; differences are inside fanless thermal drift/acceptance variation, with no independent gain. Hot decode median 33.9 vs 42.0 tok/s, but official rounds varied 46.0 / 34.5 / 42.0. Swap stayed at 428 MB; resident routed experts 9,300 / 10,240. Raw: `results/plan-a-191-rc2-128k-3r.tsv`.
+4. **Promoted as `1.0.1`**: rc2 was finalized on 2026-12-22 as independent version `1.0.1` (upstream 1.9.1 + M4 hooks, no #1308). The prefill gain over `1.0.0` comes from upstream 1.9.1; versus official 1.9.1 it is equivalent. Costs: persistent cache format v3 needs a rebuild; resident routed experts 9,300 vs 9,368; outputs are not bit-identical to 1.8.2. `1.0.0` remains as `SPLASH_PROFILE=m4air100` fallback. This round measured speed/acceptance only; the 4 functional smoke checks and output-quality regression were not rerun.
+
 ## 4. Prefix-cache practice
 
 Splash already has `--persistent-cache` and `--cached-states exact`; no code change is needed. With a ~35.8K prompt, a fixed prefix and different suffixes, using an isolated cache:
@@ -201,10 +208,11 @@ Raw data: `results/plan-a-activations-auto.tsv`
 In the local `localai` directory:
 
 ```bash
-# Default: 1.0.0 (same engine code as 1.8.2-m4air.4: 1.8.2-m4air.3 + PR #1333 QSA slice)
+# Default: 1.0.1 (upstream 1.9.1 + M4 measurement hooks; old 23-25G v2 cache is incompatible and needs a rebuild on first long session)
 ./scripts/start-A.sh
 
-# Fallback to 1.8.2-m4air.3, 1.8.2-m4air.2 or 1.8.2-m4air.1
+# Fallback to 1.0.0 (old 1.8.2 base) and earlier 1.8.2-m4air.3/.2/.1
+SPLASH_PROFILE=m4air100 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air3 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air2 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air1 ./scripts/start-A.sh
@@ -216,15 +224,15 @@ SPLASH_PROFILE=stock ./scripts/start-A.sh
 ./scripts/start-A.sh --print-config
 ```
 
-The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air3`, `m4air2`, `m4air1`, `stock`). Download and extract the release into `engines/splash-1.0.0/` first:
+The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air100`, `m4air3`, `m4air2`, `m4air1`, `stock`). Download and extract the release into `engines/splash-1.0.1/` first:
 
 ```bash
-DL=splash-1.0.0-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.0.0
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.0.0/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.0.0/$DL.sha256"
+DL=splash-1.0.1-arm64-macos26.tar.gz
+mkdir -p engines/splash-1.0.1
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.0.1/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.0.1/$DL.sha256"
 test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
-tar -xzf "/tmp/$DL" -C engines/splash-1.0.0 --strip-components=1
+tar -xzf "/tmp/$DL" -C engines/splash-1.0.1 --strip-components=1
 ```
 
 ## 7. Promotion / retirement criteria
@@ -236,9 +244,9 @@ Keep Splash-fast only while:
 - tool calls, IAM JSON, Go fixes and real coding tasks pass regression;
 - no new crash or long-context reliability issue appears.
 
-Upstream skipped 1.8.3 and released 1.9.0 on 2026-12-20 (PR #1233 included); the 2026-12-21 three-way comparison (section 3.4) found no measurable single-request gain on Plan A. Official 1.9.1 on 2026-12-22 did show a prefill increment on Plan B (uncensored GGUF, section 3.5: about −12% cold TTFT at 8K and −3.7% at 128K), but it has not been verified on Plan A. Next-stage plan:
+The Plan A verification on 2026-12-22 (section 3.6) is complete: the 1.9.1 candidate was about −8.9% / −7.2% cold TTFT at 64K/128K versus `1.0.0`, but had no independent gain over official 1.9.1; after removing PR #1308 it was promoted as **`1.0.1`**. Rules going forward:
 
-1. **Stop stacking local patches on 1.8.2 / 1.0.0**; keep it as Plan A's stable default and fallback.
-2. Use upstream **1.9.1** as the base, retain the M4 profiling hooks, and check still-open validated changes (PR #1308 is still open; PR #1233/#1333 are in 1.9.x); build candidate **`1.9.1-m4air.1`**.
-3. Run same-thermal ABBA on Plan A (32K/64K/128K, 128K context, 24G, nvfp4, RadixArk DFlash2), recording persistent-cache v3 rebuild, non-bit-identical outputs, resident experts, decode and memory pressure; promote only if cold TTFT is stably 3–5% faster with no regression.
-4. If the candidate does not win, keep `1.0.0` daily, use 1.9.1 only for Plan B or fallback tests, and next do focused microbenchmarks (for example choosing MoE prefill `m64/m128` tiles by rows per expert) instead of switching engines again.
+1. `1.0.1` is the Plan A daily default (`SPLASH_PROFILE=m4air`); `1.0.0` remains as `m4air100` fallback; legacy `1.8.2-m4air.3/.2/.1` and official 1.8.2 remain available.
+2. Any future upstream version (later 1.9.x) must pass same-thermal ABBA on this machine (32K/64K/128K, recording cache rebuild, experts, decode, acceptance and memory pressure); promote only if cold TTFT is stably 3–5% faster with no regression.
+3. This round measured speed only; before relying on it daily, run the tool-call / IAM JSON / Go-fix / real coding regression and verify the first persistent-cache v3 rebuild.
+4. Prefer focused microbenchmarks (for example choosing MoE prefill `m64/m128` tiles by rows per expert) instead of switching engines only because upstream bumps a version number.

@@ -1,7 +1,8 @@
 #!/bin/bash
-# Plan A launcher: QAT 5.2-bit MLX + Splash 1.8.x + RadixArk DFlash2.
-# Default engine: splash-fast 1.0.0 (same engine code as legacy 1.8.2-m4air.4: 1.8.2-m4air.3 + PR #1333 QSA slice: 64-row block-indexer scoring, 12-bit two-pass top-k, PLE scratch reuse).
-# Set SPLASH_PROFILE=m4air3 for legacy 1.8.2-m4air.3, m4air2 / m4air1 for legacy builds, or SPLASH_PROFILE=stock for official Homebrew 1.8.2.
+# Plan A launcher: QAT 5.2-bit MLX + Splash-fast + RadixArk DFlash2.
+# Default engine: splash-fast 1.0.1 (independent version mapped to upstream Splash 1.9.1 + default-off M4 measurement hooks; PR #1308 removed).
+# Set SPLASH_PROFILE=m4air100 for 1.0.0 fallback, m4air3/m4air2/m4air1 for legacy builds, or SPLASH_PROFILE=stock for official Homebrew 1.8.2.
+# 1.0.1 uses persistent cache format v3; the old 23-25G v2 cache is not reused and the first long session rebuilds it.
 #
 # Usage:
 #   ./scripts/start-plan-a.sh              # 128K daily context
@@ -13,7 +14,7 @@
 #   SPLASH_API_KEY=...   require Bearer auth on /v1/*
 #   BIND=0.0.0.0 PORT=18800 MEM=24G
 #   MODEL_DIR=... DRAFT_DIR=... MODEL_ID=local/qwen4-qat-5.2 SERVED=qwen4
-#   SPLASH_PROFILE=m4air|m4air3|m4air2|m4air1|stock   engine profile (default m4air -> 1.0.0)
+#   SPLASH_PROFILE=m4air|m4air100|m4air3|m4air2|m4air1|stock   engine profile (default m4air -> 1.0.1; m4air100 -> 1.0.0)
 #   SPLASH_ROOT=...              extracted splash-fast runtime directory
 #   SPLASH_BIN=/path/to/splash   explicit launcher override
 #   SPLASH_LORA=omp|pi|/path     optional runtime LoRA, off by default; omp/pi map to
@@ -55,12 +56,13 @@ KV=${KV:-nvfp4}
 
 SPLASH_PROFILE=${SPLASH_PROFILE:-m4air}
 case "$SPLASH_PROFILE" in
-  m4air|m4air4) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.0.0" ;;
+  m4air|m4air101|1.0.1) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.0.1" ;;
+  m4air100|m4air4|1.0.0) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.0.0" ;;
   m4air3) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.8.2-m4air.3" ;;
   m4air2) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.8.2-m4air.2" ;;
   m4air1|pr1233) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.8.2-m4air.1" ;;
   stock) DEFAULT_SPLASH_ROOT="" ;;
-  *) echo "SPLASH_PROFILE must be m4air, m4air3, m4air2, m4air1 or stock, got: $SPLASH_PROFILE"; exit 2 ;;
+  *) echo "SPLASH_PROFILE must be m4air, m4air100, m4air3, m4air2, m4air1 or stock, got: $SPLASH_PROFILE"; exit 2 ;;
 esac
 SPLASH_ROOT=${SPLASH_ROOT:-$DEFAULT_SPLASH_ROOT}
 if [ -n "${SPLASH_BIN:-}" ]; then
@@ -80,7 +82,7 @@ Usage:
   ./scripts/start-plan-a.sh stop                 stop the server
   ./scripts/start-plan-a.sh --print-config       print parsed config
 Environment: BIND PORT MEM MODEL_ID SERVED MODEL_DIR DRAFT_DIR CACHE_DIR KV
-             SPLASH_PROFILE=m4air|m4air3|m4air2|m4air1|stock  SPLASH_ROOT  SPLASH_BIN
+             SPLASH_PROFILE=m4air|m4air100|m4air3|m4air2|m4air1|stock  SPLASH_ROOT  SPLASH_BIN
              SPLASH_API_KEY (optional Bearer auth)
              SPLASH_LORA=omp|pi|/path (optional LoRA, off by default)
 EOF
@@ -139,7 +141,7 @@ elif [ "$SPLASH_PROFILE" = "stock" ]; then
   [ -x /opt/homebrew/bin/splash ] || { echo "Official Splash not found; run: brew install incoai/tap/splash"; exit 1; }
 else
   { [ -x "$SPLASH_ROOT/python/bin/python3" ] && [ -f "$SPLASH_ROOT/install/launcher.py" ]; } || {
-    echo "Splash-fast runtime missing: $SPLASH_ROOT"; echo "Download release 1.0.0 into $DEFAULT_SPLASH_ROOT (see docs/zh-CN/splash-fast-m4-air.md) or set SPLASH_PROFILE=stock"; exit 1;
+    echo "Splash-fast runtime missing: $SPLASH_ROOT"; echo "Download release 1.0.1 into $DEFAULT_SPLASH_ROOT (see docs/zh-CN/splash-fast-m4-air.md) or set SPLASH_PROFILE=stock"; exit 1;
   }
 fi
 [ -f "$MODEL_DIR/config.json" ] || { echo "Missing model config: $MODEL_DIR/config.json"; exit 1; }

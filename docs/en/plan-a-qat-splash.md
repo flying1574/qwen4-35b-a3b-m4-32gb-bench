@@ -8,7 +8,7 @@ This is the recommended daily configuration on this machine.
 
 | Part | Choice | Link |
 |---|---|---|
-| Engine | Splash-fast 1.0.0 (derived from Splash 1.8.2; [Splash-fast runtime](splash-fast-m4-air.md)) | <https://github.com/flying1574/splash-fast/releases/tag/1.0.0> |
+| Engine | Splash-fast 1.0.1 (independent version mapped to upstream Splash 1.9.1 + default-off M4 measurement hooks; [Splash-fast runtime](splash-fast-m4-air.md)) | <https://github.com/flying1574/splash-fast/releases/tag/1.0.1> |
 | Main model | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | Draft | `RadixArk/Qwen4-35B-A3B-Dflash2` (753 MiB) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4` (trained 4-bit KV) | — |
@@ -20,7 +20,9 @@ The main model is ~34.5 GiB of weights: 4/6-bit QAT experts, higher-precision se
 ## 2. Install and download
 
 ```bash
-# Default Plan A engine: download/extract 1.0.0 into engines/splash-1.0.0/ first (see splash-fast-m4-air.md)
+# Default Plan A engine: download/extract 1.0.1 into engines/splash-1.0.1/ first (see splash-fast-m4-air.md)
+# 1.0.1 uses persistent cache format v3; the old 23-25G v2 cache is not reused and the first long session needs a rebuild.
+# Fallback to 1.0.0: SPLASH_PROFILE=m4air100 ./scripts/start-plan-a.sh
 # Official Homebrew 1.8.2 is only needed for the stock fallback:
 # brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
@@ -40,7 +42,7 @@ In mainland China, ModelScope mirrors are faster and more stable than direct HF 
 SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 ```
 
-The launcher defaults to `SPLASH_PROFILE=m4air` (splash-fast release); for official Homebrew 1.8.2 use `SPLASH_PROFILE=stock ./scripts/start-plan-a.sh 128K`. An optional runtime LoRA is enabled with `SPLASH_LORA=omp` (off by default, with its own cache directory; see [alternatives §9.1](alternatives.md)).
+The launcher defaults to `SPLASH_PROFILE=m4air` (Splash-fast 1.0.1); fall back to `1.0.0` with `SPLASH_PROFILE=m4air100`, or official Homebrew 1.8.2 with `SPLASH_PROFILE=stock`. Optional runtime LoRA uses `SPLASH_LORA=omp` (off by default, separate cache directory; see [alternatives section 9.1](alternatives.md)). Note that `1.0.1` moves to persistent cache format v3, so the old v2 cache in `cache/splash` is not reused and the first long session needs a rebuild.
 
 Equivalent core command:
 
@@ -150,7 +152,7 @@ All 12 ABBA pairs lowered mean decode cycle time **67.99 → 65.94 ms (−3.01%)
 
 ### splash-fast 1.8.2-m4air.4 (PR #1333 QSA slice, 2026-12-20)
 
-Built on `1.8.2-m4air.3`; now the Plan A default under the independent version `1.0.0` (same engine code). Adds the long-context part of upstream PR #1333: 64-row block-indexer prefill scoring with multi-step `scoreGroups`, 12-bit two-pass radix top-k (two score-row reads instead of three, `uint32` block IDs through 256K), and streamed PLE scratch reuse. The fine-row decode projections and the 64-lane concurrency stack from the same PR are not included.
+Built on `1.8.2-m4air.3`; released under the independent version `1.0.0` (same engine code) and previously the Plan A default, now superseded by `1.0.1`. Adds the long-context part of upstream PR #1333: 64-row block-indexer prefill scoring with multi-step `scoreGroups`, 12-bit two-pass radix top-k (two score-row reads instead of three, `uint32` block IDs through 256K), and streamed PLE scratch reuse. The fine-row decode projections and the 64-lane concurrency stack from the same PR are not included.
 
 An end-to-end 32K/64K/128K ABBA run was dominated by fanless thermal drift (decode cycle time rose 65 → 100 ms in run order on both arms), so the delta was measured with the `attention-sweep` kernel benchmark: Qwen4 `q4` shape, real QSA indexer, NVFP4 KV, one 2048-row prefill chunk per full-attention layer, 8 alternating ABBA passes, median of 5 repeats each.
 
@@ -163,7 +165,16 @@ An end-to-end 32K/64K/128K ABBA run was dominated by fanless thermal drift (deco
 
 Only the 10 full-attention layers use QSA, so the estimated end-to-end cold TTFT gain is about −0.4% at 64K, −0.6% at 128K and −1.1% at 256K. Decode verify indexer time drops 2–9%, which is about 1% of a decode cycle, so decode is unchanged within noise. `MTL_SHADER_VALIDATION=1` Metal tests (`qwen4-kernels` including 72-row 4K and 256K / 65,536-block QSA cases, `expert-store`, `linear-plan`, `target-sampling`) and 4/4 functional smoke checks at 256K context passed.
 
-Why Splash-fast is used, prefix-cache practice, the negative `--activations auto` result and retirement criteria are in [Splash-fast: the M4 Air runtime for Plan A](splash-fast-m4-air.md). Raw data: `results/plan-a-pr1233-ab.tsv`, `results/plan-a-m4air2-rc1-abba.tsv`, `results/plan-a-m4air3-rc1-abba.tsv`, `results/plan-a-m4air4-qsa-sweep.tsv`, `results/plan-a-m4air4-rc1-abba.tsv`, `results/plan-a-prefix-cache-practice.tsv`, `results/plan-a-activations-auto.tsv`.
+Why Splash-fast is used, prefix-cache practice, the negative `--activations auto` result and retirement criteria are in [Splash-fast: the M4 Air runtime for Plan A](splash-fast-m4-air.md). Raw data: `results/plan-a-pr1233-ab.tsv`, `results/plan-a-m4air2-rc1-abba.tsv`, `results/plan-a-m4air3-rc1-abba.tsv`, `results/plan-a-m4air4-qsa-sweep.tsv`, `results/plan-a-m4air4-rc1-abba.tsv`, `results/plan-a-prefix-cache-practice.tsv`, `results/plan-a-activations-auto.tsv`, `results/plan-a-191-cand-vs-100-abba.tsv`, `results/plan-a-191-official-vs-cand-abba.tsv`, `results/plan-a-191-rc2-128k-3r.tsv`.
+
+### splash-fast 1.0.1 (mapped to upstream Splash 1.9.1, promoted 2026-12-22)
+
+`1.0.1` is an independent version mapped to upstream Splash 1.9.1 (`4250b866`) plus default-off M4 measurement hooks, with PR #1308 removed from rc1. Plan A measurements (QAT 5.2-bit + RadixArk DFlash2 + NVFP4, 24G, 256K manual limit):
+
+- Candidate `1.9.1-m4air.1-rc1` vs `1.0.0`: 8K/32K/64K/128K cold TTFT medians **20.38 / 88.59 / 184.93 / 386.74 s vs 23.39 / 98.68 / 203.09 / 416.69 s (−12.9% / −10.2% / −8.9% / −7.2%)**; cold prefill **410 / 375.5 / 358 / 340.5 vs 357 / 335 / 324.5 / 316 tok/s**. 8K cold decode 42.5 vs 51.7 tok/s (acceptance 0.343 vs 0.491); other sizes were close.
+- `rc1` vs official 1.9.1: 8K/32K/64K/128K cold TTFT medians 21.81 / 89.03 / 181.62 / 381.94 s vs 21.59 / 87.23 / 181.22 / 374.83 s (+0.2% to +2.1%); 128K cold decode 37.1 vs 44.8 tok/s, acceptance 0.357 vs 0.456. PR #1308 gave no prefill gain on Plan A and became a decode/acceptance risk, so it was removed.
+- `rc2` (official 1.9.1 + M4 hooks only) vs official 1.9.1: 128K balanced three-round ABBA cold TTFT median **400.38 vs 410.69 s (−2.5%)**, cold prefill 329 vs 321 tok/s, cold decode **35.3 vs 36.3 tok/s**, cold acceptance **0.369 vs 0.363** — inside thermal drift/acceptance variation, no independent gain. Swap stayed at 428 MB; resident routed experts 9,300 / 10,240. Promoted as `1.0.1`; `1.0.0` remains available as `SPLASH_PROFILE=m4air100` fallback.
+- Costs/limits: persistent cache format v3 requires a rebuild; outputs are not bit-identical to 1.8.2; this round measured speed/acceptance only and **did not rerun the 4 functional smoke checks or output-quality regression**.
 
 
 ## 5. KV format A/B (8K, 512 output)

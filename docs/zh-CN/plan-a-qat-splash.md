@@ -8,7 +8,7 @@
 
 | 部分 | 选择 | 链接 |
 |---|---|---|
-| 引擎 | Splash-fast 1.0.0（基于 Splash 1.8.2；[Splash-fast 运行时](splash-fast-m4-air.md)） | <https://github.com/flying1574/splash-fast/releases/tag/1.0.0> |
+| 引擎 | Splash-fast 1.0.1（独立版本号，对应上游 Splash 1.9.1 + 默认关闭的 M4 测量钩子；[Splash-fast 运行时](splash-fast-m4-air.md)） | <https://github.com/flying1574/splash-fast/releases/tag/1.0.1> |
 | 主模型 | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | 草稿 | `RadixArk/Qwen4-35B-A3B-Dflash2`（753 MiB） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4`（训练时的 4-bit KV） | — |
@@ -20,7 +20,9 @@
 ## 2. 安装与下载
 
 ```bash
-# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.0.0 到 engines/splash-1.0.0/
+# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.0.1 到 engines/splash-1.0.1/
+# 1.0.1 使用持久缓存格式 v3；旧的 23-25G v2 缓存不会复用，首次长会话需重建。
+# 回退 1.0.0：SPLASH_PROFILE=m4air100 ./scripts/start-plan-a.sh
 # 仅回退官方 Homebrew 1.8.2 时需要：
 # brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
@@ -40,7 +42,7 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
 SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 ```
 
-启动脚本默认 `SPLASH_PROFILE=m4air`（splash-fast 发布版）；回退官方 Homebrew 1.8.2 时使用 `SPLASH_PROFILE=stock ./scripts/start-plan-a.sh 128K`。可选运行时 LoRA 用 `SPLASH_LORA=omp`（默认关闭，使用独立缓存目录，见 [其他方案 9.1 节](alternatives.md)）。
+启动脚本默认 `SPLASH_PROFILE=m4air`（splash-fast 1.0.1）；回退 `1.0.0` 用 `SPLASH_PROFILE=m4air100`，回退官方 Homebrew 1.8.2 用 `SPLASH_PROFILE=stock`。可选运行时 LoRA 用 `SPLASH_LORA=omp`（默认关闭，使用独立缓存目录，见 [其他方案 9.1 节](alternatives.md)）。注意 `1.0.1` 升级到持久缓存格式 v3，旧的 `cache/splash` 中 v2 缓存不再复用，首次长会话需重建。
 
 等价的核心命令：
 
@@ -150,7 +152,7 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 
 ### splash-fast 1.8.2-m4air.4（PR #1333 QSA 切片，2026-12-20）
 
-在 `1.8.2-m4air.3` 基础上叠加上游 PR #1333 的长上下文部分，现以独立版本号 `1.0.0`（引擎代码相同）作为方案 A 默认引擎：64 行 block-indexer Prefill 评分 + 多步 `scoreGroups`、12-bit 两遍 Radix Top-K（每行评分只读 2 遍而不是 3 遍，block ID 全程 `uint32`，支持 256K），以及流式 PLE Scratch 复用。同一 PR 里的 Fine-Row Decode 投影和 64-lane 并发改动没有合入。
+在 `1.8.2-m4air.3` 基础上叠加上游 PR #1333 的长上下文部分，以独立版本号 `1.0.0`（引擎代码相同）发布，曾作为方案 A 默认引擎（现由 `1.0.1` 接替）：64 行 block-indexer Prefill 评分 + 多步 `scoreGroups`、12-bit 两遍 Radix Top-K（每行评分只读 2 遍而不是 3 遍，block ID 全程 `uint32`，支持 256K），以及流式 PLE Scratch 复用。同一 PR 里的 Fine-Row Decode 投影和 64-lane 并发改动没有合入。
 
 端到端 32K/64K/128K ABBA 被无风扇热漂移主导（两边 Decode cycle 按运行顺序从 65 ms 升到 100 ms），所以版本差异改用 `attention-sweep` 内核基准测量：Qwen4 `q4` 形状、真实 QSA indexer、NVFP4 KV，每个 full-attention 层处理一个 2048 行 Prefill chunk，8 轮交替 ABBA，每轮取 5 次中位数。
 
@@ -163,7 +165,16 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 
 只有 10 层 full-attention 走 QSA，估计端到端冷 TTFT 在 64K 约 −0.4%、128K 约 −0.6%、256K 约 −1.1%。Decode verify 的 indexer 耗时降 2–9%，只占一个 Decode cycle 的约 1%，Decode 在噪声内不变。本机 M4 GPU `MTL_SHADER_VALIDATION=1` 单测（`qwen4-kernels`，含 72 行 4K 与 256K / 65,536 block 的 QSA 用例；`expert-store`、`linear-plan`、`target-sampling`）和 256K 上下文 4/4 功能烟测全部通过。
 
-为什么使用 Splash-fast、Prefix Cache 实践、`--activations auto` 负结果以及上游合并后的退休条件见 [Splash-fast：方案 A 的 M4 Air 运行时](splash-fast-m4-air.md)。原始数据：`results/plan-a-pr1233-ab.tsv`、`results/plan-a-m4air2-rc1-abba.tsv`、`results/plan-a-m4air3-rc1-abba.tsv`、`results/plan-a-m4air4-qsa-sweep.tsv`、`results/plan-a-m4air4-rc1-abba.tsv`、`results/plan-a-prefix-cache-practice.tsv`、`results/plan-a-activations-auto.tsv`。
+为什么使用 Splash-fast、Prefix Cache 实践、`--activations auto` 负结果以及上游合并后的退休条件见 [Splash-fast：方案 A 的 M4 Air 运行时](splash-fast-m4-air.md)。原始数据：`results/plan-a-pr1233-ab.tsv`、`results/plan-a-m4air2-rc1-abba.tsv`、`results/plan-a-m4air3-rc1-abba.tsv`、`results/plan-a-m4air4-qsa-sweep.tsv`、`results/plan-a-m4air4-rc1-abba.tsv`、`results/plan-a-prefix-cache-practice.tsv`、`results/plan-a-activations-auto.tsv`、`results/plan-a-191-cand-vs-100-abba.tsv`、`results/plan-a-191-official-vs-cand-abba.tsv`、`results/plan-a-191-rc2-128k-3r.tsv`。
+
+### splash-fast 1.0.1（对应上游 Splash 1.9.1，2026-12-22 转正）
+
+`1.0.1` 是独立版本号，映射上游 Splash 1.9.1（`4250b866`）+ 默认关闭的 M4 测量钩子；移除了 rc1 中的 PR #1308。方案 A 实测（QAT 5.2-bit + RadixArk DFlash2 + NVFP4，24G、256K 手动上限）：
+
+- 候选 `1.9.1-m4air.1-rc1` 相对 `1.0.0`：8K/32K/64K/128K 冷 TTFT 中位数 **20.38 / 88.59 / 184.93 / 386.74 s vs 23.39 / 98.68 / 203.09 / 416.69 s（−12.9% / −10.2% / −8.9% / −7.2%）**，冷 Prefill **410 / 375.5 / 358 / 340.5 vs 357 / 335 / 324.5 / 316 tok/s**。8K 冷 Decode 42.5 vs 51.7 tok/s（接受率 0.343 vs 0.491），其余尺寸冷 Decode 接近。
+- `rc1` 相对官方 1.9.1：8K/32K/64K/128K 冷 TTFT 中位数 21.81 / 89.03 / 181.62 / 381.94 s vs 21.59 / 87.23 / 181.22 / 374.83 s（候选 +0.2% 至 +2.1%）；128K 冷 Decode 37.1 vs 44.8 tok/s、接受率 0.357 vs 0.456；#1308 在方案 A 没有 Prefill 收益。因此移除 #1308。
+- `rc2`（仅官方 1.9.1 + M4 钩子）相对官方 1.9.1 的 128K 三轮对称 ABBA：冷 TTFT 中位数 **400.38 vs 410.69 s（−2.5%）**、冷 Prefill 329 vs 321 tok/s、冷 Decode **35.3 vs 36.3 tok/s**、冷接受率 **0.369 vs 0.363**；差异在无风扇热漂移/接受率波动内，无独立增益。swap 全程 428 MB，常驻路由专家 9,300 / 10,240。随后转正并定档 `1.0.1`；`1.0.0` 保留为 `SPLASH_PROFILE=m4air100` 回退。
+- 代价与限制：持久缓存格式 v3，旧 v2 缓存需重建；输出不与 1.8.2 逐位一致；本轮只测速度/接受率，**未重跑 4 项功能烟测与输出质量回归**。原始数据见上列三份 TSV。
 
 
 ## 5. KV 格式 A/B（8K，512 输出）
