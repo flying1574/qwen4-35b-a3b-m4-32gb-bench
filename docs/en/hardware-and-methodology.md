@@ -19,7 +19,9 @@ Not recorded on purpose: serial number, hardware UUID, hostname, network address
 
 ## 2. Inference budget
 
-Splash is started with `--max-memory 24G` on this 32 GB machine. The remaining memory serves macOS, the browser and the terminal. With 128K context the resident set is about 23.7 GiB: 9,090–9,142 of 10,240 routed-expert slots stay in memory, the 12.2 GiB PLE table streams from local storage, and Splash keeps a 216 MiB PLE row cache. 256K forces part of the KV cache to local storage and leaves roughly 1 GiB of headroom (`memory_pressure: warning`).
+Splash is started with `--max-memory 24G` on this 32 GB machine. The remaining memory serves macOS, the browser and the terminal. The historical QAT 5.2-bit baseline used about 23.7 GiB with 128K context: 9,090–9,142 of 10,240 routed-expert slots resident, the 12.2 GiB PLE table streaming from local storage, and a 216 MiB PLE row cache; 256K forced part of the KV cache to local storage and left roughly 1 GiB headroom (`memory_pressure: warning`).
+
+The 2026-12-23 current Unsloth `UD-Q4_K_M` run initially had 9,292 / 10,240 resident routed experts (90.7%), a 10,986 MiB PLE stream, and about 877 MiB `memory_governor.headroom` at 128K context; after the 128K-input test at 256K context, headroom was about 168 MiB, `system_pressure=normal`, and swap about 418–426 MiB.
 
 Metal’s practical working-set ceiling on this machine is about 24 GiB; passing 28G is clamped to 24 GiB. Raising the system wired limit was not used.
 
@@ -28,7 +30,7 @@ Metal’s practical working-set ceiling on this machine is about 24 GiB; passing
 | Component | Version |
 |---|---|
 | Engine | Splash-fast `1.0.1` (independent version mapped to upstream Splash 1.9.1 + default-off M4 measurement hooks, no PR #1308; persistent cache format v3; `1.0.0` fallback via `SPLASH_PROFILE=m4air100`, plus legacy `m4air3`/`m4air2`/`m4air1`/`stock`) |
-| Plan A model | QAT 5.2-bit MLX, 34.5 GiB of weights |
+| Current Plan A model (2026-12-23) | Unsloth Qwen4-35B-A3B-GGUF `UD-Q4_K_M`, two GGUF shards ~35.18 GB; historical QAT 5.2-bit MLX (34.5 GiB) removed |
 | Draft | RadixArk DFlash2, 753 MiB |
 | KV cache | `nvfp4` (the 4-bit KV Qwen4 was trained with) |
 | Cached states | `exact` |
@@ -41,7 +43,7 @@ All numbers in this repository use the same protocol unless a document says othe
 - **Output length:** 512 completion tokens. Tool-call samples with ~43 tokens are not used for decode comparisons; the decode denominator is too small.
 - **Sampling:** `temperature=0`, streaming with `stream_options.include_usage`.
 - **Prompt:** a generated AWS-style log corpus, sized to approximately 2K/4K/8K/16K/32K/64K input tokens. Each cold request prepends a unique session nonce so it cannot match a prefix; the hot request reuses the exact same body immediately after.
-- **Rounds:** three rounds per size where available; tables report the median. 128K/256K rows are single samples with 320 output tokens and are labelled as such.
+- **Rounds:** three rounds per size where available; tables report the median. The 2026-12-23 current Unsloth run used three rounds at 8K/32K/64K/128K with 512 output; 128K input ran at 256K context. Historical QAT 1.8.x 128K/256K rows are single samples with 320 output tokens.
 - **Metrics:**
   - `TTFT` = first content/reasoning token, measured from the request.
   - `prefill_tps` = prompt_tokens / TTFT.

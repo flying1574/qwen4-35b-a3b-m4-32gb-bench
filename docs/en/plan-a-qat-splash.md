@@ -1,21 +1,23 @@
-# Plan A: QAT 5.2-bit + Splash + RadixArk DFlash2
+# Plan A: Splash-fast 1.0.1 + RadixArk DFlash2 (current model: Unsloth UD-Q4_K_M)
 
 > 中文版：[方案 A 部署与结果](../zh-CN/plan-a-qat-splash.md)
+>
+> **2026-12-23 update:** Plan A's main model has changed from QAT 5.2-bit MLX (model removed) to the two-shard **Unsloth `Qwen4-35B-A3B-GGUF` `UD-Q4_K_M`** model. Sections 1–3 describe the current setup; section 4 lists the 2026-12-23 current-model run first and keeps the historical QAT 5.2-bit results for reference. Do not compare the two model families directly.
 
-This is the recommended daily configuration on this machine.
+This is the current daily configuration on this machine.
 
 ## 1. Stack
 
 | Part | Choice | Link |
 |---|---|---|
 | Engine | Splash-fast 1.0.1 (independent version mapped to upstream Splash 1.9.1 + default-off M4 measurement hooks; [Splash-fast runtime](splash-fast-m4-air.md)) | <https://github.com/flying1574/splash-fast/releases/tag/1.0.1> |
-| Main model | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
+| Main model | `unsloth/Qwen4-35B-A3B-GGUF` · `UD-Q4_K_M` (2 shards, ~35.18 GB) | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> · ModelScope: <https://www.modelscope.cn/models/unsloth/Qwen4-35B-A3B-GGUF/tree/master/UD-Q4_K_M> |
 | Draft | `RadixArk/Qwen4-35B-A3B-Dflash2` (753 MiB) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4` (trained 4-bit KV) | — |
 | Context | 128K daily, 256K manual | — |
 | Memory budget | 24 GiB | — |
 
-The main model is ~34.5 GiB of weights: 4/6-bit QAT experts, higher-precision sensitive layers, BF16 vision tower (not loaded here) and an MTP head. With `--language-only` the vision tower is skipped. DFlash2 is used for speculative decoding; the model’s own MTP head is not used by this path.
+The current main model is Unsloth GGUF `UD-Q4_K_M`: `Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf` (23,664,328,800 bytes, SHA-256 `d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433`) and `...00002-of-00002.gguf` (11,520,258,240 bytes, SHA-256 `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4`), about 35.18 GB total; the PLE table streams from local storage. The historical QAT 5.2-bit MLX model (~34.5 GiB: 4/6-bit QAT experts, higher-precision sensitive layers, BF16 vision tower and MTP head) was removed on 2026-12-23. `--language-only` skips the vision tower; speculative decoding still uses RadixArk DFlash2.
 
 ## 2. Install and download
 
@@ -27,9 +29,10 @@ The main model is ~34.5 GiB of weights: 4/6-bit QAT experts, higher-precision se
 # brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
 
-mkdir -p models/qat-5.2bit models/dflash2-radixark
-hf download Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX \
-  --local-dir models/qat-5.2bit
+mkdir -p models/unsloth-qwen4-35b-a3b-gguf models/dflash2-radixark
+hf download unsloth/Qwen4-35B-A3B-GGUF \
+  --include "UD-Q4_K_M/*" \
+  --local-dir models/unsloth-qwen4-35b-a3b-gguf
 hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
   --local-dir models/dflash2-radixark
 ```
@@ -48,8 +51,8 @@ Equivalent core command:
 
 ```bash
 splash serve \
-  --model local/qwen4-qat-5.2 \
-  --model-dir "$PWD/models/qat-5.2bit" \
+  --model local/qwen4-unsloth-ud-q4-km \
+  --model-dir "$PWD/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_M" \
   --draft-model "$PWD/models/dflash2-radixark" \
   --language-only --offline \
   --host 0.0.0.0 --port 18800 \
@@ -67,9 +70,30 @@ Why these flags:
 - `--persistent-cache`: keeps prefixes across restarts; hot TTFT 0.1–0.3 s.
 - `--language-only`: frees memory for experts; this machine only serves text.
 
+Note: when `bench-daily.sh` constructs a 128K input, its actual prompt is about 131,651 tokens, above the 128K-context input cap of 131,071 tokens. Testing 128K input requires `./scripts/start-plan-a.sh 256K` (still the same Splash-fast 1.0.1 engine).
+
 ## 4. Results (512 output, temperature 0)
 
-Medians from `results/plan-a-daily.tsv`, three rounds per size; 128K/256K are single long-context samples with 320 output tokens. These rows were measured on **Splash 1.8.0**; the 1.8.1 and latest 1.8.2 retests follow.
+### Current model: Unsloth UD-Q4_K_M + Splash-fast 1.0.1 (2026-12-23, 3 rounds)
+
+Configuration: Splash-fast 1.0.1, `unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_M`, RadixArk DFlash2, `--max-memory 24G`, `--kv-format nvfp4`, `--cached-states exact`, `--language-only --offline`, 512 output, `temperature=0`. 8K/32K/64K used the default 128K context; 128K input used 256K context (same 1.0.1 engine). Three cold requests (unique nonce) and an immediately replayed hot request per round; TTFT, decode and acceptance are medians; prefill is the mean of three rounds.
+
+| Input | Actual prompt tokens | Cold TTFT | Cold prefill | Cold decode | Cold acceptance | Hot TTFT | Hot decode | Hot acceptance |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8K | 8,325 | 21.23 s | 390 tok/s | 55.8 tok/s | 0.556 | 0.10 s | 54.2 tok/s | 0.596 |
+| 32K | 32,994 | 107.11 s | 320 tok/s | 41.6 tok/s | 0.437 | 0.28 s | 41.9 tok/s | 0.520 |
+| 64K | 65,912 | 194.47 s | 341 tok/s | 49.6 tok/s | 0.568 | 0.20 s | 47.4 tok/s | 0.539 |
+| 128K | 131,651 | 394.89 s | 337 tok/s | 45.3 tok/s | 0.570 | 0.30 s | 35.1 tok/s | 0.400 |
+
+Cold three-round ranges: 8K TTFT 21.23–21.60 s / decode 47.8–58.4 tok/s / acceptance 0.447–0.616; 32K 94.69–108.85 s / 31.4–47.1 / 0.336–0.619; 64K 188.57–196.63 s / 41.9–50.4 / 0.486–0.596; 128K 381.32–396.11 s / 34.3–47.6 / 0.483–0.627.
+
+Retry note: the first 128K attempt at the default 128K context returned `400 context_length_exceeded` (`prompt exceeds the context window: 131651 tokens > 131071 maximum input tokens`); 128K was then rerun with `start-plan-a.sh 256K` and completed three rounds. That failed request is excluded from the results. Thermal state started at `nominal`, moved to `fair` at the end of 8K round 2, stayed `fair` through 32K/64K/128K, and ended `fair`. Initial 128K-context `/status`: resident routed experts **9,292 / 10,240** (90.7%), PLE **10,986 MiB** streamed from SSD, `memory_governor.headroom_bytes` about **877 MiB**; after the 256K-context 128K test, headroom was about **168 MiB**, `system_pressure=normal`, and swap about **418–426 MiB**. Quality/Coding regression was not run in this round.
+
+Raw data: `results/plan-a-fast101-unsloth-ud-q4-km-8-32-64-128k-3r.tsv` (merged 8K/32K/64K/128K) and `results/plan-a-fast101-unsloth-ud-q4-km-128k-input-256k-ctx-3r.tsv` (128K at 256K context).
+
+### Historical baseline: QAT 5.2-bit MLX (model removed, reference only)
+
+Medians from `results/plan-a-daily.tsv`, three rounds per size; 128K/256K are single long-context samples with 320 output tokens. These rows were measured on **Splash 1.8.0**; the 1.8.1 and latest 1.8.2 retests follow. The QAT 5.2-bit results below are historical reference and are not directly comparable to the Unsloth `UD-Q4_K_M` run above.
 
 | Input | Cold TTFT | Cold prefill | Cold decode | Hot TTFT | Hot decode | Accept cold/hot |
 |---|---:|---:|---:|---:|---:|---:|
@@ -179,6 +203,8 @@ Why Splash-fast is used, prefix-cache practice, the negative `--activations auto
 
 ## 5. KV format A/B (8K, 512 output)
 
+Historical QAT 5.2-bit baseline only.
+
 | KV | Cold decode | Hot decode | Cold acceptance |
 |---|---:|---:|---:|
 | `nvfp4` | 50.8 tok/s | 57.9 tok/s | 0.55–0.70 |
@@ -187,6 +213,8 @@ Why Splash-fast is used, prefix-cache practice, the negative `--activations auto
 This is why `nvfp4` is the default. Raw rows: `results/plan-a-kv-nvfp4.tsv`, `results/plan-a-kv-int8.tsv`.
 
 ## 6. Tuning experiments (negative results)
+
+Historical QAT 5.2-bit baseline only.
 
 All experiments used 256K context and 512 output; each configuration was restarted and benchmarked in the same session.
 
@@ -234,6 +262,8 @@ With 48–86K real prompts, 12 tools and `reasoning_effort` high/xhigh:
 - Thinking: on by default and can consume a small `max_tokens` budget; ≤256 tokens can yield an empty answer or no tool call. Give at least 800–1,000 tokens for tool tasks.
 
 ## 8. Limits
+
+The limits below are from the historical QAT baseline; see section 4 for the current Unsloth memory/thermal observations.
 
 - 24 GiB working-set cap: `pressure=warning`, ~0.9 GiB headroom at 128K; browsers or Docker can make requests wait.
 - Fanless: sustained runs drop to `thermal_state=fair`.

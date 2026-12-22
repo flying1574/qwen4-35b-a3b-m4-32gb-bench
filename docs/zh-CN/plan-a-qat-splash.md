@@ -1,21 +1,23 @@
-# 方案 A：QAT 5.2-bit + Splash + RadixArk DFlash2
+# 方案 A：Splash-fast 1.0.1 + RadixArk DFlash2（当前模型 Unsloth UD-Q4_K_M）
 
 > English: [Plan A deployment & results](../en/plan-a-qat-splash.md)
+>
+> 2026-12-23 更新：当前方案 A 主模型已从 QAT 5.2-bit MLX（模型已删除）切换为 **Unsloth `Qwen4-35B-A3B-GGUF` 的 `UD-Q4_K_M` 两个分片**。第 1–3 节是当前配置，第 4 节先列 2026-12-23 新模型实测，再保留历史 QAT 5.2-bit 测试用于对照；两个模型的数字不能直接横向比较。
 
-这是本机推荐的日常配置。
+这是本机当前使用的日常配置。
 
 ## 1. 组合
 
 | 部分 | 选择 | 链接 |
 |---|---|---|
 | 引擎 | Splash-fast 1.0.1（独立版本号，对应上游 Splash 1.9.1 + 默认关闭的 M4 测量钩子；[Splash-fast 运行时](splash-fast-m4-air.md)） | <https://github.com/flying1574/splash-fast/releases/tag/1.0.1> |
-| 主模型 | `Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX` | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
+| 主模型 | `unsloth/Qwen4-35B-A3B-GGUF` · `UD-Q4_K_M`（2 个分片，约 35.18 GB） | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> · ModelScope：<https://www.modelscope.cn/models/unsloth/Qwen4-35B-A3B-GGUF/tree/master/UD-Q4_K_M> |
 | 草稿 | `RadixArk/Qwen4-35B-A3B-Dflash2`（753 MiB） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4`（训练时的 4-bit KV） | — |
 | 上下文 | 日常 128K，256K 手动临时 | — |
 | 内存预算 | 24 GiB | — |
 
-主模型权重约 34.5 GiB：4/6-bit QAT 专家、敏感层更高精度、BF16 视觉塔（本机不加载）和 MTP head。`--language-only` 会skip视觉塔。投机解码用 DFlash2；这条路线不使用模型自带的 MTP head。
+当前主模型是 Unsloth GGUF `UD-Q4_K_M`：`Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf`（23,664,328,800 bytes，SHA-256 `d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433`）和 `...00002-of-00002.gguf`（11,520,258,240 bytes，SHA-256 `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4`），合计约 35.18 GB；PLE 表从本地存储流式读取。历史 QAT 5.2-bit MLX 模型约 34.5 GiB（4/6-bit QAT 专家、敏感层更高精度、BF16 视觉塔和 MTP head），已于 2026-12-23 删除。`--language-only` 不加载视觉塔；投机解码仍用 RadixArk DFlash2。
 
 ## 2. 安装与下载
 
@@ -27,9 +29,10 @@
 # brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
 
-mkdir -p models/qat-5.2bit models/dflash2-radixark
-hf download Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX \
-  --local-dir models/qat-5.2bit
+mkdir -p models/unsloth-qwen4-35b-a3b-gguf models/dflash2-radixark
+hf download unsloth/Qwen4-35B-A3B-GGUF \
+  --include "UD-Q4_K_M/*" \
+  --local-dir models/unsloth-qwen4-35b-a3b-gguf
 hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
   --local-dir models/dflash2-radixark
 ```
@@ -48,8 +51,8 @@ SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 
 ```bash
 splash serve \
-  --model local/qwen4-qat-5.2 \
-  --model-dir "$PWD/models/qat-5.2bit" \
+  --model local/qwen4-unsloth-ud-q4-km \
+  --model-dir "$PWD/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_M" \
   --draft-model "$PWD/models/dflash2-radixark" \
   --language-only --offline \
   --host 0.0.0.0 --port 18800 \
@@ -67,9 +70,30 @@ splash serve \
 - `--persistent-cache`：跨重启保留前缀，热 TTFT 0.1–0.3 s。
 - `--language-only`：把内存让给专家；本机只做文本。
 
+注意：用 `bench-daily.sh` 构造 128K 输入时，实际 prompt 约 131,651 tokens，超过 128K 上下文的输入上限 131,071 tokens；测试 128K 输入需要用 `./scripts/start-plan-a.sh 256K` 启动（仍是同一个 Splash-fast 1.0.1 引擎）。
+
 ## 4. 结果（512 输出，temperature 0）
 
-中位数来自 `results/plan-a-daily.tsv`，每个尺寸 3 轮；128K/256K 是 320 输出 token 的单次长上下文样本。这些行是在 **Splash 1.8.0** 上测的；1.8.1 复测和 1.8.2 最新复测见下。
+### 当前模型：Unsloth UD-Q4_K_M + Splash-fast 1.0.1（2026-12-23，3 轮）
+
+配置：Splash-fast 1.0.1、`unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_M`、RadixArk DFlash2、`--max-memory 24G`、`--kv-format nvfp4`、`--cached-states exact`、`--language-only --offline`、512 输出、`temperature=0`。8K/32K/64K 使用默认 128K 上下文；128K 输入使用 256K 上下文（引擎仍为 1.0.1）。每档 3 轮冷请求（唯一 nonce）和紧接着的热请求；TTFT、Decode、接受率取中位数，Prefill 取 3 轮平均。
+
+| 输入 | 实际 prompt tokens | 冷 TTFT | 冷 Prefill | 冷 Decode | 冷接受率 | 热 TTFT | 热 Decode | 热接受率 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8K | 8,325 | 21.23 s | 390 tok/s | 55.8 tok/s | 0.556 | 0.10 s | 54.2 tok/s | 0.596 |
+| 32K | 32,994 | 107.11 s | 320 tok/s | 41.6 tok/s | 0.437 | 0.28 s | 41.9 tok/s | 0.520 |
+| 64K | 65,912 | 194.47 s | 341 tok/s | 49.6 tok/s | 0.568 | 0.20 s | 47.4 tok/s | 0.539 |
+| 128K | 131,651 | 394.89 s | 337 tok/s | 45.3 tok/s | 0.570 | 0.30 s | 35.1 tok/s | 0.400 |
+
+三轮波动范围（冷）：8K TTFT 21.23–21.60 s / Decode 47.8–58.4 tok/s / 接受率 0.447–0.616；32K 94.69–108.85 s / 31.4–47.1 / 0.336–0.619；64K 188.57–196.63 s / 41.9–50.4 / 0.486–0.596；128K 381.32–396.11 s / 34.3–47.6 / 0.483–0.627。
+
+测试过程与失败重试：第一次以默认 128K 上下文测试 128K 输入返回 `400 context_length_exceeded`（`prompt exceeds the context window: 131651 tokens > 131071 maximum input tokens`），随后以 `start-plan-a.sh 256K` 重新运行 128K 三轮并成功；该失败请求不计入结果。运行期间服务初始 `thermal_state=nominal`，8K 第 2 轮末转为 `fair`，之后 32K/64K/128K 全程 `fair`，结束后为 `fair`。初始 128K 上下文 `/status`：常驻路由专家 **9,292 / 10,240**（90.7%）、PLE **10,986 MiB** SSD streaming、`memory_governor.headroom_bytes` 约 **877 MiB**；测试后 256K 上下文余量约 **168 MiB**，`system_pressure=normal`，swap 约 **418–426 MiB**。Swap/压力明细写入原始 TSV。质量/Coding 回归本轮未运行。
+
+原始数据：`results/plan-a-fast101-unsloth-ud-q4-km-8-32-64-128k-3r.tsv`（8K/32K/64K + 128K 合并）；128K 在 256K 上下文下的单独原始文件：`results/plan-a-fast101-unsloth-ud-q4-km-128k-input-256k-ctx-3r.tsv`。
+
+### 历史基线：QAT 5.2-bit MLX（模型已删除，历史对照）
+
+中位数来自 `results/plan-a-daily.tsv`，每个尺寸 3 轮；128K/256K 是 320 输出 token 的单次长上下文样本。这些行是在 **Splash 1.8.0** 上测的；1.8.1 复测和 1.8.2 最新复测见下。以下 QAT 5.2-bit 结果仅作历史对照，不能和上面的 Unsloth `UD-Q4_K_M` 直接比较。
 
 | 输入 | 冷 TTFT | 冷 Prefill | 冷 Decode | 热 TTFT | 热 Decode | 接受率 冷/热 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -179,6 +203,8 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 
 ## 5. KV 格式 A/B（8K，512 输出）
 
+以下为历史 QAT 5.2-bit 基线结果。
+
 | KV | 冷 Decode | 热 Decode | 冷接受率 |
 |---|---:|---:|---:|
 | `nvfp4` | 50.8 tok/s | 57.9 tok/s | 0.55–0.70 |
@@ -187,6 +213,8 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 这是默认用 `nvfp4` 的原因。原始行：`results/plan-a-kv-nvfp4.tsv`、`results/plan-a-kv-int8.tsv`。
 
 ## 6. 调优实验（负结果）
+
+以下为历史 QAT 5.2-bit 基线结果。
 
 全部使用 256K 上下文、512 输出；每种配置都重启服务，并在同一时段跑基准。
 
@@ -234,6 +262,8 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 - Thinking：默认开启，会吃小 `max_tokens`；≤256 时可能空回答或没有 tool_call。工具任务至少给 800–1,000 tokens。
 
 ## 8. 限制
+
+以下为历史 QAT 基线限制；2026-12-23 当前 Unsloth 测试的内存/热状态见第 4 节。
 
 - 24 GiB 工作集上限：128K 时 `pressure=warning`，余量约 0.9 GiB；浏览器或 Docker 会让请求等待。
 - 无风扇：持续压测进入 `thermal_state=fair`。

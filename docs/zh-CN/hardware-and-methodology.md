@@ -19,7 +19,9 @@
 
 ## 2. 推理内存预算
 
-这台 32 GB 机器上 Splash 使用 `--max-memory 24G`，其余留给 macOS、浏览器和终端。128K 上下文时实际占用约 23.7 GiB：10,240 个路由专家槽常驻 9,090–9,142 个，12.2 GiB 的 PLE 表从本地存储流式读取，Splash 保留 216 MiB 的 PLE 行缓存。256K 会把部分 KV 缓存推到本地存储，余量约 1 GiB（`memory_pressure: warning`）。
+这台 32 GB 机器上 Splash 使用 `--max-memory 24G`，其余留给 macOS、浏览器和终端。历史 QAT 5.2-bit 基线在 128K 上下文时实际占用约 23.7 GiB：10,240 个路由专家槽常驻 9,090–9,142 个，12.2 GiB 的 PLE 表从本地存储流式读取，Splash 保留 216 MiB 的 PLE 行缓存；256K 会把部分 KV 缓存推到本地存储，余量约 1 GiB（`memory_pressure: warning`）。
+
+2026-12-23 当前 Unsloth `UD-Q4_K_M` 测试：初始 128K 上下文常驻路由专家 9,292 / 10,240（90.7%）、PLE 10,986 MiB SSD streaming、`memory_governor.headroom` 约 877 MiB；128K 输入在 256K 上下文测试后余量约 168 MiB，`system_pressure=normal`，swap 约 418–426 MiB。
 
 本机 Metal 实际可用工作集上限约 24 GiB；传 28G 会被压回 24 GiB。没有通过修改系统 wired limit 来突破。
 
@@ -28,7 +30,7 @@
 | 组件 | 版本 |
 |---|---|
 | 引擎 | Splash-fast `1.0.1`（独立版本号，对应上游 Splash 1.9.1 + 默认关闭的 M4 测量钩子，不含 PR #1308；持久缓存格式 v3；`1.0.0` 通过 `SPLASH_PROFILE=m4air100` 回退，旧版 `m4air3`/`m4air2`/`m4air1`/`stock` 也可回退） |
-| 方案 A 模型 | QAT 5.2-bit MLX，权重约 34.5 GiB |
+| 当前方案 A 模型（2026-12-23） | Unsloth Qwen4-35B-A3B-GGUF `UD-Q4_K_M`，2 个 GGUF 分片约 35.18 GB；历史 QAT 5.2-bit MLX（34.5 GiB）已删除 |
 | 草稿 | RadixArk DFlash2，753 MiB |
 | KV 缓存 | `nvfp4`（Qwen4 训练时使用的 4-bit KV） |
 | 缓存状态 | `exact` |
@@ -41,7 +43,7 @@
 - **输出长度：** 512 completion tokens。工具调用样本只有约 43 个输出 token，Decode 分母太小，不用于对比。
 - **采样：** `temperature=0`，流式并带 `stream_options.include_usage`。
 - **Prompt：** 生成的 AWS 风格日志语料，按目标 2K/4K/8K/16K/32K/64K 输入 token 构造。冷请求带唯一会话 nonce，无法命中前缀；热请求紧接着重放完全相同的请求体。
-- **轮次：** 有条件的尺寸跑 3 轮，表中取中位。128K/256K 是 320 输出 token 的单次样本，表中会标注。
+- **轮次：** 有条件的尺寸跑 3 轮，表中取中位。2026-12-23 当前 Unsloth 测试 8K/32K/64K/128K 各 3 轮、512 输出；128K 输入在 256K 上下文测试。历史 QAT 1.8.x 的 128K/256K 是 320 输出 token 的单次样本。
 - **指标：**
   - `TTFT`：首 content/reasoning token 的时间，从发送请求算起。
   - `prefill_tps` = prompt_tokens / TTFT。

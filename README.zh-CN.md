@@ -3,12 +3,25 @@
 一台无风扇 **MacBook Air（M4，13 英寸，32 GB 统一内存，10 核 CPU/GPU）** 跑 35B-A3B MoE。这个仓库记录本机**真实跑过的配置、完整启动参数和 512-token 冷/热基准**，以及另外几条实测路线的结果。**不包含任何模型权重或缓存文件**，模型只给原始链接；已删除的会明确说明。
 
 > English: [README.md](README.md)
+>
+> **当前状态（2026-12-23）：** 方案 A 主模型已切换为 Unsloth `UD-Q4_K_M`；下方 QAT 5.2-bit 的结论与数字是历史基线，当前 8K–128K 结果见“当前方案 A（2026-12-23）”。
 
 **结论：方案 A 胜出。** Splash 1.8.x + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV。1.8.0/1.8.1/1.8.2 多轮结果：**8K 冷 Decode 39.8–51.1 tok/s，16K 37.3–47.4 tok/s**（512 输出）。最新 Splash 1.8.2 三轮复测（256K 手动模式，从 16K 起处于 thermal `fair`）：8K 冷 **22.3 s TTFT / 49.6 tok/s**、16K **53.4 s / 45.7 tok/s**、32K **121.7 s / 34.7 tok/s**、64K **259.9 s / 36.7 tok/s**。本机实测过的其他路线都更慢。
 
 **日常引擎是独立维护的 Splash-fast 1.0.1。** 方案 A 默认使用 [`flying1574/splash-fast`](https://github.com/flying1574/splash-fast) 发布版 `1.0.1`，它是独立版本号，对应上游 Splash 1.9.1（`4250b866`）+ 默认关闭的 M4 测量钩子（PR #1308 已移除）。相对 `1.0.0`，上游 1.9.1 的 Prefill/prefix 改动让方案 A 的 8K/32K/64K/128K 冷 TTFT 中位数约降 **12.9% / 10.2% / 8.9% / 7.2%**；但相对官方 1.9.1 在 128K 三轮同热态 ABBA 下基本等价（冷 TTFT 400.38 vs 410.69 s、冷 Decode 35.3 vs 36.3 tok/s、冷接受率 0.369 vs 0.363），没有独立增益。代价：持久缓存格式 v3 需重建、输出不与 1.8.2 逐位一致、常驻路由专家 9,300 vs 9,368 / 10,240；本轮只测速度，未重跑 4 项功能烟测与输出质量回归。`SPLASH_PROFILE=m4air100` 回退 `1.0.0`，`m4air3/.2/.1` 和官方 Homebrew 1.8.2（`stock`）继续保留。详情：[Splash-fast 说明](docs/zh-CN/splash-fast-m4-air.md)。版本映射：[VERSIONS.zh-CN.md](https://github.com/flying1574/splash-fast/blob/main/VERSIONS.zh-CN.md)。
 
 **方案 B（无审查 GGUF）** 也已建立并测量：AtomicChat Uncensored v6 AD-IQ4_XS + Inco DFlash2。2026-12-22 在 256K、24G、nvfp4 下对照官方 Splash 1.9.1 与 splash-fast 1.0.0（8K/32K/64K/128K，ABBA 各 2 轮，512 输出）：官方 1.9.1 冷 TTFT 中位数为 **19.45 / 92.80 / 190.66 / 401.73 s**，冷 Decode 为 **50.6 / 47.3 / 39.9 / 36.4 tok/s**；相对 1.0.0，8K 冷 TTFT 低约 11.8%、128K 低 3.7%，32K/64K 在无风扇热漂移内。重启后的 128K 近失追问两边都仍做完整 Prefill。它是无审查 GGUF 备选，权重质量和安全属性与方案 A 的 QAT 5.2-bit 不同，**不改变方案 A 默认**。详情：[方案 B（其他方案第 17 节）](docs/zh-CN/alternatives.md)。
+
+**当前方案 A（2026-12-23）：Unsloth UD-Q4_K_M + Splash-fast 1.0.1。** 主模型已从 QAT 5.2-bit MLX（模型已删除）切换为 `unsloth/Qwen4-35B-A3B-GGUF` 的 `UD-Q4_K_M` 两个 GGUF 分片；引擎仍为 Splash-fast 1.0.1，草稿 RadixArk DFlash2，KV nvfp4，24G 预算。8K/32K/64K 使用默认 128K 上下文，128K 输入使用 256K 上下文（同一 1.0.1 引擎）；每档 3 轮冷/热、512 输出、`temperature=0`：
+
+| 输入 | 实际 prompt tokens | 冷 TTFT | 冷 Prefill | 冷 Decode | 冷接受率 | 热 TTFT | 热 Decode | 热接受率 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8K | 8,325 | 21.23 s | 390 tok/s | 55.8 tok/s | 0.556 | 0.10 s | 54.2 tok/s | 0.596 |
+| 32K | 32,994 | 107.11 s | 320 tok/s | 41.6 tok/s | 0.437 | 0.28 s | 41.9 tok/s | 0.520 |
+| 64K | 65,912 | 194.47 s | 341 tok/s | 49.6 tok/s | 0.568 | 0.20 s | 47.4 tok/s | 0.539 |
+| 128K | 131,651 | 394.89 s | 337 tok/s | 45.3 tok/s | 0.570 | 0.30 s | 35.1 tok/s | 0.400 |
+
+首次以默认 128K 上下文跑 128K 输入被 `400 context_length_exceeded` 拒绝（131,651 > 131,071 tokens），随后改用 256K 上下文重跑三轮成功；失败请求不计入结果。初始 `thermal_state=nominal`，8K 第 2 轮末进入 `fair`；32K/64K/128K 全程 `fair`。初始 128K 上下文常驻专家 9,292 / 10,240、PLE 10,986 MiB、余量约 877 MiB；256K 测试后余量约 168 MiB，`system_pressure=normal`，swap 约 418–426 MiB。质量回归本轮未跑。原始数据：`results/plan-a-fast101-unsloth-ud-q4-km-8-32-64-128k-3r.tsv` 和 `results/plan-a-fast101-unsloth-ud-q4-km-128k-input-256k-ctx-3r.tsv`。下方 QAT 5.2-bit 结论与数据是历史基线，不能和当前 Unsloth 模型直接比较。
 
 ### 从哪里开始
 - **直接部署推荐方案：** [方案 A](docs/zh-CN/plan-a-qat-splash.md)
@@ -30,7 +43,8 @@
 
 | 方案 | 组合 | 8K 冷 / 热 Decode | 16K 冷 / 热 Decode | 运行内存 | 结论 |
 |---|---|---|---:|---:|---|
-| **A** | QAT 5.2-bit MLX + Splash 1.9.1 / splash-fast 1.0.1（1.8.x / 1.0.0 回退）+ RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | ✅ 推荐 |
+| **A（当前，2026-12-23）** | Unsloth UD-Q4_K_M（GGUF）+ Splash-fast 1.0.1 + RadixArk DFlash2 | **55.8 / 54.2** | 未测（32K/64K/128K 见上） | 24G 预算 | ✅ 当前使用（未跑完整质量回归） |
+| A（历史 QAT 5.2-bit，已删除） | QAT 5.2-bit MLX + Splash 1.9.1 / splash-fast 1.0.1 + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | 历史对照 |
 | 旧 B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ 更慢，已删除 |
 | **B（无审查版）** | AtomicChat Uncensored v6 AD-IQ4_XS（GGUF）+ 官方 Splash 1.9.1 / splash-fast 1.0.0 + Inco DFlash2 | **50.6 / 56.0**（官方 1.9.1） | —（未测） | 22.7 GiB 固定运行时（24G 预算） | ⚠️ 8K 冷 Prefill 有收益；无审查 GGUF，仅作备选，未做质量/安全回归 |
 | C | ISTA IQ3_XXS + llama.cpp Metal + 原生 MTP | 27.5 / — | 24.7 / — | 17.6 GiB | ⚠️ 很省内存，但只有 A 的 55–65% |
@@ -73,6 +87,8 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 
 ## 为什么是 A
 
+以下理由只适用于历史 QAT 5.2-bit 基线；当前 Unsloth `UD-Q4_K_M` 尚未做完整质量回归，不能直接套用 QAT 结论。
+
 1. **草稿接受率更高。** QAT 5.2-bit + RadixArk DFlash2 的接受率是 0.42–0.65；4-bit 社区模型只有 0.27–0.32，把它权重更小的优势全部抵消。
 2. **敏感层保留更高精度。** QAT 使用 6-bit 专家层，不是全层统一 PTQ，并且保留了 MTP head。
 3. **Splash 的流式卸载更有效。** 24 GiB 预算下 10,240 个专家槽常驻 9,090–9,142 个（约 89%），Decode 专家命中率约 99%，12.2 GiB 的 PLE 表从本地存储流式读取；128K 是日常容量，256K 仅手动临时用。
@@ -93,8 +109,10 @@ tar -xzf "/tmp/$DL" -C engines/splash-1.0.1 --strip-components=1
 # 可选官方回退：brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
 
-hf download Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX \
-  --local-dir models/qat-5.2bit
+mkdir -p models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_M
+hf download unsloth/Qwen4-35B-A3B-GGUF \
+  --include "UD-Q4_K_M/*" \
+  --local-dir models/unsloth-qwen4-35b-a3b-gguf
 hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
   --local-dir models/dflash2-radixark
 
@@ -138,14 +156,14 @@ scripts/bench-daily.sh        冷/热基准脚本
 
 | 项目 | 原始链接 |
 |---|---|
-| 方案 A 主模型 | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
+| 当前方案 A 主模型（2026-12-23） | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |
 | DFlash2 草稿（RadixArk） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | Splash（上游） | <https://github.com/incoai/splash> |
 | Splash-fast（方案 A 默认运行时） | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.0.1> |
 | PolyStrata 引擎（已测替代方案） | <https://github.com/simplexai-labs/PolyStrata> |
 | 方案 B（无审查版）模型 | <https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF> |
 | 旧方案 B 模型（已删除） | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |
-| Unsloth Qwen4 GGUF UD-Q4_K_M | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |
+| 历史方案 A 主模型（QAT 5.2-bit，已删除） | <https://huggingface.co/Bill09219/Qwen4-35B-A3B-QAT-5.2bit-MLX> |
 | ISTA Qwen4 GSQ-RCO Q3_K / IQ3_XXS / Q8_0 n-gram | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
 | 方案 C 模型 / PLE | <https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF> |
 | Inco DFlash2 草稿 | <https://www.modelscope.cn/models/incoai/Qwen4-35B-A3B-DFlash2> |
@@ -159,7 +177,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 | Anemll Forge 引擎（qwen4-35B 分支） | <https://github.com/Anemll/anemll-forge/tree/qwen4-35B> |
 | Anemll Forge Qwen4 权重 | <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> |
 
-Sushi、Swift、Qwegn、Pi-Agent、OXIL、LiteRT、Anemll、Unsloth UD-Q4_K_M、ISTA Q3_K、ISTA IQ3_XXS 和 PolyStrata 的测试产物在测试后已删除；Sushi 和 Swift 的原始链接没有保留，其余链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。Splash-fast 发布版保留在 GitHub 作为方案 A 运行时；本机只在 `engines/` 下保存其运行时归档，不包含模型权重。
+Sushi、Swift、Qwegn、Pi-Agent、OXIL、LiteRT、Anemll、ISTA Q3_K、ISTA IQ3_XXS 和 PolyStrata 的测试产物在测试后已删除；Sushi 和 Swift 的原始链接没有保留，其余链接保留在上表中；测得的配置与结果仍记录在[其他方案](docs/zh-CN/alternatives.md)里。当前方案 A 的 Unsloth UD-Q4_K_M 模型保留在本机。Splash-fast 发布版保留在 GitHub 作为方案 A 运行时；本机只在 `engines/` 下保存其运行时归档，不包含模型权重。
 
 
 
@@ -169,7 +187,7 @@ Sushi、Swift、Qwegn、Pi-Agent、OXIL、LiteRT、Anemll、Unsloth UD-Q4_K_M、
 - 服务预算：`--max-memory 24G`；日常上下文 128K。
 - 512 输出 token，`temperature=0`，流式；Decode 不含 TTFT。
 - 冷缓存：用唯一 nonce 打断前缀匹配；热缓存：同一请求立刻重放。
-- 有条件的尺寸跑 3 轮或更多（Unsloth 隔离复测为 5 轮）取中位；128K/256K 是 320 输出 token 的单次长上下文样本。
+- 2026-12-23 当前 Unsloth 测试：8K/32K/64K/128K 各 3 轮、512 输出；128K 输入在 256K 上下文测试。历史 QAT 1.8.x 表中的 128K/256K 为 320 输出 token 的单次长上下文样本。
 - 不记录存储、序列号、机器名、局域网地址、user名或 API key。
 
 ## 注意事项

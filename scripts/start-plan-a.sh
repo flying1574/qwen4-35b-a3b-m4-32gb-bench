@@ -1,5 +1,5 @@
 #!/bin/bash
-# Plan A launcher: QAT 5.2-bit MLX + Splash-fast + RadixArk DFlash2.
+# Plan A launcher: Unsloth Qwen4-35B-A3B UD-Q4_K_M (GGUF) + Splash-fast + RadixArk DFlash2.
 # Default engine: splash-fast 1.0.1 (independent version mapped to upstream Splash 1.9.1 + default-off M4 measurement hooks; PR #1308 removed).
 # Set SPLASH_PROFILE=m4air100 for 1.0.0 fallback, m4air3/m4air2/m4air1 for legacy builds, or SPLASH_PROFILE=stock for official Homebrew 1.8.2.
 # 1.0.1 uses persistent cache format v3; the old 23-25G v2 cache is not reused and the first long session rebuilds it.
@@ -13,7 +13,7 @@
 # Environment:
 #   SPLASH_API_KEY=...   require Bearer auth on /v1/*
 #   BIND=0.0.0.0 PORT=18800 MEM=24G
-#   MODEL_DIR=... DRAFT_DIR=... MODEL_ID=local/qwen4-qat-5.2 SERVED=qwen4
+#   MODEL_DIR=... DRAFT_DIR=... MODEL_ID=local/qwen4-unsloth-ud-q4-km SERVED=qwen4
 #   SPLASH_PROFILE=m4air|m4air100|m4air3|m4air2|m4air1|stock   engine profile (default m4air -> 1.0.1; m4air100 -> 1.0.0)
 #   SPLASH_ROOT=...              extracted splash-fast runtime directory
 #   SPLASH_BIN=/path/to/splash   explicit launcher override
@@ -28,9 +28,9 @@ export PATH="/opt/homebrew/bin:$PATH"
 BIND=${BIND:-0.0.0.0}
 PORT=${PORT:-18800}
 MEM=${MEM:-24G}
-MODEL_ID=${MODEL_ID:-local/qwen4-qat-5.2}
+MODEL_ID=${MODEL_ID:-local/qwen4-unsloth-ud-q4-km}
 SERVED=${SERVED:-qwen4}
-MODEL_DIR=${MODEL_DIR:-$ROOT/models/qat-5.2bit}
+MODEL_DIR=${MODEL_DIR:-$ROOT/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_M}
 DRAFT_DIR=${DRAFT_DIR:-$ROOT/models/dflash2-radixark}
 # Optional LoRA. It changes the model layout hash, so the plain prefix cache cannot be reused;
 # a separate default cache directory keeps the two from evicting each other under one quota.
@@ -144,7 +144,11 @@ else
     echo "Splash-fast runtime missing: $SPLASH_ROOT"; echo "Download release 1.0.1 into $DEFAULT_SPLASH_ROOT (see docs/zh-CN/splash-fast-m4-air.md) or set SPLASH_PROFILE=stock"; exit 1;
   }
 fi
-[ -f "$MODEL_DIR/config.json" ] || { echo "Missing model config: $MODEL_DIR/config.json"; exit 1; }
+for shard in \
+  "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf" \
+  "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"; do
+  [ -f "$MODEL_DIR/$shard" ] || { echo "Missing model shard: $MODEL_DIR/$shard"; exit 1; }
+done
 [ -f "$DRAFT_DIR/model.safetensors" ] || { echo "Missing draft weights: $DRAFT_DIR/model.safetensors"; exit 1; }
 if [ -n "$(listener)" ]; then
   echo "Port $PORT is already in use:"
