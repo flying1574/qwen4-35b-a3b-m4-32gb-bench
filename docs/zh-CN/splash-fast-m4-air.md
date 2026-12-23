@@ -215,6 +215,37 @@ off 时每遍只有约 1,500 次专家需要从 SSD 读，所以 macOS 文件缓
 
 原始数据：`results/plan-a-fast101-expert-file-cache-abba.tsv`、`results/plan-a-fast101-vs-pr1417-rc-abba.tsv`、`results/plan-a-fast101-vs-pr1417-rc-greedy-probe.tsv`。
 
+### 3.8 1.0.1 的 Prefill 耗时拆分（2026-12-23）
+
+目的：判断把注意力输入投影交给 Neural Engine（类似 oMLX PR #6808）最多能省多少 Prefill 时间。Splash 现有的 ANE Prefill 只支持 Dense 模型，Qwen4 这类 MoE 模型目前整段 Prefill 都在 GPU 上。
+
+方法：在 1.0.1 上加了一个只用于分析的计时扩展（分支 `m4-air-prefill-census`，不进入发布版）。`decode-profile --prefill-only` 先跑一次融合的冷 Prefill，再把每个 dispatch 单独提交计时；新增的 `--prefill-shapes` 从每个 dispatch 的参数里读出矩阵形状 K×N，按"kernel + K×N"汇总。这样才能把同一个 kernel（`gguf_prefill_q80_a`）背后的 GDN 输入投影、输出投影和 Hyper-Connection 分开。模型目录、草稿和 `nvfp4` KV 与方案 A 相同；前后都没有热告警，swap 410 MB。
+
+| 部分 | 8K | 32K |
+|---|---:|---:|
+| GDN 输入投影（`attn_qkv_gate`，2048×12352） | 15.5% | 15.0% |
+| QSA q/k/v 输入投影（2048×9216） | 3.8% | 3.7% |
+| indexer 投影（2048×640、2048×128） | 0.3% | 0.3% |
+| **注意力输入投影小计** | **19.6%** | **19.0%** |
+| 路由专家 GEMM（`moe_expert_gguf_m32_gate_up` + `down`） | 39.0% | 37.8% |
+| 专家加载 `moe_expert_load` | 13.6% | 13.4% |
+| Hyper-Connection（low 8192×256 / up 256×8192 / combine） | 9.6% | 9.3% |
+| 输出投影（4096×2048） | 6.9% | 6.7% |
+| QSA 稀疏注意力 | 6.0% | 8.5% |
+| GDN scan | 2.3% | 2.2% |
+| 其他 | 3.0% | 3.1% |
+
+占比按逐个提交的时间计算：8K 共 4,695 个 dispatch、23.85 s，32K 共 19,251 个、102.05 s。实际融合运行的 GPU 时间是 8K 17.25 s、32K 74.77 s，多出的部分主要是大量小 dispatch 的提交开销。注意力输入投影都是大块 GEMM（每个约 31 ms），提交开销可以忽略，所以它在实际时间里的占比是 **8K 27.1%（4.67 / 17.25 s）、32K 25.9%（19.38 / 74.77 s）**。
+
+结论：
+
+- 超过事先定的 20% 门槛，ANE 卸载这条路线保留。如果 ANE 能完全藏住这部分，8K 冷 TTFT 最多从 21.2 s 降到约 16.6 s，32K 从 107 s 降到约 88 s（推算，未实测）。
+- 上下文越长，注意力本身的占比越高（6.0% → 8.5%），投影的占比越低，所以 128K 的收益会比 32K 更小。
+- 路由专家 GEMM 加专家加载仍占约 52%，是 GPU 上最大的部分。专家加载在 Prefill 里占 13.6%：每个 2048 token 的 chunk 几乎会用到全部 256 个专家，没常驻的约 9% 每个 chunk 都要重新读。这是独立于 ANE 的另一个方向。
+- 32K 服务端 TTFT（107 s）比这里的 GPU Prefill（74.8 s）多约 32 s，没有拆开：可能来自之前 bench 时 `fair` 热态（这次是 `nominal`），也可能是 GPU 以外的等待。ANE 省不掉这部分。
+
+原始数据：`results/plan-a-fast101-prefill-census.tsv`。
+
 ## 4. Prefix Cache 实践
 
 Splash 已经内置 `--persistent-cache` 和 `--cached-states exact`，不需要改代码。用约 35.8K prompt、固定前缀、只改末尾问题，在独立缓存下实测：

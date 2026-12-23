@@ -215,6 +215,37 @@ To compare two versions' outputs, use `VERIFY_ROWS=all`, one request at a time, 
 
 Raw data: `results/plan-a-fast101-expert-file-cache-abba.tsv`, `results/plan-a-fast101-vs-pr1417-rc-abba.tsv`, `results/plan-a-fast101-vs-pr1417-rc-greedy-probe.tsv`.
 
+### 3.8 Prefill time breakdown on 1.0.1 (2026-12-23)
+
+Goal: find how much Prefill time could be saved by moving the attention input projections to the Neural Engine (similar to oMLX PR #6808). Splash's existing ANE Prefill supports dense models only; for MoE models such as Qwen4 the whole Prefill runs on the GPU today.
+
+Method: a profiling-only extension on top of 1.0.1 (branch `m4-air-prefill-census`, not part of any release). `decode-profile --prefill-only` runs one fused cold Prefill, then submits and times every dispatch separately. The new `--prefill-shapes` reads each dispatch's matrix shape K×N from its parameters and groups time by "kernel + K×N". This is what separates the GDN input projection, the output projection and Hyper-Connection, which all use the same kernel (`gguf_prefill_q80_a`). Model directory, draft and `nvfp4` KV match Plan A; no thermal warning before or after, swap 410 MB.
+
+| Part | 8K | 32K |
+|---|---:|---:|
+| GDN input projection (`attn_qkv_gate`, 2048×12352) | 15.5% | 15.0% |
+| QSA q/k/v input projection (2048×9216) | 3.8% | 3.7% |
+| Indexer projection (2048×640, 2048×128) | 0.3% | 0.3% |
+| **Attention input projections, subtotal** | **19.6%** | **19.0%** |
+| Routed expert GEMM (`moe_expert_gguf_m32_gate_up` + `down`) | 39.0% | 37.8% |
+| Expert loading `moe_expert_load` | 13.6% | 13.4% |
+| Hyper-Connection (low 8192×256 / up 256×8192 / combine) | 9.6% | 9.3% |
+| Output projection (4096×2048) | 6.9% | 6.7% |
+| QSA sparse attention | 6.0% | 8.5% |
+| GDN scan | 2.3% | 2.2% |
+| Other | 3.0% | 3.1% |
+
+Shares are of the per-dispatch time: 4,695 dispatches / 23.85 s at 8K, 19,251 / 102.05 s at 32K. The fused run's real GPU time is 17.25 s at 8K and 74.77 s at 32K; the difference is mostly submission overhead of many small dispatches. The attention input projections are large GEMMs (about 31 ms each), where that overhead is negligible, so their share of real time is **27.1% at 8K (4.67 / 17.25 s) and 25.9% at 32K (19.38 / 74.77 s)**.
+
+Conclusions:
+
+- This clears the 20% threshold set beforehand, so the ANE offload route stays open. If the ANE fully hid this part, 8K cold TTFT would drop from 21.2 s to about 16.6 s at best, and 32K from 107 s to about 88 s (estimate, not measured).
+- At longer contexts attention itself takes a larger share (6.0% → 8.5%) and the projections a smaller one, so 128K would gain less than 32K.
+- Routed expert GEMM plus expert loading is still about 52%, the largest GPU part. Expert loading is 13.6% of Prefill: each 2048-token chunk touches almost all 256 experts, so the ~9% that are not resident are read again for every chunk. That is a separate direction from the ANE.
+- Server-side 32K TTFT (107 s) is about 32 s more than the GPU Prefill here (74.8 s). This was not broken down: it may come from the `fair` thermal state during the earlier bench (this run was `nominal`) or from waits outside the GPU. The ANE cannot save that part.
+
+Raw data: `results/plan-a-fast101-prefill-census.tsv`.
+
 ## 4. Prefix-cache practice
 
 Splash already has `--persistent-cache` and `--cached-states exact`; no code change is needed. With a ~35.8K prompt, a fixed prefix and different suffixes, using an isolated cache:

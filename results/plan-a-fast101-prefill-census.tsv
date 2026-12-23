@@ -1,0 +1,43 @@
+prompt_tokens	group	pipeline	K	N	dispatches	gpu_ms_replayed	share_of_replayed_pct
+8192	attn_input_gdn	gguf_prefill_q80_a	2048	12352	120	3692.254	15.481
+8192	mixer_output	gguf_prefill_q80_a	4096	2048	160	1638.936	6.872
+8192	attn_input_qsa	gguf_prefill_q80_a	2048	9216	40	917.5	3.847
+8192	hc_low	gguf_prefill_q80_a	8192	256	324	873.989	3.665
+8192	hc_up	gguf_prefill_u	256	8192	324	854.905	3.585
+8192	moe_router	gguf_float_bf16_f32	2048	256	160	128.449	0.539
+8192	ple_other_linear	gguf_prefill_bf16_a	2048	8192	4	86.83	0.364
+8192	attn_input_indexer	gguf_float_bf16_f32	2048	640	30	59.667	0.25
+8192	draft_context	gguf_prefill_af4g64_a	10240	2048	1	24.855	0.104
+8192	ple_other_linear	gguf_prefill_bf16_a	2048	2048	4	21.998	0.092
+8192	draft_context	gguf_prefill_af4g64_a	2048	512	5	6.492	0.027
+8192	attn_input_indexer	gguf_float_bf16_bf16	2048	128	10	4.096	0.017
+8192	moe_expert_gemm	(pipeline group)				9299.46	38.992
+8192	moe_expert_load	(pipeline group)				3255.278	13.649
+8192	attention	(pipeline group)				1427.936	5.987
+8192	gdn_scan	(pipeline group)				541.895	2.272
+8192	hc_combine_norm	(pipeline group)				563.473	2.363
+8192	other	(rest)				451.857	1.895
+32768	attn_input_gdn	gguf_prefill_q80_a	2048	12352	480	15273.584	14.967
+32768	mixer_output	gguf_prefill_q80_a	4096	2048	640	6801.949	6.665
+32768	attn_input_qsa	gguf_prefill_q80_a	2048	9216	160	3797.878	3.722
+32768	hc_low	gguf_prefill_q80_a	8192	256	1296	3670.624	3.597
+32768	hc_up	gguf_prefill_u	256	8192	1296	3549.002	3.478
+32768	moe_router	gguf_float_bf16_f32	2048	256	640	527.272	0.517
+32768	ple_other_linear	gguf_prefill_bf16_a	2048	8192	16	353.035	0.346
+32768	attn_input_indexer	gguf_float_bf16_f32	2048	640	150	307.027	0.301
+32768	ple_other_linear	gguf_prefill_bf16_a	2048	2048	16	88.623	0.087
+32768	draft_context	gguf_prefill_af4g64_a	10240	2048	1	26.676	0.026
+32768	draft_context	gguf_prefill_af4g64_a	2048	512	5	6.937	0.007
+32768	attn_input_indexer	gguf_float_bf16_bf16	2048	128	10	4.242	0.004
+32768	moe_expert_gemm	(pipeline group)				38568.707	37.794
+32768	moe_expert_load	(pipeline group)				13705.896	13.431
+32768	attention	(pipeline group)				8667.066	8.493
+32768	gdn_scan	(pipeline group)				2244.133	2.199
+32768	hc_combine_norm	(pipeline group)				2248.076	2.203
+32768	other	(rest)				2209.393	2.165
+8192	TOTAL_fused_gpu_ms					17245.63	
+8192	TOTAL_replayed_gpu_ms					23849.87	100
+8192	attn_input_all					4673.5	19.6
+32768	TOTAL_fused_gpu_ms					74771.9	
+32768	TOTAL_replayed_gpu_ms					102050.12	100
+32768	attn_input_all					19382.7	19.0

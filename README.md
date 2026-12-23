@@ -25,6 +25,8 @@ The first 128K input attempt at default 128K context was rejected with `400 cont
 
 **2026-12-23 tuning check:** two more options were tested on the current setup, both without gain: `--expert-file-cache on` (expert decode hit rate is already 99.87%) and upstream PR #1417 (bit-exact tests pass on this GPU, but GPU time per cycle is 70.77 vs 71.12 ms). The daily launch keeps the flags above and adds no tuning flags. Also, under the default `--verify-rows auto` two greedy runs of the same build can differ; compare builds' outputs with `--verify-rows all`. Details: [Splash-fast section 3.7](docs/en/splash-fast-m4-air.md).
 
+**2026-12-23 Prefill breakdown:** the GPU time of 8K/32K cold Prefill on 1.0.1 was split by matrix shape. The attention input projections (GDN + QSA) take about 26–27% of real time; routed expert GEMM plus expert loading about 52%. The former is the candidate part for the Neural Engine, and an ANE offload port is being designed. Details: [Splash-fast section 3.8](docs/en/splash-fast-m4-air.md).
+
 ### Where to start
 - **Deploy the recommended setup:** [Plan A](docs/en/plan-a-qat-splash.md)
 - **Read why the daily engine is Splash-fast:** [Splash-fast 1.0.1 (mapped to upstream 1.9.1 + M4 hooks; 1.0.0 fallback)](docs/en/splash-fast-m4-air.md)
