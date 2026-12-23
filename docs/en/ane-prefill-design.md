@@ -6,6 +6,8 @@ This is a design for an ANE prefill port in Splash-fast. It is research only and
 
 **Go, in stages.** Stage 1 offloads only the GDN input projection, run serially (the GPU waits for the ANE). Estimated 8K cold TTFT goes from 21.2 s to about 19.3 s (−9%). Stage 3, a two-chunk pipeline, is estimated at about 17.2 s (−19%). These are estimates from the measured parts below, not end-to-end measurements.
 
+**P1 measured (section 9):** on the same binary with the ANE switched on and off, 8K cold TTFT median −9.8% (mean −12.6%), 32K −6.6%, 128K single run −15.3% (400.04 → 338.71 s). It clears the 5% gate; decode GPU time per token is unchanged. P3 may go ahead, but P1 stays an experimental branch and Plan A's default engine is unchanged.
+
 The three numbers that decide it (this M4, macOS 27.2.1):
 
 | Item | Measured |
@@ -119,7 +121,7 @@ Why P3 is possible: each of Plan A's prefill commands holds 4 chunks of 2048 row
 ## 6. Acceptance
 
 - Correctness: relative RMS error of ANE vs GPU projection output < 1e-3 (W8A16-g32 measured 3.4e-4); greedy output compared with 1.0.1 under `VERIFY_ROWS=all`; existing tests such as `qwen4-kernels` pass.
-- Speed: 8K / 32K cold TTFT, two ABBA rounds each. P1 must cut 8K by at least 5% to go on to P2.
+- Speed: 8K / 32K cold TTFT, two ABBA rounds each. P1 must cut 8K by at least 5% to go on to P2. (Measured in section 9: 8K −9.8%, it passes.)
 - Memory: at 128K, resident expert slots, host free memory, swap and memory pressure against 1.0.1.
 - Decode: GPU time per cycle matches 1.0.1 (the ANE has no part in decode).
 
@@ -134,3 +136,48 @@ Why P3 is possible: each of Plan A's prefill commands holds 4 chunks of 2048 row
 
 - `results/ane-probe-m4-20261223.tsv`: speed, error, memory and interference summary.
 - The probe source is on the splash-fast branch `m4-air-ane-probe` (`dev/benchmarks/ane_projection_probe.mm`), profiling only, not part of any release.
+- `results/plan-a-fast101-ane-p1-abba.tsv`: P1's ANE on/off comparison (section 9).
+
+## 9. P1 measured (2026-12-23)
+
+### 9.1 Implementation
+
+- splash-fast branch `m4-air-ane-p1` (on 1.0.1, commit `f2af0f36`), enabled only by the environment variable `SPLASH_ANE_GDN=1`; without it every path is 1.0.1's.
+- The input projections of the 30 GDN layers (12,544 outputs = q/k/v 8192 + z 4096 + beta/alpha 64 + padding, 3 Q8_0 segments) run on the ANE during prefill, W8A16-g32: the ANE multiplies Q8_0's own codes and group scales. Per layer the GPU packs the fp16 input, raises a shared event, copies the next layer's weights into the other IOSurface set (alongside the ANE), waits for the ANE, and unpacks to bf16. 13 functions (512–2048 rows, step 128); a chunk under 512 rows stays on the GPU.
+- Only whole commands (one pass over all layers) use it, so with it on, prefill no longer splits into layer passes; a failed command reruns whole on the GPU and the ANE path stops for the process.
+- Memory: 107 MiB of IOSurfaces plus about 136 MiB held by the ANE service, both charged to the memory plan's Neural Engine category (`ane_ffn_bytes` 0 → 245 MiB). Resident KV capacity 159,744 → 114,688 tokens. The program compiles and loads in 1.06 s the first time.
+- `/status` gains `ane_gdn`: state, commands, evaluations, ANE milliseconds, reruns.
+
+### 9.2 Correctness
+
+The `ane-projection` test (this M4's GPU and ANE) passes:
+- 512 / 677 / 2048 rows over 3 layers of the real GDN shape: the ANE's output matches the GPU's Q8_0 tile and a CPU reference within fp16's error, padding columns 0.
+- Two chunks of one command interleaved by layer compute bit for bit what each computes alone.
+- One layer, LoRA, Q4_K and two shapes are refused.
+- Activations past fp16's range mark the command unusable and stop the ANE path. (The ANE saturates an infinite fp16 weight scale to a finite one, so an infinity in the weights alone does not trigger it.)
+
+### 9.3 Speed
+
+One candidate binary, only `SPLASH_ANE_GDN` changed, Plan A's model, draft and flags (128K, 24G, nvfp4). 8K/32K ran in two orders to cancel drift: `off → on → on → off` (8K and 32K, 2 rounds each) and `on → off → off → on` (8K, 3 rounds); a fresh cache a pass, 512 output, `temperature=0`. 128K ran `off → on` once each, an order that disfavours the ANE (the Mac warms as it goes). Thermal state nominal throughout, swap 394–402 MB.
+
+| Item | ANE off | ANE on | Change |
+|---|---:|---:|---:|
+| 8K cold TTFT median (10 runs each) | 22.49 s | 20.29 s | **−9.8%** (mean −12.6%) |
+| 8K cold TTFT, adjacent off/on passes paired | — | — | −4.2 / −14.4 / −18.1 / −10.9%, mean −11.9% |
+| 8K cold TTFT, first request of each pass | 21.34–22.54 s | 20.26–20.65 s | faster every time |
+| 32K cold TTFT median (4 runs each) | 94.19 s | 88.01 s | −6.6% |
+| 128K cold TTFT (1 run each) | 400.04 s | 338.71 s | **−15.3%** |
+| 8K cold decode median | 47.7 | 48.8 tok/s | +2.2% |
+| Decode GPU time per token | 19.9–22.6 ms | 20.7–22.7 ms | same within noise |
+| 128K decode GPU time per token | 32.63 ms | 28.90 ms | single run, noise |
+
+- An ANE evaluation averages 17.3 ms (concurrent), against 30.8 ms for the same projection on the GPU. At 8K each evaluation saves about 8 ms; the other ~5.5 ms goes to packing, unpacking and the handoff.
+- The ANE-off passes slowed as the run went on (first order: pass 1 mean 20.69 s, pass 4 23.06 s) while ANE-on held at 19.4–21.8 s, so the first order's first two passes alone understate the gain (−4.2%).
+- With the ANE on, the 127,576-token 128K request still stayed fully resident (no KV spill), so the 28% smaller resident KV did not affect this test; requests past about 112K start spilling to the SSD.
+- 8K hot decode median −5.3%, but the ANE takes no part in decode and GPU time per token is unchanged: read as noise from acceptance and request placement.
+
+### 9.4 Verdict
+
+- **P1 passes the gate** (8K ≥ 5%), so P3 may go ahead. The gain matches the −9% estimate; 32K is lower (attention takes a bigger share), 128K higher.
+- **Not ready to promote:** every prefill command runs in one pass, so long prefills interleave with decode differently from 1.0.1; resident KV is 45,056 tokens smaller; only Unsloth UD-Q4_K_M's Q8_0 GDN projections are covered; no long-run stability or output-quality regression has been done.
+- **Headroom for P3:** the GPU now waits 17.3 ms a layer for the ANE. A two-chunk pipeline hides that wait behind another chunk's GPU work, an estimated further 8–10% at 8K (inference); the risks are GPU and ANE contending for memory bandwidth (GPU 11–13% slower with the ANE fully busy) and reordering the layer loop.

@@ -246,7 +246,7 @@ off 时每遍只有约 1,500 次专家需要从 SSD 读，所以 macOS 文件缓
 
 原始数据：`results/plan-a-fast101-prefill-census.tsv`。
 
-后续：M4 上的 ANE 实测与移植设计见 [ANE Prefill 移植设计](ane-prefill-design.md)。结论是分阶段做，第一阶段预计 8K 冷 TTFT −9%。
+后续：M4 上的 ANE 实测与移植设计见 [ANE Prefill 移植设计](ane-prefill-design.md)。结论是分阶段做，第一阶段预计 8K 冷 TTFT −9%；第一阶段实测 8K −9.8%、128K −15.3%（同文第 9 节）。
 
 ## 4. Prefix Cache 实践
 

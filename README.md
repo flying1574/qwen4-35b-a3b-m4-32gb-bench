@@ -27,6 +27,8 @@ The first 128K input attempt at default 128K context was rejected with `400 cont
 
 **2026-12-23 Prefill breakdown:** the GPU time of 8K/32K cold Prefill on 1.0.1 was split by matrix shape. The attention input projections (GDN + QSA) take about 26–27% of real time; routed expert GEMM plus expert loading about 52%. The former is the candidate part for the Neural Engine. Details: [Splash-fast section 3.8](docs/en/splash-fast-m4-air.md). Measured on this Mac: the ANE runs the GDN input projection 2.3× faster than the GPU, the ANE service holds about 130 MiB, and a fully busy ANE slows the GPU by 11–13%. The port is planned in three stages, stage 1 estimated at −9% 8K cold TTFT: [ANE prefill port design](docs/en/ane-prefill-design.md).
 
+**2026-12-23 ANE stage 1 (P1) measured:** the splash-fast experimental branch `m4-air-ane-p1` runs the 30 GDN input projections on the Neural Engine (enabled only by `SPLASH_ANE_GDN=1`). Same binary, switched on and off: 8K cold TTFT median −9.8%, 32K −6.6%, 128K −15.3% (400.04 → 338.71 s), decode unchanged; the cost is resident KV down from 159,744 to 114,688 tokens. It clears the 5% gate but stays an experimental branch; Plan A's default engine is unchanged. Details: [ANE prefill port design, section 9](docs/en/ane-prefill-design.md).
+
 ### Where to start
 - **Deploy the recommended setup:** [Plan A](docs/en/plan-a-qat-splash.md)
 - **Read why the daily engine is Splash-fast:** [Splash-fast 1.0.1 (mapped to upstream 1.9.1 + M4 hooks; 1.0.0 fallback)](docs/en/splash-fast-m4-air.md)
