@@ -8,7 +8,9 @@ This is a design for an ANE prefill port in Splash-fast. It is research only and
 
 **P1 measured (section 9):** on the same binary with the ANE switched on and off, 8K cold TTFT median −9.8% (mean −12.6%), 32K −6.6%, 128K single run −15.3% (400.04 → 338.71 s). It clears the 5% gate; decode GPU time per token is unchanged. P3 may go ahead, but P1 stays an experimental branch and Plan A's default engine is unchanged.
 
-**P3 measured (section 10):** on the same binary with the ANE on, switching only the pipeline, 8K cold TTFT median is a further 9.8% faster than P1 (adjacent pairs mean −9.0%); 32K and 124K are even with P1. P3's greedy output is bit-identical to P1's. P1 + P3 against the ANE off comes to about −19% at 8K (inferred). Still an experimental branch; Plan A's default engine is unchanged.
+**P3 measured (section 10):** on the same binary with the ANE on, switching only the pipeline, 8K cold TTFT median is a further 9.8% faster than P1 (adjacent pairs mean −9.0%); 32K and 124K are even with P1. P3's greedy output is bit-identical to P1's. These runs had background load (Chrome and others).
+
+**Clean three-way comparison (section 11, 2026-12-24):** with Chrome closed, the same binary ran ANE off, P1 and P3 in the symmetric order `off → P1 → P3 → P3 → P1 → off`. 8K cold TTFT: ANE off 19.95 s, P1 18.02 s (−9.7%), P3 17.51 s (**−12.2%**, −2.8% against P1). 32K cold TTFT: ANE off 94.48 s, P1 82.18 s (−13.0%), P3 75.52 s (**−20.1%**, −8.1% against P1); half of the 32K requests overlapped CPU spikes from system indexing, so 32K varies more than 8K. Section 10's inferred −19% at 8K was too high; the measured combined figure is −12%. Still an experimental branch; Plan A's default engine is unchanged.
 
 The three numbers that decide it (this M4, macOS 27.2.1):
 
@@ -220,7 +222,39 @@ One candidate binary with the ANE on, only `SPLASH_ANE_GDN_PIPELINE` changed, Pl
 
 ### 10.4 Verdict
 
-- **P3 clears the gate at 8K** (about 9–10% faster than P1), matching the 8–10% estimate. P1 + P3 against the ANE off comes to about −19% at 8K (the product of two separately measured results, not measured in one session).
+- **P3 clears the gate at 8K** (about 9–10% faster than P1), matching the 8–10% estimate. Multiplying two separately measured results gave an inferred −19% at 8K for P1 + P3 against the ANE off; section 11 measured it directly in one clean session at −12.2%, so that inference was too high.
 - **No extra gain on long contexts:** 32K and 124K are even with P1, and not slower.
 - **Not ready to promote:** P1's limits still apply (every prefill command runs in one pass, resident KV is 45,056 tokens smaller, only Q8_0 GDN projections are covered, no long-run stability or quality regression), and these runs had background load. Plan A's default engine stays Splash-fast 1.0.1.
 - **Raw data:** [`results/plan-a-fast101-ane-p3-abba.tsv`](../../results/plan-a-fast101-ane-p3-abba.tsv) (`run` is `abba`, `baab`, `124k`, `124k-rev`).
+
+## 11. Clean three-way comparison (2026-12-24)
+
+### 11.1 Method
+
+- One candidate binary (`m4-air-ane-p3` at `e5809972`, linked locally, metallib from CI `ane-p1-1` with SHA-256 checked; the `ane-projection` test passed on this machine before the run), switching only environment variables: ANE off (`SPLASH_ANE_GDN=0`), P1 (`=1`), P3 (`=1` plus `SPLASH_ANE_GDN_PIPELINE=1`).
+- Order `off → P1 → P3 → P3 → P1 → off`: two passes per mode in symmetric positions, to cancel thermal drift on this fanless machine. Each pass started from an empty cache and ran 8K and 32K cold/hot twice each, 512 output tokens, `temperature=0`. Plan A's model, draft, 128K, 24G and nvfp4 unchanged; the engine was pointed at the candidate directory with `SPLASH_BIN` for the run only, and `start-A.sh` was not edited.
+- Environment: Chrome closed; total CPU across all processes about 52% at the start, 89% memory free, swap 562 MB. Background load was logged every 10 s and aligned to each request's prefill window.
+
+### 11.2 Results
+
+| Item | ANE off | P1 | P3 |
+|---|---:|---:|---:|
+| 8K cold TTFT (each run) | 19.74 / 19.85 / 19.88 / 20.33 s | 18.12 / 17.94 / 18.11 / 17.90 s | 17.38 / 16.65 / 18.12 / 17.88 s |
+| 8K mean of symmetric passes | 19.95 s | 18.02 s (**−9.7%**) | 17.51 s (**−12.2%**, −2.8% against P1) |
+| 32K cold TTFT (each run) | 86.60 / 93.54 / 101.83 / 95.97 s | 79.68 / 82.08 / 76.88 / 90.08 s | 69.19 / 72.17 / 80.75 / 79.95 s |
+| 32K mean of symmetric passes | 94.48 s | 82.18 s (**−13.0%**) | 75.52 s (**−20.1%**, −8.1% against P1) |
+| 8K cold decode median | 55.4 tok/s | 54.6 tok/s | 56.6 tok/s |
+| Decode GPU time per token (per pass) | 20.1 / 22.3 ms | 21.3 / 22.2 ms | 21.5 / 23.4 ms |
+| ANE commands / evaluations / pipelined commands / reruns | 0 | 15 / 1,230 / 0 / 0 | 15 / 1,230 / 14 / 0 |
+| ANE time (per pass) | — | 21.2 / 21.5 s | 19.3 / 19.8 s |
+
+- 8K is stable: P1's four runs sit between 17.90 and 18.12 s, and the ANE-off runs between 19.74 and 20.33 s. P1 against the ANE off is about −9.7%, matching section 9's −9.8%. P3 adds another 2.8%; the first P3 pass was much faster (17.02 s) and the second close to P1 (18.00 s), so drift over consecutive passes eats part of the pipeline's gain.
+- 32K varies more: 4 of the 8 cold 32K requests had a CPU spike of 161–228% from system processes (Spotlight `corespotlightd`, `spotlightknowledged.updater`, `Storage`, `PerfPowerServices`) inside their prefill window, including the two slowest outliers (ANE off 93.54 s, P1 90.08 s). The two ANE-off runs in the last pass (101.83 and 95.97 s) were slow without overlapping a spike, so thermal drift is stronger at 32K. The direction of the 32K −13% / −20% is reliable; the exact size carries roughly ±5% of error. Each request's peak and mean background CPU are in the TSV's `bg_other_cpu_max_pct` / `bg_other_cpu_avg_pct` columns.
+- Against section 10: under background load, P3 was even with P1 at 32K; in this clean run P3 is 8.1% faster than P1. Background load hurts long prefill more than 8K and probably masked P3's 32K gain (inferred).
+- Thermal state stayed nominal throughout, swap stayed at 562 MB, every pass built all its decode lanes (no low-memory warning), and no KV spilled. With the ANE on, resident KV capacity is 114,688 tokens against 159,744 with it off, as in section 9.
+
+### 11.3 Verdict
+
+- **Measured P1 + P3 combined: −12.2% at 8K, −20.1% at 32K**, replacing section 10's inferred −19% at 8K. P1 supplies most of it (−9.7% at 8K); P3 adds 2.8% at 8K and 8.1% at 32K.
+- **Unchanged conclusion:** still an experimental branch. Promotion still needs a long-run stability test and an output quality regression, with the same limits as sections 9 and 10 (single-pass prefill, 45,056 fewer resident KV tokens, Q8_0 GDN projections only). Plan A's default engine stays Splash-fast 1.0.1.
+- **Raw data:** [`results/plan-a-fast101-ane-3way-clean.tsv`](../../results/plan-a-fast101-ane-3way-clean.tsv) (`mode` is `off`, `p1`, `p3`; 48 rows).
