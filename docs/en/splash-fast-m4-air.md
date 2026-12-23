@@ -246,7 +246,7 @@ Conclusions:
 
 Raw data: `results/plan-a-fast101-prefill-census.tsv`.
 
-Follow-up: M4 ANE measurements and the port design are in [ANE prefill port design](ane-prefill-design.md). The verdict is to proceed in stages; stage 1 is estimated at −9% 8K cold TTFT, and measured −9.8% at 8K and −15.3% at 128K (section 9 of that document).
+Follow-up: M4 ANE measurements and the port design are in [ANE prefill port design](ane-prefill-design.md). The verdict is to proceed in stages; stage 1 is estimated at −9% 8K cold TTFT, and measured −9.8% at 8K and −15.3% at 128K (section 9 of that document). Stage 3 (two-chunk pipeline) measured a further −9.8% at 8K against stage 1, even at 32K and 124K (section 10).
 
 ## 4. Prefix-cache practice
 

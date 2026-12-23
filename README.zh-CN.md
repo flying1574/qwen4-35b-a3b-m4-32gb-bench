@@ -27,6 +27,8 @@
 
 **2026-12-23 Prefill 拆分：** 在 1.0.1 上按矩阵形状拆了 8K/32K 冷 Prefill 的 GPU 时间。注意力输入投影（GDN + QSA）占实际时间约 26–27%，路由专家 GEMM 加专家加载约 52%。前者是交给 Neural Engine 的候选部分。详见 [Splash-fast 第 3.8 节](docs/zh-CN/splash-fast-m4-air.md)。在本机实测：ANE 算 GDN 输入投影比 GPU 快 2.3 倍，服务端内存约 130 MiB，ANE 满载时 GPU 慢 11–13%；移植按三个阶段做，第一阶段预计 8K 冷 TTFT −9%，见 [ANE Prefill 移植设计](docs/zh-CN/ane-prefill-design.md)。
 
+**2026-12-23 ANE 第三阶段（P3）实测：** splash-fast 实验分支 `m4-air-ane-p3` 让同一层的多个 chunk 交错执行 GDN 投影，把 ANE 的计算时间藏在 GPU 工作后面（在 `SPLASH_ANE_GDN=1` 之外再设 `SPLASH_ANE_GDN_PIPELINE=1`）。同一二进制对比 P1：8K 冷 TTFT 中位数再快 9.8%，32K 和 124K 持平，贪心输出和 P1 逐位相同。仍是实验分支，方案 A 默认引擎不变。详见 [ANE Prefill 移植设计第 10 节](docs/zh-CN/ane-prefill-design.md)。
+
 **2026-12-23 ANE 第一阶段（P1）实测：** splash-fast 实验分支 `m4-air-ane-p1` 把 30 个 GDN 输入投影交给 Neural Engine（`SPLASH_ANE_GDN=1` 才启用）。同一二进制开关对照：8K 冷 TTFT 中位数 −9.8%，32K −6.6%，128K −15.3%（400.04 → 338.71 s），Decode 不变；代价是常驻 KV 从 159,744 降到 114,688 tokens。过了 5% 门槛，但仍是实验分支，方案 A 默认引擎不变。详见 [ANE Prefill 移植设计第 9 节](docs/zh-CN/ane-prefill-design.md)。
 
 ### 从哪里开始

@@ -8,6 +8,8 @@ This is a design for an ANE prefill port in Splash-fast. It is research only and
 
 **P1 measured (section 9):** on the same binary with the ANE switched on and off, 8K cold TTFT median −9.8% (mean −12.6%), 32K −6.6%, 128K single run −15.3% (400.04 → 338.71 s). It clears the 5% gate; decode GPU time per token is unchanged. P3 may go ahead, but P1 stays an experimental branch and Plan A's default engine is unchanged.
 
+**P3 measured (section 10):** on the same binary with the ANE on, switching only the pipeline, 8K cold TTFT median is a further 9.8% faster than P1 (adjacent pairs mean −9.0%); 32K and 124K are even with P1. P3's greedy output is bit-identical to P1's. P1 + P3 against the ANE off comes to about −19% at 8K (inferred). Still an experimental branch; Plan A's default engine is unchanged.
+
 The three numbers that decide it (this M4, macOS 27.2.1):
 
 | Item | Measured |
@@ -181,3 +183,44 @@ One candidate binary, only `SPLASH_ANE_GDN` changed, Plan A's model, draft and f
 - **P1 passes the gate** (8K ≥ 5%), so P3 may go ahead. The gain matches the −9% estimate; 32K is lower (attention takes a bigger share), 128K higher.
 - **Not ready to promote:** every prefill command runs in one pass, so long prefills interleave with decode differently from 1.0.1; resident KV is 45,056 tokens smaller; only Unsloth UD-Q4_K_M's Q8_0 GDN projections are covered; no long-run stability or output-quality regression has been done.
 - **Headroom for P3:** the GPU now waits 17.3 ms a layer for the ANE. A two-chunk pipeline hides that wait behind another chunk's GPU work, an estimated further 8–10% at 8K (inference); the risks are GPU and ANE contending for memory bandwidth (GPU 11–13% slower with the ANE fully busy) and reordering the layer loop.
+
+## 10. P3 measured (2026-12-23)
+
+### 10.1 Implementation
+
+- splash-fast branch `m4-air-ane-p3` (on P1's `f2af0f36`, commit `e5809972`). It is enabled by `SPLASH_ANE_GDN_PIPELINE=1` on top of `SPLASH_ANE_GDN=1`; without it, P1's serial order runs.
+- GDN layers split in two: a head up to the mixer input, and a tail from the mixer on. Before the GPU runs chunk c's tail, the pipelined layer loop hands chunk c+1's projection to the ANE, so the ANE's time hides behind another chunk's GPU work. Attention layers and MoE are unchanged.
+- `AneProjection` gains `submit()` / `collect()` with order checks; `add()` keeps P1's serial path. There are no new Metal kernels; the metallib is P1's.
+- `/status` `ane_gdn` gains `pipelined` and `pipelined_commands` (commands in which at least two chunks of one layer interleaved). A command with a single chunk left cannot interleave, so 14 of 15 commands pipelined is expected.
+
+### 10.2 Correctness
+
+- The `ane-projection` test (this M4's GPU and ANE) adds a case: interleaved `submit` / `collect` with GPU work in between matches `add()` bit for bit, and out-of-order calls throw.
+- Greedy output (`--verify-rows all`, a 13,166-token prompt, 384 output tokens, cold cache, 2 runs each): P3's output hash equals P1's (`c62d7814…`), the same on both runs. With the ANE off the hash differs (`59b68eba…`) because the ANE computes in fp16. The pipeline changes the execution order, not the result.
+
+### 10.3 Speed
+
+One candidate binary with the ANE on, only `SPLASH_ANE_GDN_PIPELINE` changed, Plan A's model, draft and flags. 8K/32K ran in two orders: `P1 → P3 → P3 → P1` (8K and 32K, 2 rounds each) and `P3 → P1 → P1 → P3` (8K, 3 rounds). 124K ran one set in each order (`P1 → P3` and `P3 → P1`). Fresh cache each pass, 512 output, `temperature=0`. Thermal state nominal throughout, 0 ANE reruns, no KV spill.
+
+| Item | P1 | P3 | Change |
+|---|---:|---:|---:|
+| 8K cold TTFT median (10 runs each) | 22.25 s | 20.07 s | **−9.8%** |
+| 8K cold TTFT, adjacent P1/P3 passes paired | — | — | −3.0 / −7.7 / −17.5 / −7.6%, mean −9.0% |
+| 8K cold TTFT, first request of each pass | 20.46–24.96 s | 19.82–22.17 s | — |
+| 32K cold TTFT median (4 runs each) | 88.39 s | 88.26 s | −0.1% (pairs +0.5 / −5.2%) |
+| 124K cold TTFT, `P1 → P3` | 335.31 s | 369.66 s | +10.2% |
+| 124K cold TTFT, `P3 → P1` | 382.39 s | 330.14 s | −13.7% |
+| 124K cold TTFT, mean of both sets | 358.85 s | 349.90 s | −2.5% (mean of pairs −1.7%) |
+| 8K cold decode median | 45.1 | 43.2 tok/s | within noise |
+| Decode GPU time per token (8K/32K passes) | 21.2–23.7 ms | 20.6–23.6 ms | same |
+
+- In both 124K sets the first pass landed at 330–335 s and the second was 35–50 s slower, whichever mode it ran. One set alone gives the opposite answer; together, P3 and P1 are about even.
+- The gain shrinks as the context grows: 8K −9.8%, 32K even, 124K even. With a longer context, attention takes a bigger share of prefill and the GDN projection a smaller one. The pipeline also has the GPU and ANE reading memory at the same time, and the probe measured the GPU 11–13% slower with the ANE fully busy, which eats into the hidden wait. The second part is inference, not separately measured.
+- Not directly comparable with P1's numbers (section 9). During the P3 runs Chrome was open (its GPU process and video decoding; GPU utilisation 16–29% with Splash idle), other processes averaged 137–188% CPU with a 528% peak, startup warned that 4 decode lanes were not created for lack of memory, and swap rose from 394 MB to 586 MB. P1 and P3 alternated in the same period, so these conditions applied to both sides.
+
+### 10.4 Verdict
+
+- **P3 clears the gate at 8K** (about 9–10% faster than P1), matching the 8–10% estimate. P1 + P3 against the ANE off comes to about −19% at 8K (the product of two separately measured results, not measured in one session).
+- **No extra gain on long contexts:** 32K and 124K are even with P1, and not slower.
+- **Not ready to promote:** P1's limits still apply (every prefill command runs in one pass, resident KV is 45,056 tokens smaller, only Q8_0 GDN projections are covered, no long-run stability or quality regression), and these runs had background load. Plan A's default engine stays Splash-fast 1.0.1.
+- **Raw data:** [`results/plan-a-fast101-ane-p3-abba.tsv`](../../results/plan-a-fast101-ane-p3-abba.tsv) (`run` is `abba`, `baab`, `124k`, `124k-rev`).
