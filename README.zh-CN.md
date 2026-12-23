@@ -25,7 +25,7 @@
 
 **2026-12-23 调优复核：** 在当前配置上又测了两项，均无收益：`--expert-file-cache on`（专家 Decode 命中率已是 99.87%）和上游 PR #1417（本机 GPU 逐位测试通过，但每周期 GPU 时间 70.77 vs 71.12 ms）。日常启动保持上面的参数，不加其他调优参数。另发现默认 `--verify-rows auto` 下同一版本两次 greedy 输出也可能不同，比对版本输出要用 `--verify-rows all`。详见 [Splash-fast 第 3.7 节](docs/zh-CN/splash-fast-m4-air.md)。
 
-**2026-12-23 Prefill 拆分：** 在 1.0.1 上按矩阵形状拆了 8K/32K 冷 Prefill 的 GPU 时间。注意力输入投影（GDN + QSA）占实际时间约 26–27%，路由专家 GEMM 加专家加载约 52%。前者是交给 Neural Engine 的候选部分，ANE 卸载的移植设计正在进行。详见 [Splash-fast 第 3.8 节](docs/zh-CN/splash-fast-m4-air.md)。
+**2026-12-23 Prefill 拆分：** 在 1.0.1 上按矩阵形状拆了 8K/32K 冷 Prefill 的 GPU 时间。注意力输入投影（GDN + QSA）占实际时间约 26–27%，路由专家 GEMM 加专家加载约 52%。前者是交给 Neural Engine 的候选部分。详见 [Splash-fast 第 3.8 节](docs/zh-CN/splash-fast-m4-air.md)。在本机实测：ANE 算 GDN 输入投影比 GPU 快 2.3 倍，服务端内存约 130 MiB，ANE 满载时 GPU 慢 11–13%；移植按三个阶段做，第一阶段预计 8K 冷 TTFT −9%，见 [ANE Prefill 移植设计](docs/zh-CN/ane-prefill-design.md)。
 
 ### 从哪里开始
 - **直接部署推荐方案：** [方案 A](docs/zh-CN/plan-a-qat-splash.md)

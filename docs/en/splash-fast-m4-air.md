@@ -246,6 +246,8 @@ Conclusions:
 
 Raw data: `results/plan-a-fast101-prefill-census.tsv`.
 
+Follow-up: M4 ANE measurements and the port design are in [ANE prefill port design](ane-prefill-design.md). The verdict is to proceed in stages; stage 1 is estimated at −9% 8K cold TTFT.
+
 ## 4. Prefix-cache practice
 
 Splash already has `--persistent-cache` and `--cached-states exact`; no code change is needed. With a ~35.8K prompt, a fixed prefix and different suffixes, using an isolated cache:

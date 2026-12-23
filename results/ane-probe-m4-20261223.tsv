@@ -1,0 +1,21 @@
+probe	variant	function	N	rows	single_ms	chained_ms_per_eval	rel_rms_err	note
+ane	W8A8 row-scale	gdn	12352	512	3.7	2.38	0.00034	pass1
+ane	W8A8 row-scale	gdn	12352	1024	3.56	3.6	0.000351	pass1
+ane	W8A8 row-scale	gdn	12352	2048	6.4	6.55	0.000353	pass1
+ane	W8A8 row-scale	qsa	9216	2048	4.85	4.86	0.000353	gdn+qsa program
+ane	W8A16 row-scale	gdn	12352	2048	9.18	9.07	0.000291	pass1
+ane	W8A16 g32 (Q8_0 exact)	gdn	12352	1024	9.0	8.99	0.00034	pass1
+ane	W8A16 g32 (Q8_0 exact)	gdn	12352	2048	13.31	13.39	0.000342	pass1
+ane	W8A16 g32 (Q8_0 exact)	qsa	9216	1024	6.48	6.63	0.00034	pass1
+ane	W8A16 g32 (Q8_0 exact)	qsa	9216	2048	9.65	9.91	0.000341	pass1
+ane	W16A16	gdn	12352	2048				evaluation failed
+gpu	gguf_prefill_q80_a (census 8K)	gdn	12352	2048	30.77			replayed per dispatch
+gpu	gguf_prefill_q80_a (census 8K)	qsa	9216	2048	22.94			replayed per dispatch
+mem	W8A8 gdn2048		12352	2048				~96 MiB host / ~95 MiB wired per loaded program (8 held)
+mem	W8A16 row gdn2048		12352	2048				~76 / ~85 MiB
+mem	W8A16 g32 gdn2048		12352	2048				~134 / ~133 MiB
+mem	W8A16 g32 gdn2048+qsa2048		12352	2048				~125 / ~123 MiB (functions share)
+interference	8K cold GPU prefill alone	A1		8192	18668.88			
+interference	beside ANE g32 at ~100% duty	B1		8192	21740.78			ANE 14.90 ms/eval
+interference	8K cold GPU prefill alone	A2		8192	19857.37			
+interference	beside ANE g32 at ~100% duty	B2		8192	22125.39			ANE 16.12 ms/eval
