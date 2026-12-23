@@ -464,6 +464,34 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 重启后的 128K 近失追问：同一 131,659-token prompt 只改最后一句问题，重启服务后发送。官方 1.9.1 启动恢复 `6 restore points / 7464 KV blocks / 2948 MiB`，但请求仍报 `KV matched 131,616 tokens past the last state`、`cached_tokens=0`，做完整 Prefill（TTFT 430.52 s / Decode 30.1）；1.0.0 启动恢复 `0 restore points / 0 KV blocks`、`nothing matched`，也做完整 Prefill（427.88 s / 39.5）。两者在该场景都没有可用的状态边界，不能把近失追问当作已提速；真正的多轮消息边界前缀复用尚未测试。原始行：`results/plan-b-atomicchat-v6-191-abba.tsv`、`results/plan-b-atomicchat-v6-191-restart-128k.tsv`。
 - 结论：官方 1.9.1 是方案 B 上可见的 Prefill 更新，尤其 8K（约 −12% 冷 TTFT），但还不足以单独判定替换方案 A；它支持在 1.9.1 基础上做下一轮方案 A 候选验证。方案 B 的无审查 GGUF 权重与方案 A 的 QAT 5.2-bit 质量/安全属性不同，保留为独立备选与接入测试对象，不改默认运行时。
 
+### 17.1 草稿对照：Inco DFlash2 vs RadixArk DFlash2（Splash-fast 1.0.1，2026-12-23）
+
+- 目的：方案 B 默认草稿是 Inco DFlash2，此前从未在方案 B 上与 RadixArk 对比；在旧 QAT 5.2-bit 模型上 Inco 的 8K 冷 Decode 曾慢约 30%。两份草稿 `config.json` 结构完全相同（5 层、block 8、target 层 19/23/27/31/35），只有权重不同。
+- 配置：Splash-fast 1.0.1，通过 `start-B.sh` 的 `DRAFT=` 切换草稿，其余为脚本默认（128K、24G、nvfp4、`--cached-states exact`、纯文本，不传调优参数）。顺序 `inco → radixark → radixark → inco`；每遍 8K/32K 各 2 轮冷热 + 64K 1 轮冷热，512 输出、`temperature=0`；每遍前清空 `cache/splash-plan-b`。40 个请求全部完成 512 输出。
+- 方案 B 的 17,761 MiB 路由专家全部常驻（`--expert-memory auto`），Decode 不从 SSD 读专家；PLE 12,207 MiB 走 SSD。全程 `system_pressure=normal`，可用余量 540–604 MiB，swap 固定 410.19M。
+
+| 遍次 | 草稿 | 每周期 GPU 时间 | 每周期 token | 每 token GPU 时间 | 接受率 | 热状态 |
+|---|---|---:|---:|---:|---:|---|
+| 1 | Inco | 66.88 ms | 3.891 | 17.19 ms | 0.422 | nominal → nominal |
+| 2 | RadixArk | 67.11 ms | 3.784 | 17.74 ms | 0.437 | nominal → fair |
+| 3 | RadixArk | 69.30 ms | 3.832 | 18.08 ms | 0.436 | nominal → fair |
+| 4 | Inco | 70.82 ms | 3.697 | 19.16 ms | 0.405 | nominal → fair |
+| **均值** | Inco / RadixArk | 68.85 / 68.21 ms | 3.794 / 3.808 | **18.17 / 17.91 ms** | 0.413 / 0.436 | |
+
+| 场景（中位数） | Inco | RadixArk |
+|---|---:|---:|
+| 8K 冷 Decode / 接受率 | 54.6 tok/s / 0.386 | 58.0 tok/s / 0.415 |
+| 8K 热 Decode / 接受率 | 57.7 tok/s / 0.419 | 64.8 tok/s / 0.498 |
+| 32K 冷 Decode / 接受率 | 55.6 tok/s / 0.409 | 52.2 tok/s / 0.408 |
+| 32K 热 Decode / 接受率 | 55.1 tok/s / 0.420 | 53.0 tok/s / 0.428 |
+| 64K 冷 Decode / 接受率（2 个样本） | 57.0 tok/s / 0.460 | 55.2 tok/s / 0.461 |
+| 64K 热 Decode / 接受率（2 个样本） | 55.1 tok/s / 0.428 | 60.1 tok/s / 0.524 |
+| 8K / 32K / 64K 冷 TTFT | 18.69 / 85.12 / 174.98 s | 19.22 / 84.17 / 176.22 s |
+
+- 判读：每 token GPU 时间 RadixArk 比 Inco 低 1.5%，同一草稿两遍之间的差距更大（Inco 17.19 vs 19.16 ms，相差 11%），所以差异在热漂移范围内，判定为等价。RadixArk 接受率高约 0.02，但每周期产出 token 几乎相同（3.808 vs 3.794）。8K 上 RadixArk 的 Decode 中位数更高，32K 上反过来，没有一致的方向；单请求波动很大（RadixArk 32K 冷 39.7–57.9 tok/s，接受率 0.296–0.481）。TTFT 两边相同，符合预期，因为草稿只参与 Decode。
+- 和旧 QAT 结论不同：在方案 B 的 AD-IQ4_XS 上，Inco 没有出现之前约 30% 的 Decode 劣势。
+- 结论：两种草稿在方案 B 上等价，`start-B.sh` 默认保持 Inco，RadixArk 可以用 `DRAFT=models/dflash2-radixark` 切换。原始行：`results/plan-b-fast101-draft-inco-vs-radixark-abba.tsv`。
+
 ## 18. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：

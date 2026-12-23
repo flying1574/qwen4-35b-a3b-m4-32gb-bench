@@ -464,6 +464,34 @@ Verdict for `omp-preview`: on real omp tasks it saves about 43% of output tokens
 - Restart and 128K near-miss follow-up: the same 131,659-token prompt with only the final question changed, sent after restarting the service. Official 1.9.1 restored `6 restore points / 7464 KV blocks / 2948 MiB` at startup, but the request still reported `KV matched 131,616 tokens past the last state` and `cached_tokens=0`, doing a full prefill (TTFT 430.52 s / decode 30.1). 1.0.0 restored `0 restore points / 0 KV blocks`, reported `nothing matched`, and also did a full prefill (427.88 s / 39.5). Neither had a usable state boundary for this scenario, so this near-miss follow-up is not accelerated; true multi-turn message-boundary prefix reuse remains untested. Raw rows: `results/plan-b-atomicchat-v6-191-abba.tsv`, `results/plan-b-atomicchat-v6-191-restart-128k.tsv`.
 - Verdict: official 1.9.1 brings a measurable prefill update on Plan B, especially at 8K (about −12% cold TTFT), but it is not sufficient on its own to replace Plan A; it supports a next-round candidate evaluation of 1.9.1 on Plan A. Plan B's uncensored GGUF weights differ from Plan A's QAT 5.2-bit in quality and safety properties; keep it as an independent alternative and integration test target, without changing the default runtime.
 
+### 17.1 Draft comparison: Inco DFlash2 vs RadixArk DFlash2 (Splash-fast 1.0.1, 2026-12-23)
+
+- Purpose: Plan B's default draft is Inco DFlash2, which had never been compared with RadixArk on Plan B; on the old QAT 5.2-bit model, Inco's 8K cold decode was about 30% slower. Both drafts have identical `config.json` structure (5 layers, block 8, target layers 19/23/27/31/35); only the weights differ.
+- Setup: Splash-fast 1.0.1, draft switched through `start-B.sh` `DRAFT=`, everything else at script defaults (128K, 24G, nvfp4, `--cached-states exact`, text only, no tuning flags). Order `inco → radixark → radixark → inco`; each pass ran 8K/32K with 2 cold/hot rounds plus 64K with 1 cold/hot round, 512 output tokens, `temperature=0`; `cache/splash-plan-b` was cleared before each pass. All 40 requests completed 512 output tokens.
+- Plan B's 17,761 MiB of routed experts are fully resident (`--expert-memory auto`), so decode reads no experts from SSD; PLE 12,207 MiB streams from SSD. `system_pressure=normal` throughout, headroom 540–604 MiB, swap fixed at 410.19M.
+
+| Pass | Draft | GPU time per cycle | Tokens per cycle | GPU time per token | Acceptance | Thermal |
+|---|---|---:|---:|---:|---:|---|
+| 1 | Inco | 66.88 ms | 3.891 | 17.19 ms | 0.422 | nominal → nominal |
+| 2 | RadixArk | 67.11 ms | 3.784 | 17.74 ms | 0.437 | nominal → fair |
+| 3 | RadixArk | 69.30 ms | 3.832 | 18.08 ms | 0.436 | nominal → fair |
+| 4 | Inco | 70.82 ms | 3.697 | 19.16 ms | 0.405 | nominal → fair |
+| **Mean** | Inco / RadixArk | 68.85 / 68.21 ms | 3.794 / 3.808 | **18.17 / 17.91 ms** | 0.413 / 0.436 | |
+
+| Scenario (median) | Inco | RadixArk |
+|---|---:|---:|
+| 8K cold decode / acceptance | 54.6 tok/s / 0.386 | 58.0 tok/s / 0.415 |
+| 8K hot decode / acceptance | 57.7 tok/s / 0.419 | 64.8 tok/s / 0.498 |
+| 32K cold decode / acceptance | 55.6 tok/s / 0.409 | 52.2 tok/s / 0.408 |
+| 32K hot decode / acceptance | 55.1 tok/s / 0.420 | 53.0 tok/s / 0.428 |
+| 64K cold decode / acceptance (2 samples) | 57.0 tok/s / 0.460 | 55.2 tok/s / 0.461 |
+| 64K hot decode / acceptance (2 samples) | 55.1 tok/s / 0.428 | 60.1 tok/s / 0.524 |
+| 8K / 32K / 64K cold TTFT | 18.69 / 85.12 / 174.98 s | 19.22 / 84.17 / 176.22 s |
+
+- Reading: RadixArk's GPU time per token is 1.5% lower than Inco's, while the two passes of the same draft differ by more (Inco 17.19 vs 19.16 ms, 11%), so the difference is within thermal drift and the drafts are judged equivalent. RadixArk's acceptance is about 0.02 higher, but tokens per cycle are nearly identical (3.808 vs 3.794). RadixArk has the higher decode median at 8K and the lower one at 32K, with no consistent direction; single requests vary widely (RadixArk 32K cold 39.7–57.9 tok/s, acceptance 0.296–0.481). TTFT is the same, as expected, since the draft only takes part in decode.
+- Different from the old QAT result: on Plan B's AD-IQ4_XS, Inco does not show the earlier ~30% decode deficit.
+- Verdict: the two drafts are equivalent on Plan B. `start-B.sh` keeps Inco as the default; RadixArk can be selected with `DRAFT=models/dflash2-radixark`. Raw rows: `results/plan-b-fast101-draft-inco-vs-radixark-abba.tsv`.
+
 ## 18. Not tested on this machine
 
 These were considered but not benchmarked, so they are not part of the comparison table:
