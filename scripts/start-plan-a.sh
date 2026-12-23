@@ -20,6 +20,10 @@
 #   SPLASH_LORA=omp|pi|/path     optional runtime LoRA, off by default; omp/pi map to
 #                                models/lora/qwen4-omp-adapted-xhigh-preview and models/lora/qwen4-pi-adapted.
 #                                With a LoRA the default cache moves to cache/splash-lora-<name>.
+#   Tuning flags below are not passed by default (engine defaults apply); none gave a stable gain here:
+#   EXPERT_FILE_CACHE=on|off     --expert-file-cache (engine default off; on/off identical on 2026-12-23)
+#   VERIFY_ROWS=auto|all         --verify-rows (engine default auto, fastest but output may vary run to run;
+#                                all makes greedy output repeatable, for cross-version comparisons)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -53,6 +57,8 @@ fi
 CACHE_DIR=${CACHE_DIR:-$DEFAULT_CACHE_DIR}
 CACHE_QUOTA=${CACHE_QUOTA:-24G}
 KV=${KV:-nvfp4}
+EXPERT_FILE_CACHE=${EXPERT_FILE_CACHE:-}
+VERIFY_ROWS=${VERIFY_ROWS:-}
 
 SPLASH_PROFILE=${SPLASH_PROFILE:-m4air}
 case "$SPLASH_PROFILE" in
@@ -84,7 +90,8 @@ Usage:
 Environment: BIND PORT MEM MODEL_ID SERVED MODEL_DIR DRAFT_DIR CACHE_DIR KV
              SPLASH_PROFILE=m4air|m4air100|m4air3|m4air2|m4air1|stock  SPLASH_ROOT  SPLASH_BIN
              SPLASH_API_KEY (optional Bearer auth)
-             SPLASH_LORA=omp|pi|/path (optional LoRA, off by default)
+              SPLASH_LORA=omp|pi|/path (optional LoRA, off by default)
+              EXPERT_FILE_CACHE=on|off  VERIFY_ROWS=auto|all (optional, not passed by default)
 EOF
 }
 
@@ -131,6 +138,7 @@ if [ "$PRINT" = 1 ]; then
   echo "KV=$KV CACHE_DIR=$CACHE_DIR CACHE_QUOTA=$CACHE_QUOTA"
   echo "SPLASH_PROFILE=$SPLASH_PROFILE SPLASH_ROOT=$SPLASH_ROOT SPLASH_BIN=${SPLASH_BIN:-}"
   echo "LORA=${LORA_DIR:-off}"
+  echo "TUNING=${EXPERT_FILE_CACHE:+--expert-file-cache $EXPERT_FILE_CACHE }${VERIFY_ROWS:+--verify-rows $VERIFY_ROWS}"
   [ -n "${SPLASH_API_KEY:-}" ] && echo "AUTH=enabled" || echo "AUTH=disabled"
   exit 0
 fi
@@ -186,6 +194,8 @@ ARGS=(
   --served-model-name "$SERVED"
   --announce-served-name
 )
+if [ -n "$EXPERT_FILE_CACHE" ]; then ARGS+=(--expert-file-cache "$EXPERT_FILE_CACHE"); fi
+if [ -n "$VERIFY_ROWS" ]; then ARGS+=(--verify-rows "$VERIFY_ROWS"); fi
 if [ -n "$LORA_DIR" ]; then ARGS+=(--lora "$LORA_DIR"); fi
 
 "${SPLASH_CMD[@]}" serve "${ARGS[@]}" >"$LOG" 2>&1 &

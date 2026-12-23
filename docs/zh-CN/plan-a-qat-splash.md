@@ -69,6 +69,7 @@ splash serve \
 - `--cached-states exact`：bf16 state 实测会降低 16K 的草稿接受率，不用。
 - `--persistent-cache`：跨重启保留前缀，热 TTFT 0.1–0.3 s。
 - `--language-only`：把内存让给专家；本机只做文本。
+- 其余参数（`--expert-file-cache`、`--verify-rows`、`--ple-memory`、`--ple-file-cache`、`--state-format`、`--max-concurrent-requests`）不传，用引擎默认值；本机实测都没有稳定收益（见第 6 节）。启动脚本提供同名可选环境变量，只用于 A/B 或排查。
 
 注意：用 `bench-daily.sh` 构造 128K 输入时，实际 prompt 约 131,651 tokens，超过 128K 上下文的输入上限 131,071 tokens；测试 128K 输入需要用 `./scripts/start-plan-a.sh 256K` 启动（仍是同一个 Splash-fast 1.0.1 引擎）。
 
@@ -249,6 +250,13 @@ Homebrew 现在安装 1.8.1。同一模型、参数、128K 上下文；每个尺
 - `--cache-history-spacing` 影响长对话编辑/分支后的重算范围，不改变单次请求速度。
 - 原始数据：`results/plan-a-tuning-1.8.2-default.tsv`、`-ple-file-cache.tsv`、`-weights-auto.tsv`、`-128k.tsv`、`-no-ssd-cache.tsv`；早期 1.8.0 数据仍为 `results/plan-a-tuning.tsv`。
 - 2026-12-18 追加：`--activations auto` 在 M4 Air（GPU family 9）上启动日志为 `bf16 throughout for this model on this GPU`，8K/32K ABBA 与 `bf16` 无系统性差异；不采用。原始数据：`results/plan-a-activations-auto.tsv`；详见 [Splash-fast 说明](splash-fast-m4-air.md)。
+
+### Splash-fast 1.0.1 + 当前 Unsloth 模型（2026-12-23）
+
+- `--expert-file-cache on`：ABBA（8K/32K，各 2 遍）冷/热 TTFT 与 Decode 均无差异；专家 Decode 命中率本来就是 99.87%，没有 SSD 读可省。不采用。
+- 上游 PR #1417（Apple9 register tile 融合 Hyper-Connection）：本机 GPU 逐位测试通过，但每周期 GPU 时间 70.77 vs 71.12 ms，无可测收益。不采用。
+- 默认 `--verify-rows auto` 下 greedy 输出每次可能不同；`--verify-rows all` 下可复现。比对输出用 `all`，日常用默认。
+- 详见 [Splash-fast 第 3.7 节](splash-fast-m4-air.md)；原始数据：`results/plan-a-fast101-expert-file-cache-abba.tsv`、`results/plan-a-fast101-vs-pr1417-rc-abba.tsv`、`results/plan-a-fast101-vs-pr1417-rc-greedy-probe.tsv`。
 
 ## 7. 真实 Agent 使用
 

@@ -171,6 +171,50 @@
 3. **rc2（移除 #1308，仅官方 1.9.1 + M4 钩子）vs 官方 1.9.1**：128K 三轮对称 ABBA（顺序 official r1 → rc2 r1 → rc2 r2 → official r2 → official r3 → rc2 r3），12 个请求全部成功。冷 TTFT 中位数 **400.38 vs 410.69 s（−2.5%）**，冷 Prefill 329 vs 321 tok/s，冷 Decode **35.3 vs 36.3 tok/s**，冷接受率 **0.369 vs 0.363**；差异在无风扇热漂移/接受率波动内，没有独立增益。热 Decode 中位数 33.9 vs 42.0 tok/s，但官方三轮为 46.0 / 34.5 / 42.0，波动大。swap 全程 428 MB；常驻路由专家 9,300 / 10,240。原始：`results/plan-a-191-rc2-128k-3r.tsv`。
 4. **转正为 `1.0.1`**：rc2 于 2026-12-22 转正并定档独立版本 `1.0.1`（上游 1.9.1 + M4 钩子，不含 #1308）。相对 `1.0.0` 的 Prefill 提升来自上游 1.9.1；相对官方 1.9.1 基本等价。代价：持久缓存格式 v3，旧 v2 缓存需重建；常驻路由专家 9,300 vs 9,368；输出不与 1.8.2 逐位一致。`1.0.0` 保留为 `SPLASH_PROFILE=m4air100` 回退。本轮只测速度/接受率，未重跑 4 项功能烟测与输出质量回归。
 
+### 3.7 1.0.1 上的两项负结果：`--expert-file-cache` 与 PR #1417（2026-12-23）
+
+当前方案 A 配置：Unsloth `UD-Q4_K_M` + RadixArk DFlash2、128K 上下文、24G、`nvfp4`。两组 ABBA 每遍跑 8K/32K 各 2 轮冷热（512 输出、`temperature=0`），每遍重启服务并清空缓存；每格 4 个样本取中位数。另取每遍 `/status` 的 Decode 计数差值（周期数、GPU 时间、输出 token），比单请求 tok/s 噪声小。全程 `system_pressure=normal`，swap 418 MB，常驻路由专家 9,292 / 10,240。
+
+**`--expert-file-cache on/off`（只用 1.0.1，顺序 `off → on → on → off`）**
+
+| 指标 | off | on |
+|---|---:|---:|
+| 8K / 32K 冷 TTFT | 20.09 / 81.89 s | 19.67 / 82.17 s |
+| 8K / 32K 冷 Decode | 47.7 / 48.5 tok/s | 47.0 / 47.0 tok/s |
+| 8K / 32K 热 Decode | 56.2 / 54.0 tok/s | 54.7 / 50.8 tok/s |
+| 每 token Decode GPU 时间（两遍） | 18.78 / 19.73 ms | 20.01 / 19.00 ms |
+| 专家 Decode 命中率 | 99.87% | 99.86% |
+
+off 时每遍只有约 1,500 次专家需要从 SSD 读，所以 macOS 文件缓存没有可省的读取。上游 issue #1371 里 file cache 追回 Decode 的场景是大量专家流式读取（24GB 机器），本机配置不满足。**不传该参数（引擎默认 off）。**
+
+**PR #1417（Apple9 register tile 融合 Hyper-Connection）**
+
+上游 PR #1417（open，head `45c6b12c`）把 8–32 行 drafted decode 的 Hyper-Connection low step 和 mix 合进 register tile 的 dispatch，作者在 M3 Ultra 上测到每周期 −2.1%。当前模型的 `hc_*` 投影是单段 Q8_0（一层 Q5_K），会走这条路径。基于 1.0.1 无冲突 cherry-pick，打包为候选 `1.0.2-rc.1`（CI 构建，SHA-256 `3bd9f37e…d050`）。
+
+- 正确性：本机 M4 GPU 开 Metal shader validation 跑 PR 自带的 `linear-plan` 和 `qwen4-kernels`，全部通过，包括新增的 hyper low/mix table 逐位检查。这补上了作者说明里没做的"其他 Apple9 Mac"验证。
+- 速度（顺序 `1.0.1 → 候选 → 候选 → 1.0.1`，每引擎 16 个请求、8,192 个 Decode token）：
+
+| 指标 | 1.0.1 | 候选 | 变化 |
+|---|---:|---:|---:|
+| 每 Decode 周期 GPU 时间 | 70.77 ms | 71.12 ms | +0.5% |
+| 每周期产出 token | 3.451 | 3.398 | −1.5% |
+| 8K 冷 Decode | 49.8 tok/s | 49.8 tok/s | 0 |
+| 32K 冷 Decode | 47.6 tok/s | 45.3 tok/s | −4.8% |
+| 8K / 32K 冷 TTFT | 19.93 / 93.04 s | 19.92 / 92.97 s | 0 |
+
+同一引擎四遍之间每周期 GPU 时间在 68.4–73.1 ms 之间漂移（无风扇热态从 `nominal` 进入 `fair`），+0.5% 落在漂移内。热 Decode 两格方向相反（8K 46.7 vs 60.5、32K 47.5 vs 41.2 tok/s），跟着 DFlash2 接受率走，不是 PR 带来的。**结论：M4 Air 上没有可测收益，候选已删除，不进入 Splash-fast。**
+
+**`--verify-rows auto` 下输出不可复现**
+
+同一 53-token prompt 做 greedy 探针（`temperature=0`）：
+
+- 默认 `--verify-rows auto`：1.0.1 两次输出不同（ABBA 第 1、4 遍），候选两次相同。按 `splash serve --help`，专家需要流式读取时，`auto` 按实测周期耗时选每轮验证的行数，输出允许每次不同。所以跨版本输出 hash 不同不能当作补丁改变数值的证据。
+- `--verify-rows all`：两个引擎各 3 次冷请求（384 token），6 次输出逐字相同，说明 PR #1417 不改变 greedy 输出。
+
+以后比较两个版本输出是否一致，用 `VERIFY_ROWS=all`、单请求、冷缓存。日常仍用默认 `auto`（更快）。
+
+原始数据：`results/plan-a-fast101-expert-file-cache-abba.tsv`、`results/plan-a-fast101-vs-pr1417-rc-abba.tsv`、`results/plan-a-fast101-vs-pr1417-rc-greedy-probe.tsv`。
+
 ## 4. Prefix Cache 实践
 
 Splash 已经内置 `--persistent-cache` 和 `--cached-states exact`，不需要改代码。用约 35.8K prompt、固定前缀、只改末尾问题，在独立缓存下实测：
@@ -222,7 +266,12 @@ SPLASH_PROFILE=stock ./scripts/start-A.sh
 
 # 检查解析结果
 ./scripts/start-A.sh --print-config
+
+# 仅排查/比对用：两版输出逐位比较时固定验证行数（日常不要设）
+VERIFY_ROWS=all ./scripts/start-A.sh
 ```
+
+`EXPERT_FILE_CACHE`、`VERIFY_ROWS`、`PLE_MEMORY`、`PLE_FILE_CACHE`、`STATE_FORMAT`、`MAX_CONC` 都是可选环境变量，不设置时启动脚本不传对应参数，使用引擎默认值。本机实测这些参数都没有稳定收益（见 3.7 节和方案 A 文档第 6 节），日常保持不设置。
 
 公开仓库的 `scripts/start-plan-a.sh` 支持同样的 profile（`m4air`、`m4air100`、`m4air3`、`m4air2`、`m4air1`、`stock`）；先下载并解压 release 到 `engines/splash-1.0.1/`：
 

@@ -23,6 +23,8 @@
 
 首次以默认 128K 上下文跑 128K 输入被 `400 context_length_exceeded` 拒绝（131,651 > 131,071 tokens），随后改用 256K 上下文重跑三轮成功；失败请求不计入结果。初始 `thermal_state=nominal`，8K 第 2 轮末进入 `fair`；32K/64K/128K 全程 `fair`。初始 128K 上下文常驻专家 9,292 / 10,240、PLE 10,986 MiB、余量约 877 MiB；256K 测试后余量约 168 MiB，`system_pressure=normal`，swap 约 418–426 MiB。质量回归本轮未跑。原始数据：`results/plan-a-fast101-unsloth-ud-q4-km-8-32-64-128k-3r.tsv` 和 `results/plan-a-fast101-unsloth-ud-q4-km-128k-input-256k-ctx-3r.tsv`。下方 QAT 5.2-bit 结论与数据是历史基线，不能和当前 Unsloth 模型直接比较。
 
+**2026-12-23 调优复核：** 在当前配置上又测了两项，均无收益：`--expert-file-cache on`（专家 Decode 命中率已是 99.87%）和上游 PR #1417（本机 GPU 逐位测试通过，但每周期 GPU 时间 70.77 vs 71.12 ms）。日常启动保持上面的参数，不加其他调优参数。另发现默认 `--verify-rows auto` 下同一版本两次 greedy 输出也可能不同，比对版本输出要用 `--verify-rows all`。详见 [Splash-fast 第 3.7 节](docs/zh-CN/splash-fast-m4-air.md)。
+
 ### 从哪里开始
 - **直接部署推荐方案：** [方案 A](docs/zh-CN/plan-a-qat-splash.md)
 - **看为什么日常引擎用 Splash-fast：** [Splash-fast 1.0.1（对应上游 1.9.1 + M4 测量钩子；1.0.0 为回退）](docs/zh-CN/splash-fast-m4-air.md)

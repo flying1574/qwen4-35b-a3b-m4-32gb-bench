@@ -51,6 +51,8 @@
   - `accept_rate` = accepted draft tokens / drafted tokens，取 Splash `/status` 前后差值。
   - 每个请求前采样 `pressure` / `swap`。
 - **热降频：** Air 会在 `nominal` 与 `fair` 之间切换，持续跑掉 10–20%。A/B 通过重启服务交叉进行，但仍有 ±20–40% 噪声。
+- **版本对比：** 单请求 tok/s 波动大，2026-12-23 起 ABBA 额外记录每遍 `/status` 差值（Decode 周期数、`model_timing.decode.total_gpu_ms`、输出 token），用每周期 GPU 时间判断 kernel 改动。
+- **输出一致性：** 默认 `--verify-rows auto` 在专家流式读取时按实测耗时选验证行数，同一版本两次 greedy 输出也可能不同。比较两版输出必须用 `--verify-rows all`、单请求、冷缓存。
 
 ## 5. 复现
 

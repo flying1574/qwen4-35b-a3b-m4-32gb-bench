@@ -171,6 +171,50 @@ Official Splash 1.9.1 (`4250b866`) and Splash-fast 1.0.0 ran ABBA on Plan B (Ato
 3. **rc2 (PR #1308 removed, official 1.9.1 + M4 hooks only) vs official 1.9.1**: 128K balanced three-round ABBA (`official r1 → rc2 r1 → rc2 r2 → official r2 → official r3 → rc2 r3`), all 12 requests succeeded. Cold TTFT median **400.38 vs 410.69 s (−2.5%)**, cold prefill 329 vs 321 tok/s, cold decode **35.3 vs 36.3 tok/s**, cold acceptance **0.369 vs 0.363**; differences are inside fanless thermal drift/acceptance variation, with no independent gain. Hot decode median 33.9 vs 42.0 tok/s, but official rounds varied 46.0 / 34.5 / 42.0. Swap stayed at 428 MB; resident routed experts 9,300 / 10,240. Raw: `results/plan-a-191-rc2-128k-3r.tsv`.
 4. **Promoted as `1.0.1`**: rc2 was finalized on 2026-12-22 as independent version `1.0.1` (upstream 1.9.1 + M4 hooks, no #1308). The prefill gain over `1.0.0` comes from upstream 1.9.1; versus official 1.9.1 it is equivalent. Costs: persistent cache format v3 needs a rebuild; resident routed experts 9,300 vs 9,368; outputs are not bit-identical to 1.8.2. `1.0.0` remains as `SPLASH_PROFILE=m4air100` fallback. This round measured speed/acceptance only; the 4 functional smoke checks and output-quality regression were not rerun.
 
+### 3.7 Two negative results on 1.0.1: `--expert-file-cache` and PR #1417 (2026-12-23)
+
+Current Plan A configuration: Unsloth `UD-Q4_K_M` + RadixArk DFlash2, 128K context, 24G, `nvfp4`. Both ABBA runs used 8K/32K with two cold/hot rounds per pass (512 output, `temperature=0`), restarting the server with an empty cache for each pass; each cell is the median of 4 samples. Per-pass `/status` decode counter deltas (cycles, GPU time, output tokens) are also reported because they are less noisy than per-request tok/s. `system_pressure=normal` throughout, swap 418 MB, resident routed experts 9,292 / 10,240.
+
+**`--expert-file-cache on/off` (1.0.1 only, order `off → on → on → off`)**
+
+| Metric | off | on |
+|---|---:|---:|
+| 8K / 32K cold TTFT | 20.09 / 81.89 s | 19.67 / 82.17 s |
+| 8K / 32K cold decode | 47.7 / 48.5 tok/s | 47.0 / 47.0 tok/s |
+| 8K / 32K hot decode | 56.2 / 54.0 tok/s | 54.7 / 50.8 tok/s |
+| Decode GPU time per token (two passes) | 18.78 / 19.73 ms | 20.01 / 19.00 ms |
+| Expert decode hit rate | 99.87% | 99.86% |
+
+With the flag off, each pass reads only about 1,500 experts from SSD, so the macOS file cache has nothing to save. Upstream issue #1371 recovers decode with the file cache when many experts stream (24 GB machines); this configuration does not. **The flag is not passed (engine default off).**
+
+**PR #1417 (Apple9 register tile fuses Hyper-Connection)**
+
+Upstream PR #1417 (open, head `45c6b12c`) folds the Hyper-Connection low step and mix of 8–32-row drafted decode into the register tile's dispatches; the author measured −2.1% per cycle on M3 Ultra. This model's `hc_*` projections are single-segment Q8_0 (one layer Q5_K), so they take that path. It cherry-picked cleanly onto 1.0.1 and was packaged as candidate `1.0.2-rc.1` (CI build, SHA-256 `3bd9f37e…d050`).
+
+- Correctness: the PR's own `linear-plan` and `qwen4-kernels` tests pass on this M4 GPU with Metal shader validation on, including the new hyper low/mix table bit-exact checks. This covers the "other Apple9 Mac" validation the author had not done.
+- Speed (order `1.0.1 → candidate → candidate → 1.0.1`, 16 requests and 8,192 decode tokens per engine):
+
+| Metric | 1.0.1 | Candidate | Change |
+|---|---:|---:|---:|
+| GPU time per decode cycle | 70.77 ms | 71.12 ms | +0.5% |
+| Tokens per cycle | 3.451 | 3.398 | −1.5% |
+| 8K cold decode | 49.8 tok/s | 49.8 tok/s | 0 |
+| 32K cold decode | 47.6 tok/s | 45.3 tok/s | −4.8% |
+| 8K / 32K cold TTFT | 19.93 / 93.04 s | 19.92 / 92.97 s | 0 |
+
+Per-cycle GPU time drifted between 68.4 and 73.1 ms across the four passes of the same engine (the fanless Air moved from `nominal` to `fair`); +0.5% is inside that drift. The two hot-decode cells move in opposite directions (8K 46.7 vs 60.5, 32K 47.5 vs 41.2 tok/s) and follow DFlash2 acceptance, not the PR. **Verdict: no measurable gain on M4 Air; the candidate was deleted and is not part of Splash-fast.**
+
+**Output is not repeatable under `--verify-rows auto`**
+
+Greedy probe on one 53-token prompt (`temperature=0`):
+
+- Default `--verify-rows auto`: two 1.0.1 runs (ABBA passes 1 and 4) produced different outputs; the two candidate runs matched each other. Per `splash serve --help`, when experts stream, `auto` picks the rows each cycle verifies from measured cycle cost, which lets outputs differ from run to run. A cross-version hash mismatch under `auto` is therefore not evidence that a patch changed numerics.
+- `--verify-rows all`: three cold requests per engine (384 tokens); all six outputs are identical, so PR #1417 does not change greedy output.
+
+To compare two versions' outputs, use `VERIFY_ROWS=all`, one request at a time, cold cache. Daily use keeps the default `auto` (faster).
+
+Raw data: `results/plan-a-fast101-expert-file-cache-abba.tsv`, `results/plan-a-fast101-vs-pr1417-rc-abba.tsv`, `results/plan-a-fast101-vs-pr1417-rc-greedy-probe.tsv`.
+
 ## 4. Prefix-cache practice
 
 Splash already has `--persistent-cache` and `--cached-states exact`; no code change is needed. With a ~35.8K prompt, a fixed prefix and different suffixes, using an isolated cache:
@@ -222,7 +266,12 @@ SPLASH_PROFILE=stock ./scripts/start-A.sh
 
 # Inspect resolved config
 ./scripts/start-A.sh --print-config
+
+# Diagnostics only: pin verify rows when comparing two builds' outputs bit for bit (do not set for daily use)
+VERIFY_ROWS=all ./scripts/start-A.sh
 ```
+
+`EXPERT_FILE_CACHE`, `VERIFY_ROWS`, `PLE_MEMORY`, `PLE_FILE_CACHE`, `STATE_FORMAT` and `MAX_CONC` are optional environment variables; when unset the launcher passes no flag and the engine default applies. None gave a stable gain on this machine (section 3.7 and Plan A section 6), so leave them unset for daily use.
 
 The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air100`, `m4air3`, `m4air2`, `m4air1`, `stock`). Download and extract the release into `engines/splash-1.0.1/` first:
 

@@ -1,0 +1,11 @@
+engine	verify_rows	run	prompt_tokens	cached_tokens	completion_tokens	finish_reason	output_sha256
+m4air	auto	1-m4air	53	0	256	length	9a96a8353345e2e76d7dc5f43fd2033934c7eb729ff8efe6b5c2d117d33fbbd6
+rc1417	auto	2-rc1417	53	0	256	length	5e66a52d96e06e3219a464c796f8f9f5bcd61385680cbf6f44408f069820d906
+rc1417	auto	3-rc1417	53	0	256	length	5e66a52d96e06e3219a464c796f8f9f5bcd61385680cbf6f44408f069820d906
+m4air	auto	4-m4air	53	0	256	length	13c8acdc5081a89a76b011a1ef8c16fe961ac574bbac467c605d88847fa3afea
+m4air	all	m4air-1	53	0	384	length	dbf2335924eb3de4b4063fb3a8a3cf4f03954a0acef6a2c006ddfa793c944ac8
+m4air	all	m4air-2	53	0	384	length	dbf2335924eb3de4b4063fb3a8a3cf4f03954a0acef6a2c006ddfa793c944ac8
+m4air	all	m4air-3	53	0	384	length	dbf2335924eb3de4b4063fb3a8a3cf4f03954a0acef6a2c006ddfa793c944ac8
+rc1417	all	rc1417-1	53	0	384	length	dbf2335924eb3de4b4063fb3a8a3cf4f03954a0acef6a2c006ddfa793c944ac8
+rc1417	all	rc1417-2	53	0	384	length	dbf2335924eb3de4b4063fb3a8a3cf4f03954a0acef6a2c006ddfa793c944ac8
+rc1417	all	rc1417-3	53	0	384	length	dbf2335924eb3de4b4063fb3a8a3cf4f03954a0acef6a2c006ddfa793c944ac8

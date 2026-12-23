@@ -69,6 +69,7 @@ Why these flags:
 - `--cached-states exact`: bf16 state was tested and hurt draft acceptance at 16K; see tuning.
 - `--persistent-cache`: keeps prefixes across restarts; hot TTFT 0.1–0.3 s.
 - `--language-only`: frees memory for experts; this machine only serves text.
+- Other flags (`--expert-file-cache`, `--verify-rows`, `--ple-memory`, `--ple-file-cache`, `--state-format`, `--max-concurrent-requests`) are not passed; engine defaults apply. None gave a stable gain on this machine (section 6). The launcher exposes same-named optional environment variables for A/B runs and diagnostics only.
 
 Note: when `bench-daily.sh` constructs a 128K input, its actual prompt is about 131,651 tokens, above the 128K-context input cap of 131,071 tokens. Testing 128K input requires `./scripts/start-plan-a.sh 256K` (still the same Splash-fast 1.0.1 engine).
 
@@ -249,6 +250,13 @@ Notes:
 - `--cache-history-spacing` changes recomputation after conversation edits/branches, not single-request speed.
 - Raw rows: `results/plan-a-tuning-1.8.2-default.tsv`, `-ple-file-cache.tsv`, `-weights-auto.tsv`, `-128k.tsv`, `-no-ssd-cache.tsv`; the earlier 1.8.0 data remains `results/plan-a-tuning.tsv`.
 - 2026-12-18 addendum: `--activations auto` on this M4 Air (GPU family 9) logs `bf16 throughout for this model on this GPU`; 8K/32K ABBA runs showed no systematic difference from `bf16`, so it is not adopted. Raw data: `results/plan-a-activations-auto.tsv`; see [Splash-fast](splash-fast-m4-air.md).
+
+### Splash-fast 1.0.1 + current Unsloth model (2026-12-23)
+
+- `--expert-file-cache on`: ABBA (8K/32K, two passes each) shows no cold/hot TTFT or decode difference; the expert decode hit rate is already 99.87%, so there are no SSD reads to save. Not adopted.
+- Upstream PR #1417 (Apple9 register tile fuses Hyper-Connection): bit-exact tests pass on this GPU, but GPU time per cycle is 70.77 vs 71.12 ms, no measurable gain. Not adopted.
+- Under the default `--verify-rows auto`, greedy output can differ between runs; under `--verify-rows all` it repeats. Use `all` to compare outputs, the default for daily use.
+- Details: [Splash-fast section 3.7](splash-fast-m4-air.md); raw data: `results/plan-a-fast101-expert-file-cache-abba.tsv`, `results/plan-a-fast101-vs-pr1417-rc-abba.tsv`, `results/plan-a-fast101-vs-pr1417-rc-greedy-probe.tsv`.
 
 ## 7. Real agent use
 

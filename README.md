@@ -23,6 +23,8 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 
 The first 128K input attempt at default 128K context was rejected with `400 context_length_exceeded` (131,651 > 131,071 tokens); it was rerun with 256K context and three rounds completed; the failed request is excluded. Thermal state started `nominal` and moved to `fair` at the end of 8K round 2; 32K/64K/128K stayed `fair`. Initial 128K-context stats: resident experts 9,292 / 10,240, PLE 10,986 MiB, headroom ~877 MiB; after the 256K-context test headroom ~168 MiB, `system_pressure=normal`, swap ~418–426 MiB. Quality regression was not run. Raw data: `results/plan-a-fast101-unsloth-ud-q4-km-8-32-64-128k-3r.tsv` and `results/plan-a-fast101-unsloth-ud-q4-km-128k-input-256k-ctx-3r.tsv`. The QAT 5.2-bit conclusion and tables below are historical and not directly comparable to the current Unsloth model.
 
+**2026-12-23 tuning check:** two more options were tested on the current setup, both without gain: `--expert-file-cache on` (expert decode hit rate is already 99.87%) and upstream PR #1417 (bit-exact tests pass on this GPU, but GPU time per cycle is 70.77 vs 71.12 ms). The daily launch keeps the flags above and adds no tuning flags. Also, under the default `--verify-rows auto` two greedy runs of the same build can differ; compare builds' outputs with `--verify-rows all`. Details: [Splash-fast section 3.7](docs/en/splash-fast-m4-air.md).
+
 ### Where to start
 - **Deploy the recommended setup:** [Plan A](docs/en/plan-a-qat-splash.md)
 - **Read why the daily engine is Splash-fast:** [Splash-fast 1.0.1 (mapped to upstream 1.9.1 + M4 hooks; 1.0.0 fallback)](docs/en/splash-fast-m4-air.md)

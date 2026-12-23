@@ -51,6 +51,8 @@ All numbers in this repository use the same protocol unless a document says othe
   - `accept_rate` = accepted draft tokens / drafted tokens, read from Splash `/status` deltas.
   - `pressure` / `swap` sampled before each request.
 - **Thermal:** the Air moves between `nominal` and `fair`; sustained runs lose 10–20%. A/B runs are interleaved by restarting the server, but noise remains ±20–40%.
+- **Version comparisons:** per-request tok/s is noisy; since 2026-12-23 ABBA runs also record per-pass `/status` deltas (decode cycles, `model_timing.decode.total_gpu_ms`, output tokens) and judge kernel changes by GPU time per cycle.
+- **Output identity:** the default `--verify-rows auto` picks rows per cycle from measured cost when experts stream, so two greedy runs of the same build can differ. Comparing two builds' outputs requires `--verify-rows all`, one request at a time, cold cache.
 
 ## 5. Reproduce
 
