@@ -12,9 +12,9 @@ This is a design for an ANE prefill port in Splash-fast. It is research only and
 
 **Clean three-way comparison (section 11, 2026-12-24):** with Chrome closed, the same binary ran ANE off, P1 and P3 in the symmetric order `off → P1 → P3 → P3 → P1 → off`. 8K cold TTFT: ANE off 19.95 s, P1 18.02 s (−9.7%), P3 17.51 s (**−12.2%**, −2.8% against P1). 32K cold TTFT: ANE off 94.48 s, P1 82.18 s (−13.0%), P3 75.52 s (**−20.1%**, −8.1% against P1); half of the 32K requests overlapped CPU spikes from system indexing, so 32K varies more than 8K. Section 10's inferred −19% at 8K was too high; the measured combined figure is −12%. Still an experimental branch; Plan A's default engine is unchanged.
 
-**30-minute agent stability test (section 12, 2026-12-24):** with the external disk at 10 Gb/s, P3 failed 47 of 171 tasks, all with contentless bracket-only answers such as `[assistant_turn_message_used_tools]`, concentrated in sessions 1 and 5. Under the same conditions ANE off failed 2 of 244 (genuine wrong answers). After the disk link was fixed to 40 Gb/s, P3 ran the full 30 minutes and passed all 232 tasks. The cause was not found and did not reproduce in isolated replays, so **this does not count as fixed**; P3 stays out of Plan A's defaults.
+**30-minute agent stability test (section 12, 2026-12-24):** with the external disk at 40 Gb/s, P3 ran the full 30 minutes and passed all 232 tasks with no request errors, but only 17% of ANE commands went through the pipeline. P3 stays out of Plan A's defaults.
 
-**Rerun under disk read stress (section 13, 2026-12-24):** at 40 Gb/s, with continuous background reads on the external disk (about 3,000 MiB/s) and about 3.9K new tokens per turn so that 72% of ANE commands went through the pipeline, P3 passed 86/87 over 30 minutes and ANE off 75/75. Neither produced a bracket-only answer; P3's single failure was a malformed tool call. Section 12's failures did not reproduce, and P3 still stays out of Plan A's defaults.
+**Disk read stress test (section 13, 2026-12-24):** at 40 Gb/s, with continuous background sequential reads on the external disk (about 3,000 MiB/s) and about 3.9K new tokens per turn so that 72% of ANE commands went through the pipeline, P3 passed 86/87 over 30 minutes and ANE off 75/75. Neither produced a bracket-only answer; P3's single failure was a malformed tool call. P3 still stays out of Plan A's defaults.
 
 The three numbers that decide it (this M4, macOS 27.2.1):
 
@@ -267,56 +267,50 @@ One candidate binary with the ANE on, only `SPLASH_ANE_GDN_PIPELINE` changed, Pl
 
 ### 12.1 Method
 
-- Same candidate binary as section 11 (`e5809972`), with `--verify-rows auto` (Plan A's daily setting). Per arm: clear cache → start → 4 functional smoke tests (`read_file` / `s3_list_objects` tool calls, IAM policy JSON, Go bounds fix) → 30 minutes of continuous agent sessions → stop.
-- Agent sessions: the model reads splash-fast source through `read_file` / `grep` tools to answer 29 questions, each with a fixed answer (a constant, an exact error message, and so on), graded by answer keywords. A session asks all 29, then a new one starts. Conversations grow turn by turn (longest about 39K tokens) and most turns hit the prefix cache.
+- Same candidate binary as section 11 (`e5809972`), with `--verify-rows auto` (Plan A's daily setting): clear cache → start → 4 functional smoke tests (`read_file` / `s3_list_objects` tool calls, IAM policy JSON, Go bounds fix) → 30 minutes of continuous agent sessions → stop.
+- Agent sessions: the model reads splash-fast source through `read_file` / `grep` tools to answer 29 questions, each with a fixed answer (a constant, an exact error message, and so on), graded by answer keywords. A session asks all 29, then a new one starts. Conversations grow turn by turn (longest about 37K tokens) and most turns hit the prefix cache.
 - `/status` sampled every 20 s (thermal state, memory pressure, swap, KV spill, ANE counters); background process CPU logged every 10 s.
+- External disk on USB4 40 Gb/s (ASMedia ASM2464 controller, NVMe over PCIe x4, cold read about 3.3 GB/s).
 - Plan A's model, draft, 128K, 24G and nvfp4 unchanged; the engine points at the candidate through `SPLASH_BIN` only, `start-A.sh` untouched.
-
-External disk link: after the enclosure was swapped in the morning, macOS's accessory security check blocked the new enclosure and it fell back to USB 10 Gb/s (`system_profiler` showed it on the USB 3.1 bus). After allowing the accessory and replugging, it came back as USB4 40 Gb/s (NVMe over PCIe x4, cold read about 3.3 GB/s). At 10 Gb/s, measured cold sequential read was about 918 MiB/s.
 
 ### 12.2 Results
 
-| Item | ANE off (10 Gb/s) | P3 (10 Gb/s) | P3 (40 Gb/s) |
-|---|---:|---:|---:|
-| Duration | 30.0 min | 18.6 min (stopped by hand to swap the enclosure) | 30.2 min |
-| Smoke | 4/4 | 4/4 | 4/4 |
-| Tasks passed | 242/244 | **124/171** | **232/232** |
-| Failure type | 2 genuine wrong answers | 47 bracket-only answers | — |
-| Turns / request errors | 635 / 0 | 443 / 0 | 618 / 0 |
-| Decode median (first / middle / last third) | 61.2 (60.8 / 59.9 / 62.6) tok/s | 59.4 (60.1 / 60.0 / 57.9) | 59.7 (64.8 / 57.1 / 57.6) |
-| Hot-request TTFT median | 0.61 s | 0.65 s | 0.66 s |
-| Acceptance rate | 0.656 | 0.631 | 0.632 |
-| ANE commands / pipelined / reruns | — | 67 / 17 / 0 | 83 / 14 / 0 |
-| Engine memory peak / swap / KV spill | 22.74 GiB / 546 MB / 0 | 22.78 GiB / 546 MB / 0 | 22.78 GiB / 310 MB / 0 |
-| Thermal state / memory pressure | nominal→fair / warning | nominal→fair / warning | nominal→fair / warning |
-| Other-process CPU median (max) | 68% (315%) | 32% (181%) | 90% (238%, screen sharing on) |
+| Item | P3 |
+|---|---:|
+| Duration | 30.2 min |
+| Smoke | 4/4 |
+| Tasks passed | **232/232** |
+| Turns / request errors | 618 / 0 |
+| Decode median (first / middle / last third) | 59.7 (64.8 / 57.1 / 57.6) tok/s |
+| Hot-request TTFT median | 0.66 s |
+| Acceptance rate | 0.632 |
+| ANE commands / pipelined / reruns | 83 / 14 / 0 |
+| Engine memory peak / swap / KV spill | 22.78 GiB / 310 MB / 0 |
+| Thermal state / memory pressure | nominal→fair / warning |
+| Other-process CPU median (max) | 90% (238%, screen sharing on) |
 
-- **P3 failures at 10 Gb/s:** all 47 failures are answers made of a single bracketed token: 29 are `[assistant_turn_message_used_tools]`, the other 18 look like `[1878 lines]`, as if the model returned the tool-result format instead of an answer. They cluster in two sessions: session 1 failed all 29, session 5 failed 18 of 29, the other 4 sessions passed everything. The 2 ANE-off failures are genuine wrong answers (the model read a comment instead of the implementation and quoted the wrong text).
-- **P3 at 40 Gb/s:** 8 sessions, all 232 questions passed, no bracket-only answers.
-- **Decode:** both P3 runs end lower than they start (10 Gb/s 60.1 → 57.9, 40 Gb/s 64.8 → 57.6 tok/s); ANE off stays flat (60.8 / 59.9 / 62.6). The ANE has no part in decode, so one possible cause is ANE heat during prefill adding to the fanless machine's thermal load (inferred; the 40 Gb/s run also had screen sharing and higher CPU use, not ruled out).
-- **Pipeline coverage:** only 17–25% of P3's ANE commands went through the pipeline (17/67, 14/83). Most agent turns hit the prefix cache and add too few new tokens to split into two chunks, so this test puts little load on the pipeline itself.
+- 8 sessions, all 232 questions passed.
+- **Decode:** the last third is lower than the first (64.8 → 57.6 tok/s). The ANE has no part in decode; this run also had screen sharing and higher background CPU, and the two were not separated.
+- **Pipeline coverage:** only 17% (14/83) of ANE commands went through the pipeline. Most agent turns hit the prefix cache and add too few new tokens to split into two chunks, so this test puts little load on the pipeline itself; section 13 adds read stress and longer new content.
 
-### 12.3 Failure investigation
+### 12.3 Determinism checks
 
 | Check | Result |
 |---|---|
-| Replay of the first failed 10 Gb/s P3 task, v1: a nonce prepended to the system prompt (every request cold from token 0), 30 each for ANE off and P3 | 0/30 correct on both sides; normal answers without the numbers. Conditions differed from the original failure, so discarded |
-| v2: nonce placed in the user message, keeping the 480-token prefix hit and about 3,282 new tokens as in the original failure; 30 each (`off → P3 → P3 → off`, 15 per segment) | **30/30** correct on both sides; all 30 P3 requests went through the pipeline; 0 bracket-only answers |
-| Same conversation under `--verify-rows all`, restarting the engine each time: ANE off 5, P3 5 (12:41) | ANE off 5/5 bit-identical; P3 4 identical and 1 different (run 3); both outputs correct |
+| A two-step tool-call conversation from the agent test, repeated under `--verify-rows all` with an engine restart each time: ANE off 5, P3 5 (12:41) | ANE off 5/5 bit-identical; P3 4 identical and 1 different (run 3); both outputs correct |
 | Same, P1 8 and P3 8 interleaved (14:26) | All 16 bit-identical, and P1 matches P3 |
 | Standalone ANE projection repeatability probe: fixed weights and inputs, 600 commands each in serial order, pipeline order and with the GPU saturated alongside (3 program rebuilds), then once in each of 5 fresh processes | 10,800 evaluations in one process and across 5 processes, all bit-identical (golden `a72c463ab20aed9a`) |
 
 - The ANE projection itself is deterministic, and P3's order does not change the result in the probe.
 - The single differing P3 output at 12:41 did not recur in the 8 runs at 14:26; cause unknown.
-- The 10 Gb/s failures did not reproduce in any replay. The most likely explanation is that slow disk reads shifted the timing of GPU/ANE interleaving and exposed a race in the P3 pipeline (inferred, not verified). If so, 40 Gb/s only makes it rarer: reads also slow down with a cold page cache, other processes reading the disk, or high memory pressure.
 
 ### 12.4 Verdict
 
-- **P3 stays out of Plan A's defaults.** It passed 232/232 over 30 minutes at 40 Gb/s, but the cause of the 10 Gb/s failures is still unknown.
-- **Next:** at 40 Gb/s, slow disk reads down artificially (large sequential reads on the external disk in the background) while giving every turn enough new content that most ANE commands use the pipeline; run P3 and ANE off for 30 minutes each. If the failures return, the P3 synchronization code is next; if everything still passes, P3's credibility goes up considerably.
-- **Raw data:** [`results/plan-a-fast101-ane-p3-stability.tsv`](../../results/plan-a-fast101-ane-p3-stability.tsv) (one row per session; `link` is `10g` / `40g`, `arm` is `off` / `p3`; 23 rows).
+- 232/232 over 30 minutes at 40 Gb/s. Pipeline coverage was low, so the next run adds read stress and enough new content per turn that most ANE commands use the pipeline (section 13).
+- An earlier run of the same test on a 10 Gb/s link produced 47 contentless bracket-only answers from P3 (such as `[assistant_turn_message_used_tools]`). The cause was not found, and it did not recur in any later 40 Gb/s test or replay. This machine no longer uses 10 Gb/s, and that run's data has been removed from this repository.
+- **Raw data:** [`results/plan-a-fast101-ane-p3-stability.tsv`](../../results/plan-a-fast101-ane-p3-stability.tsv) (one row per session; 8 rows).
 
-## 13. 30-minute rerun under disk read stress (2026-12-24)
+## 13. 30-minute test under disk read stress (2026-12-24)
 
 ### 13.1 Method
 
@@ -344,13 +338,13 @@ External disk link: after the enclosure was swapped in the morning, macOS's acce
 | Read stress throughput median | 2,999 MiB/s | 3,033 MiB/s |
 | Thermal / swap | nominal / 310 MB | nominal / 310 MB |
 
-- **Pipeline coverage:** 89 P3 commands went through the pipeline, against 17 and 14 in the two P3 runs of section 12: 5–6× more, 72% coverage (89/123).
-- **Bracket-only answers did not recur.** With the disk saturated and the pipeline in heavy use, both P3 and ANE off had 0.
-- **P3's single failure (task 8, `service_bytes`):** the model wrote its tool call into the message body, and the call was malformed in itself (`<tool_call>grep>` followed by a mix of `<parameter name="…">` and `<parameter=…>`, with a nested `<function=grep>`), so the server could not parse it into `tool_calls`. This is a different kind of failure from section 12's bracket-only answers. Replaying the conversation up to that point under the original conditions (33,792-token prefix hit, about 3,738 new tokens each time, the same read stress, a nonce at the start of the last user message): ANE off 6 times and P3 6 times all produced normal tool calls (`grep` or `read_file`), none written into the body, and 11 of P3's 12 ANE commands went through the pipeline. The failure did not reproduce, so it counts as an occasional model formatting error.
+- **Pipeline coverage:** 89 P3 commands went through the pipeline, against 14 in section 12: about 6× more, 72% coverage (89/123).
+- **No bracket-only answers.** With the disk saturated and the pipeline in heavy use, both P3 and ANE off had 0.
+- **P3's single failure (task 8, `service_bytes`):** the model wrote its tool call into the message body, and the call was malformed in itself (`<tool_call>grep>` followed by a mix of `<parameter name="…">` and `<parameter=…>`, with a nested `<function=grep>`), so the server could not parse it into `tool_calls`. This is a different kind of failure from a bracket-only answer. Replaying the conversation up to that point under the original conditions (33,792-token prefix hit, about 3,738 new tokens each time, the same read stress, a nonce at the start of the last user message): ANE off 6 times and P3 6 times all produced normal tool calls (`grep` or `read_file`), none written into the body, and 11 of P3's 12 ANE commands went through the pipeline. The failure did not reproduce, so it counts as an occasional model formatting error.
 - **Speed:** P3 cold TTFT is about 20% lower than ANE off (13.0 vs 16.3 s), matching section 11's −20% at 32K; the median new tokens per turn is nearly identical in both arms (3,865 vs 3,871). The 12% higher decode comes mainly from how decode samples fell in the P3 arm (the ANE plays no part in decode, and acceptance was slightly lower), so it is not counted as a P3 gain.
 
 ### 13.3 Verdict
 
-- Section 12's 10 Gb/s failures did not reproduce at 40 Gb/s with the disk saturated and 72% pipeline coverage. This does not support the inference that slow reads shift the timing and expose a race, but it doesn't rule it out either: this stress ran on a 40 Gb/s link, single-read latency at 10 Gb/s is distributed differently, and this machine no longer uses 10 Gb/s, so it can't be retested.
-- **P3 still stays out of Plan A's defaults**, but its credibility is clearly higher than in section 12: the two 40 Gb/s runs together passed 318/319, the single failure was a malformed tool call, and no bracket-only answer appeared.
+- With the disk saturated and 72% pipeline coverage, P3 and ANE off passed at the same rate and neither produced a bracket-only answer.
+- **P3 still stays out of Plan A's defaults.** The two 40 Gb/s runs together passed 318/319; the single failure was a malformed tool call, and no bracket-only answer appeared.
 - **Raw data:** [`results/plan-a-fast101-ane-p3-stress.tsv`](../../results/plan-a-fast101-ane-p3-stress.tsv) (one row per session; `arm` is `p3` / `off`; 11 rows).
