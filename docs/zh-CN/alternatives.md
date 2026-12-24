@@ -464,6 +464,13 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 重启后的 128K 近失追问：同一 131,659-token prompt 只改最后一句问题，重启服务后发送。官方 1.9.1 启动恢复 `6 restore points / 7464 KV blocks / 2948 MiB`，但请求仍报 `KV matched 131,616 tokens past the last state`、`cached_tokens=0`，做完整 Prefill（TTFT 430.52 s / Decode 30.1）；1.0.0 启动恢复 `0 restore points / 0 KV blocks`、`nothing matched`，也做完整 Prefill（427.88 s / 39.5）。两者在该场景都没有可用的状态边界，不能把近失追问当作已提速；真正的多轮消息边界前缀复用尚未测试。原始行：`results/plan-b-atomicchat-v6-191-abba.tsv`、`results/plan-b-atomicchat-v6-191-restart-128k.tsv`。
 - 结论：官方 1.9.1 是方案 B 上可见的 Prefill 更新，尤其 8K（约 −12% 冷 TTFT），但还不足以单独判定替换方案 A；它支持在 1.9.1 基础上做下一轮方案 A 候选验证。方案 B 的无审查 GGUF 权重与方案 A 的 QAT 5.2-bit 质量/安全属性不同，保留为独立备选与接入测试对象，不改默认运行时。
 
+### 17.0 当前默认运行时：Splash-fast 1.1.1（ANE 关闭，2026-12-24）
+
+- `start-B.sh` 默认引擎从 1.0.1 改为 1.1.1，与方案 A 一致；`SPLASH_PROFILE=m4air101` 回退 1.0.1。
+- 方案 B 不提供 `ANE` 开关：ANE GDN Prefill 只在方案 A 的模型上验证过。脚本启动前会 `unset SPLASH_ANE_GDN SPLASH_ANE_GDN_PIPELINE`，环境里残留这两个变量也不会打开 ANE。
+- 1.1.1 在 ANE 关闭时与 1.0.1 的输出逐位相同（方案 A 上 `--verify-rows all` 4+4 次、24 个请求，见 [Splash-fast 说明](splash-fast-m4-air.md) 3.9 节），所以下面 17.1 节在 1.0.1 上测的草稿对照结论不变。
+- 本机实测：带着两个 ANE 变量启动 `start-B.sh`，`/status` 的 `ane_gdn.state=off`、命令数 0，引擎进程环境里没有 `SPLASH_ANE_*`；一次中文问答正常输出。没有在方案 B 上重跑速度对照。
+
 ### 17.1 草稿对照：Inco DFlash2 vs RadixArk DFlash2（Splash-fast 1.0.1，2026-12-23）
 
 - 目的：方案 B 默认草稿是 Inco DFlash2，此前从未在方案 B 上与 RadixArk 对比；在旧 QAT 5.2-bit 模型上 Inco 的 8K 冷 Decode 曾慢约 30%。两份草稿 `config.json` 结构完全相同（5 层、block 8、target 层 19/23/27/31/35），只有权重不同。

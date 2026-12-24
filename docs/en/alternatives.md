@@ -464,6 +464,13 @@ Verdict for `omp-preview`: on real omp tasks it saves about 43% of output tokens
 - Restart and 128K near-miss follow-up: the same 131,659-token prompt with only the final question changed, sent after restarting the service. Official 1.9.1 restored `6 restore points / 7464 KV blocks / 2948 MiB` at startup, but the request still reported `KV matched 131,616 tokens past the last state` and `cached_tokens=0`, doing a full prefill (TTFT 430.52 s / decode 30.1). 1.0.0 restored `0 restore points / 0 KV blocks`, reported `nothing matched`, and also did a full prefill (427.88 s / 39.5). Neither had a usable state boundary for this scenario, so this near-miss follow-up is not accelerated; true multi-turn message-boundary prefix reuse remains untested. Raw rows: `results/plan-b-atomicchat-v6-191-abba.tsv`, `results/plan-b-atomicchat-v6-191-restart-128k.tsv`.
 - Verdict: official 1.9.1 brings a measurable prefill update on Plan B, especially at 8K (about −12% cold TTFT), but it is not sufficient on its own to replace Plan A; it supports a next-round candidate evaluation of 1.9.1 on Plan A. Plan B's uncensored GGUF weights differ from Plan A's QAT 5.2-bit in quality and safety properties; keep it as an independent alternative and integration test target, without changing the default runtime.
 
+### 17.0 Current default runtime: Splash-fast 1.1.1 (ANE off, 2026-12-24)
+
+- `start-B.sh` now defaults to 1.1.1 instead of 1.0.1, matching Plan A; `SPLASH_PROFILE=m4air101` falls back to 1.0.1.
+- Plan B has no `ANE` switch: ANE GDN prefill was only validated on Plan A's model. The script runs `unset SPLASH_ANE_GDN SPLASH_ANE_GDN_PIPELINE` before launch, so leftover values in the environment cannot turn the ANE on.
+- With the ANE off, 1.1.1's output is bit-identical to 1.0.1's (on Plan A, `--verify-rows all`, 4+4 runs, 24 requests; see section 3.9 of the [Splash-fast notes](splash-fast-m4-air.md)), so the 1.0.1 draft comparison in 17.1 below still holds.
+- Measured here: launching `start-B.sh` with both ANE variables set gave `ane_gdn.state=off` with 0 commands in `/status`, and no `SPLASH_ANE_*` in the engine process environment; a Chinese chat request answered normally. The Plan B speed comparison was not rerun.
+
 ### 17.1 Draft comparison: Inco DFlash2 vs RadixArk DFlash2 (Splash-fast 1.0.1, 2026-12-23)
 
 - Purpose: Plan B's default draft is Inco DFlash2, which had never been compared with RadixArk on Plan B; on the old QAT 5.2-bit model, Inco's 8K cold decode was about 30% slower. Both drafts have identical `config.json` structure (5 layers, block 8, target layers 19/23/27/31/35); only the weights differ.
