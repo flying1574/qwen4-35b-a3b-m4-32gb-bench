@@ -14,6 +14,8 @@ This is a design for an ANE prefill port in Splash-fast. It is research only and
 
 **30-minute agent stability test (section 12, 2026-12-24):** with the external disk at 10 Gb/s, P3 failed 47 of 171 tasks, all with contentless bracket-only answers such as `[assistant_turn_message_used_tools]`, concentrated in sessions 1 and 5. Under the same conditions ANE off failed 2 of 244 (genuine wrong answers). After the disk link was fixed to 40 Gb/s, P3 ran the full 30 minutes and passed all 232 tasks. The cause was not found and did not reproduce in isolated replays, so **this does not count as fixed**; P3 stays out of Plan A's defaults.
 
+**Rerun under disk read stress (section 13, 2026-12-24):** at 40 Gb/s, with continuous background reads on the external disk (about 3,000 MiB/s) and about 3.9K new tokens per turn so that 72% of ANE commands went through the pipeline, P3 passed 86/87 over 30 minutes and ANE off 75/75. Neither produced a bracket-only answer; P3's single failure was a malformed tool call. Section 12's failures did not reproduce, and P3 still stays out of Plan A's defaults.
+
 The three numbers that decide it (this M4, macOS 27.2.1):
 
 | Item | Measured |
@@ -313,3 +315,42 @@ External disk link: after the enclosure was swapped in the morning, macOS's acce
 - **P3 stays out of Plan A's defaults.** It passed 232/232 over 30 minutes at 40 Gb/s, but the cause of the 10 Gb/s failures is still unknown.
 - **Next:** at 40 Gb/s, slow disk reads down artificially (large sequential reads on the external disk in the background) while giving every turn enough new content that most ANE commands use the pipeline; run P3 and ANE off for 30 minutes each. If the failures return, the P3 synchronization code is next; if everything still passes, P3's credibility goes up considerably.
 - **Raw data:** [`results/plan-a-fast101-ane-p3-stability.tsv`](../../results/plan-a-fast101-ane-p3-stability.tsv) (one row per session; `link` is `10g` / `40g`, `arm` is `off` / `p3`; 23 rows).
+
+## 13. 30-minute rerun under disk read stress (2026-12-24)
+
+### 13.1 Method
+
+- Follows the plan in 12.4: external disk at 40 Gb/s, the same candidate binary (`e5809972`), `--verify-rows auto`, Plan A's model, draft and parameters unchanged, `start-A.sh` not modified.
+- **Read stress:** during the agent sessions, 2 background threads read Plan B's two GGUF shards on the external disk sequentially in 8 MiB blocks (`F_NOCACHE`, bypassing the page cache, wrapping to the start at end of file). It is off during smoke tests and startup. Measured median throughput: 2,999 MiB/s in the P3 arm and 3,033 MiB/s in the ANE-off arm, about 90% of this link's cold read capacity (about 3.3 GB/s). Plan A's own weights (PLE and others) sit on the same disk, so prefill reads compete with the stress threads for bandwidth.
+- **Getting the pipeline to actually run:** each question's user message is prefixed with about 14K characters of unrelated repository source (rotating through `runtime/` source files over 20 KB), so each turn adds about 3.9K new tokens (median), enough to split into two chunks. The cost is that conversations grow faster: a session hits the 90K-token limit after about 8–21 questions and a new session starts.
+- 30 minutes per arm, P3 first, then ANE off. Everything else (question set, grading, sampling) matches section 12.
+
+### 13.2 Results
+
+| Item | P3 | ANE off |
+|---|---:|---:|
+| Duration / sessions | 30.3 min / 6 | 30.4 min / 5 |
+| Smoke tests | 4/4 | 4/4 |
+| Tasks passed | 86/87 | 75/75 |
+| Bracket-only answers | **0** | 0 |
+| Malformed tool calls | 1 | 0 |
+| Turns / request errors | 230 / 0 | 178 / 0 |
+| Turns adding ≥2048 new tokens | 89 | 80 |
+| ANE commands / pipelined / reruns | 123 / **89** / 0 | — |
+| Cold TTFT median (≥2048 new) | 13.0 s | 16.3 s |
+| Cold prefill median | 296 tok/s | 242 tok/s |
+| Decode median / acceptance | 46.1 tok/s / 0.650 | 41.1 tok/s / 0.663 |
+| Longest prompt | 93,631 | 92,280 |
+| Read stress throughput median | 2,999 MiB/s | 3,033 MiB/s |
+| Thermal / swap | nominal / 310 MB | nominal / 310 MB |
+
+- **Pipeline coverage:** 89 P3 commands went through the pipeline, against 17 and 14 in the two P3 runs of section 12: 5–6× more, 72% coverage (89/123).
+- **Bracket-only answers did not recur.** With the disk saturated and the pipeline in heavy use, both P3 and ANE off had 0.
+- **P3's single failure (task 8, `service_bytes`):** the model wrote its tool call into the message body, and the call was malformed in itself (`<tool_call>grep>` followed by a mix of `<parameter name="…">` and `<parameter=…>`, with a nested `<function=grep>`), so the server could not parse it into `tool_calls`. This is a different kind of failure from section 12's bracket-only answers. Replaying the conversation up to that point under the original conditions (33,792-token prefix hit, about 3,738 new tokens each time, the same read stress, a nonce at the start of the last user message): ANE off 6 times and P3 6 times all produced normal tool calls (`grep` or `read_file`), none written into the body, and 11 of P3's 12 ANE commands went through the pipeline. The failure did not reproduce, so it counts as an occasional model formatting error.
+- **Speed:** P3 cold TTFT is about 20% lower than ANE off (13.0 vs 16.3 s), matching section 11's −20% at 32K; the median new tokens per turn is nearly identical in both arms (3,865 vs 3,871). The 12% higher decode comes mainly from how decode samples fell in the P3 arm (the ANE plays no part in decode, and acceptance was slightly lower), so it is not counted as a P3 gain.
+
+### 13.3 Verdict
+
+- Section 12's 10 Gb/s failures did not reproduce at 40 Gb/s with the disk saturated and 72% pipeline coverage. This does not support the inference that slow reads shift the timing and expose a race, but it doesn't rule it out either: this stress ran on a 40 Gb/s link, single-read latency at 10 Gb/s is distributed differently, and this machine no longer uses 10 Gb/s, so it can't be retested.
+- **P3 still stays out of Plan A's defaults**, but its credibility is clearly higher than in section 12: the two 40 Gb/s runs together passed 318/319, the single failure was a malformed tool call, and no bracket-only answer appeared.
+- **Raw data:** [`results/plan-a-fast101-ane-p3-stress.tsv`](../../results/plan-a-fast101-ane-p3-stress.tsv) (one row per session; `arm` is `p3` / `off`; 11 rows).

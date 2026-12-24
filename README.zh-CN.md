@@ -33,6 +33,8 @@
 
 **2026-12-24 ANE P3 30 分钟 Agent 稳定性测试：** 外置盘 10 Gb/s 时，P3 在 171 个 Agent 任务里失败 47 个，都是 `[assistant_turn_message_used_tools]` 这类方括号短答（ANE 关闭 244 个失败 2 个，是真实答错）。外置盘 40 Gb/s 时，P3 跑满 30 分钟 232/232 通过。原因没有找到，重放也没有复现，所以 P3 不进方案 A 默认配置。详见 [ANE Prefill 移植设计第 12 节](docs/zh-CN/ane-prefill-design.md)。
 
+**2026-12-24 ANE P3 读盘压力复现：** 外置盘 40 Gb/s，后台读盘把外置盘压满（约 3,000 MiB/s），每轮新增约 3.9K tokens，72% 的 ANE 命令走了流水线。P3 跑满 30 分钟 86/87 通过，ANE 关闭 75/75。没有出现方括号短答；P3 唯一的失败是一次工具调用格式错误，重放 6 次没有复现。P3 仍不进方案 A 默认配置。详见 [ANE Prefill 移植设计第 13 节](docs/zh-CN/ane-prefill-design.md)。
+
 **2026-12-23 ANE 第一阶段（P1）实测：** splash-fast 实验分支 `m4-air-ane-p1` 把 30 个 GDN 输入投影交给 Neural Engine（`SPLASH_ANE_GDN=1` 才启用）。同一二进制开关对照：8K 冷 TTFT 中位数 −9.8%，32K −6.6%，128K −15.3%（400.04 → 338.71 s），Decode 不变；代价是常驻 KV 从 159,744 降到 114,688 tokens。过了 5% 门槛，但仍是实验分支，方案 A 默认引擎不变。详见 [ANE Prefill 移植设计第 9 节](docs/zh-CN/ane-prefill-design.md)。
 
 ### 从哪里开始
