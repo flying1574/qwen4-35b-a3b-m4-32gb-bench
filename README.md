@@ -31,6 +31,8 @@ The first 128K input attempt at default 128K context was rejected with `400 cont
 
 **2026-12-24 clean three-way comparison:** with Chrome closed, the same binary ran ANE off, P1 and P3 in a symmetric order. Cold TTFT against the ANE off: 8K P1 −9.7%, P1+P3 **−12.2%** (19.95 → 17.51 s); 32K P1 −13.0%, P1+P3 **−20.1%** (94.48 → 75.52 s). This replaces the earlier inferred −19% at 8K. Details: [ANE prefill port design, section 11](docs/en/ane-prefill-design.md).
 
+**2026-12-24 ANE P3 30-minute agent stability test:** with the external disk on 10 Gb/s, P3 failed 47 of 171 agent tasks with bracket-only answers such as `[assistant_turn_message_used_tools]` (ANE off: 2 of 244, genuine wrong answers). With the disk on 40 Gb/s, P3 passed 232/232 over 30 minutes. The cause was not found and did not reproduce in replays, so P3 stays out of Plan A's defaults. Details: [ANE prefill port design, section 12](docs/en/ane-prefill-design.md).
+
 **2026-12-23 ANE stage 1 (P1) measured:** the splash-fast experimental branch `m4-air-ane-p1` runs the 30 GDN input projections on the Neural Engine (enabled only by `SPLASH_ANE_GDN=1`). Same binary, switched on and off: 8K cold TTFT median −9.8%, 32K −6.6%, 128K −15.3% (400.04 → 338.71 s), decode unchanged; the cost is resident KV down from 159,744 to 114,688 tokens. It clears the 5% gate but stays an experimental branch; Plan A's default engine is unchanged. Details: [ANE prefill port design, section 9](docs/en/ane-prefill-design.md).
 
 ### Where to start

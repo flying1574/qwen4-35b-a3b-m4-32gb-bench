@@ -31,6 +31,8 @@
 
 **2026-12-24 干净环境三方对照：** 关掉 Chrome 后，同一二进制在 ANE 关、P1、P3 三种模式下对称交替跑。冷 TTFT 相对 ANE 关：8K P1 −9.7%，P1+P3 **−12.2%**（19.95 → 17.51 s）；32K P1 −13.0%，P1+P3 **−20.1%**（94.48 → 75.52 s）。替代之前推算的 8K −19%。详见 [ANE Prefill 移植设计第 11 节](docs/zh-CN/ane-prefill-design.md)。
 
+**2026-12-24 ANE P3 30 分钟 Agent 稳定性测试：** 外置盘 10 Gb/s 时，P3 在 171 个 Agent 任务里失败 47 个，都是 `[assistant_turn_message_used_tools]` 这类方括号短答（ANE 关闭 244 个失败 2 个，是真实答错）。外置盘 40 Gb/s 时，P3 跑满 30 分钟 232/232 通过。原因没有找到，重放也没有复现，所以 P3 不进方案 A 默认配置。详见 [ANE Prefill 移植设计第 12 节](docs/zh-CN/ane-prefill-design.md)。
+
 **2026-12-23 ANE 第一阶段（P1）实测：** splash-fast 实验分支 `m4-air-ane-p1` 把 30 个 GDN 输入投影交给 Neural Engine（`SPLASH_ANE_GDN=1` 才启用）。同一二进制开关对照：8K 冷 TTFT 中位数 −9.8%，32K −6.6%，128K −15.3%（400.04 → 338.71 s），Decode 不变；代价是常驻 KV 从 159,744 降到 114,688 tokens。过了 5% 门槛，但仍是实验分支，方案 A 默认引擎不变。详见 [ANE Prefill 移植设计第 9 节](docs/zh-CN/ane-prefill-design.md)。
 
 ### 从哪里开始
