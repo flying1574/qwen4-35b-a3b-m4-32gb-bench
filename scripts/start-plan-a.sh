@@ -1,8 +1,9 @@
 #!/bin/bash
 # Plan A launcher: Unsloth Qwen4-35B-A3B UD-Q4_K_M (GGUF) + Splash-fast + RadixArk DFlash2.
-# Default engine: splash-fast 1.0.1 (independent version mapped to upstream Splash 1.9.1 + default-off M4 measurement hooks; PR #1308 removed).
-# Set SPLASH_PROFILE=m4air100 for 1.0.0 fallback, m4air3/m4air2/m4air1 for legacy builds, or SPLASH_PROFILE=stock for official Homebrew 1.8.2.
-# 1.0.1 uses persistent cache format v3; the old 23-25G v2 cache is not reused and the first long session rebuilds it.
+# Default engine: splash-fast 1.1.1 (independent version mapped to upstream Splash 1.9.1: the 1.0.1 engine plus the
+# default-off ANE GDN prefill). With ANE unset it behaves like 1.0.1.
+# Set SPLASH_PROFILE=m4air101 for 1.0.1, m4air100 for 1.0.0, m4air3/m4air2/m4air1 for legacy builds, or SPLASH_PROFILE=stock for official Homebrew 1.8.2.
+# 1.0.x / 1.1.x use persistent cache format v3; the old 23-25G v2 cache is not reused and the first long session rebuilds it.
 #
 # Usage:
 #   ./scripts/start-plan-a.sh              # 128K daily context
@@ -14,7 +15,10 @@
 #   SPLASH_API_KEY=...   require Bearer auth on /v1/*
 #   BIND=0.0.0.0 PORT=18800 MEM=24G
 #   MODEL_DIR=... DRAFT_DIR=... MODEL_ID=local/qwen4-unsloth-ud-q4-km SERVED=qwen4
-#   SPLASH_PROFILE=m4air|m4air100|m4air3|m4air2|m4air1|stock   engine profile (default m4air -> 1.0.1; m4air100 -> 1.0.0)
+#   SPLASH_PROFILE=m4air|m4air101|m4air100|m4air3|m4air2|m4air1|stock   engine profile (default m4air -> 1.1.1; m4air101 -> 1.0.1; m4air100 -> 1.0.0)
+#   ANE=off|p1|p3                Neural Engine GDN prefill (1.1.1 only), default off. p1 = serial (8K cold TTFT about -10%),
+#                                p3 = pipelined across chunks (8K about -12%, 32K about -20%). Cost: resident KV about
+#                                159,744 -> 114,688 tokens; outputs are not bit-identical to off (fp16 on the ANE)
 #   SPLASH_ROOT=...              extracted splash-fast runtime directory
 #   SPLASH_BIN=/path/to/splash   explicit launcher override
 #   SPLASH_LORA=omp|pi|/path     optional runtime LoRA, off by default; omp/pi map to
@@ -62,15 +66,26 @@ VERIFY_ROWS=${VERIFY_ROWS:-}
 
 SPLASH_PROFILE=${SPLASH_PROFILE:-m4air}
 case "$SPLASH_PROFILE" in
-  m4air|m4air101|1.0.1) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.0.1" ;;
+  m4air|m4air111|1.1.1) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.1.1" ;;
+  m4air101|1.0.1) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.0.1" ;;
   m4air100|m4air4|1.0.0) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.0.0" ;;
   m4air3) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.8.2-m4air.3" ;;
   m4air2) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.8.2-m4air.2" ;;
   m4air1|pr1233) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.8.2-m4air.1" ;;
   stock) DEFAULT_SPLASH_ROOT="" ;;
-  *) echo "SPLASH_PROFILE must be m4air, m4air100, m4air3, m4air2, m4air1 or stock, got: $SPLASH_PROFILE"; exit 2 ;;
+  *) echo "SPLASH_PROFILE must be m4air, m4air101, m4air100, m4air3, m4air2, m4air1 or stock, got: $SPLASH_PROFILE"; exit 2 ;;
 esac
 SPLASH_ROOT=${SPLASH_ROOT:-$DEFAULT_SPLASH_ROOT}
+# The engine reads only SPLASH_ANE_GDN / SPLASH_ANE_GDN_PIPELINE. Clear any leaked values first so ANE=off is off;
+# engines before 1.1.1 ignore both.
+ANE=${ANE:-off}
+unset SPLASH_ANE_GDN SPLASH_ANE_GDN_PIPELINE
+case "$ANE" in
+  off|0|"") ANE=off ;;
+  p1|on|1) ANE=p1; export SPLASH_ANE_GDN=1 ;;
+  p3) export SPLASH_ANE_GDN=1 SPLASH_ANE_GDN_PIPELINE=1 ;;
+  *) echo "ANE must be off, p1 or p3, got: $ANE"; exit 2 ;;
+esac
 if [ -n "${SPLASH_BIN:-}" ]; then
   SPLASH_CMD=("$SPLASH_BIN")
 elif [ "$SPLASH_PROFILE" = "stock" ]; then
@@ -88,7 +103,8 @@ Usage:
   ./scripts/start-plan-a.sh stop                 stop the server
   ./scripts/start-plan-a.sh --print-config       print parsed config
 Environment: BIND PORT MEM MODEL_ID SERVED MODEL_DIR DRAFT_DIR CACHE_DIR KV
-             SPLASH_PROFILE=m4air|m4air100|m4air3|m4air2|m4air1|stock  SPLASH_ROOT  SPLASH_BIN
+             SPLASH_PROFILE=m4air|m4air101|m4air100|m4air3|m4air2|m4air1|stock  SPLASH_ROOT  SPLASH_BIN
+             ANE=off|p1|p3 (Neural Engine GDN prefill, 1.1.1 only, default off)
              SPLASH_API_KEY (optional Bearer auth)
               SPLASH_LORA=omp|pi|/path (optional LoRA, off by default)
               EXPERT_FILE_CACHE=on|off  VERIFY_ROWS=auto|all (optional, not passed by default)
@@ -137,6 +153,7 @@ if [ "$PRINT" = 1 ]; then
   echo "DRAFT_DIR=$DRAFT_DIR"
   echo "KV=$KV CACHE_DIR=$CACHE_DIR CACHE_QUOTA=$CACHE_QUOTA"
   echo "SPLASH_PROFILE=$SPLASH_PROFILE SPLASH_ROOT=$SPLASH_ROOT SPLASH_BIN=${SPLASH_BIN:-}"
+  echo "ANE=$ANE (SPLASH_ANE_GDN=${SPLASH_ANE_GDN:-} SPLASH_ANE_GDN_PIPELINE=${SPLASH_ANE_GDN_PIPELINE:-})"
   echo "LORA=${LORA_DIR:-off}"
   echo "TUNING=${EXPERT_FILE_CACHE:+--expert-file-cache $EXPERT_FILE_CACHE }${VERIFY_ROWS:+--verify-rows $VERIFY_ROWS}"
   [ -n "${SPLASH_API_KEY:-}" ] && echo "AUTH=enabled" || echo "AUTH=disabled"
@@ -149,7 +166,7 @@ elif [ "$SPLASH_PROFILE" = "stock" ]; then
   [ -x /opt/homebrew/bin/splash ] || { echo "Official Splash not found; run: brew install incoai/tap/splash"; exit 1; }
 else
   { [ -x "$SPLASH_ROOT/python/bin/python3" ] && [ -f "$SPLASH_ROOT/install/launcher.py" ]; } || {
-    echo "Splash-fast runtime missing: $SPLASH_ROOT"; echo "Download release 1.0.1 into $DEFAULT_SPLASH_ROOT (see docs/zh-CN/splash-fast-m4-air.md) or set SPLASH_PROFILE=stock"; exit 1;
+    echo "Splash-fast runtime missing: $SPLASH_ROOT"; echo "Download the matching release into $DEFAULT_SPLASH_ROOT (see docs/zh-CN/splash-fast-m4-air.md) or set SPLASH_PROFILE=stock"; exit 1;
   }
 fi
 for shard in \
@@ -174,6 +191,9 @@ if [ "$CTX" != "128K" ]; then
 fi
 if [ -n "$LORA_DIR" ]; then
   echo "[lora] $LORA_DIR (cache: $CACHE_DIR; the first long session needs a cold prefill)"
+fi
+if [ "$ANE" != off ]; then
+  echo "[ane]  $ANE: GDN input projections on the Neural Engine; resident KV about 114,688 tokens. Active only when /status shows ane_gdn.state: on."
 fi
 
 ARGS=(
@@ -225,6 +245,7 @@ echo "================ ready ================"
 echo "model:  $MODEL_ID (API: $SERVED)"
 echo "ctx:    $CTX    KV: $KV    mem: $MEM"
 echo "lora:   ${LORA_DIR:-off}"
+echo "ane:    $ANE"
 echo "local:  http://127.0.0.1:$PORT"
 echo "openai: http://127.0.0.1:$PORT/v1"
 if [ -n "${SPLASH_API_KEY:-}" ]; then echo "auth:   enabled (Authorization: Bearer ...)"; else echo "auth:   disabled"; fi

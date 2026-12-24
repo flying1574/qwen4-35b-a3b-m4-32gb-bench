@@ -1,4 +1,4 @@
-# Plan A: Splash-fast 1.0.1 + RadixArk DFlash2 (current model: Unsloth UD-Q4_K_M)
+# Plan A: Splash-fast 1.1.1 + RadixArk DFlash2 (current model: Unsloth UD-Q4_K_M)
 
 > 中文版：[方案 A 部署与结果](../zh-CN/plan-a-qat-splash.md)
 >
@@ -10,7 +10,7 @@ This is the current daily configuration on this machine.
 
 | Part | Choice | Link |
 |---|---|---|
-| Engine | Splash-fast 1.0.1 (independent version mapped to upstream Splash 1.9.1 + default-off M4 measurement hooks; [Splash-fast runtime](splash-fast-m4-air.md)) | <https://github.com/flying1574/splash-fast/releases/tag/1.0.1> |
+| Engine | Splash-fast 1.1.1 (independent version mapped to upstream Splash 1.9.1; the 1.0.1 engine + default-off ANE GDN prefill; [Splash-fast runtime](splash-fast-m4-air.md)) | <https://github.com/flying1574/splash-fast/releases/tag/1.1.1> |
 | Main model | `unsloth/Qwen4-35B-A3B-GGUF` · `UD-Q4_K_M` (2 shards, ~35.18 GB) | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> · ModelScope: <https://www.modelscope.cn/models/unsloth/Qwen4-35B-A3B-GGUF/tree/master/UD-Q4_K_M> |
 | Draft | `RadixArk/Qwen4-35B-A3B-Dflash2` (753 MiB) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4` (trained 4-bit KV) | — |
@@ -22,9 +22,9 @@ The current main model is Unsloth GGUF `UD-Q4_K_M`: `Qwen4-35B-A3B-UD-Q4_K_M-000
 ## 2. Install and download
 
 ```bash
-# Default Plan A engine: download/extract 1.0.1 into engines/splash-1.0.1/ first (see splash-fast-m4-air.md)
-# 1.0.1 uses persistent cache format v3; the old 23-25G v2 cache is not reused and the first long session needs a rebuild.
-# Fallback to 1.0.0: SPLASH_PROFILE=m4air100 ./scripts/start-plan-a.sh
+# Default Plan A engine: download/extract 1.1.1 into engines/splash-1.1.1/ first (see splash-fast-m4-air.md)
+# 1.0.x / 1.1.x use persistent cache format v3; the old 23-25G v2 cache is not reused and the first long session needs a rebuild.
+# Fallback to 1.0.1: SPLASH_PROFILE=m4air101 ./scripts/start-plan-a.sh (1.0.0: m4air100)
 # Official Homebrew 1.8.2 is only needed for the stock fallback:
 # brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
@@ -45,7 +45,7 @@ In mainland China, ModelScope mirrors are faster and more stable than direct HF 
 SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 ```
 
-The launcher defaults to `SPLASH_PROFILE=m4air` (Splash-fast 1.0.1); fall back to `1.0.0` with `SPLASH_PROFILE=m4air100`, or official Homebrew 1.8.2 with `SPLASH_PROFILE=stock`. Optional runtime LoRA uses `SPLASH_LORA=omp` (off by default, separate cache directory; see [alternatives section 9.1](alternatives.md)). Note that `1.0.1` moves to persistent cache format v3, so the old v2 cache in `cache/splash` is not reused and the first long session needs a rebuild.
+The launcher defaults to `SPLASH_PROFILE=m4air` (Splash-fast 1.1.1 with the ANE off, outputs bit-identical to 1.0.1); fall back to `1.0.1` with `SPLASH_PROFILE=m4air101`, `1.0.0` with `m4air100`, or official Homebrew 1.8.2 with `SPLASH_PROFILE=stock`. Turn on the ANE prefill with `ANE=p3` (8K/32K cold TTFT about −12% / −20%, resident KV down to about 114,688 tokens; see [ANE prefill port design](ane-prefill-design.md)). Optional runtime LoRA uses `SPLASH_LORA=omp` (off by default, separate cache directory; see [alternatives section 9.1](alternatives.md)). Note that `1.0.1` moves to persistent cache format v3, so the old v2 cache in `cache/splash` is not reused and the first long session needs a rebuild.
 
 Equivalent core command:
 

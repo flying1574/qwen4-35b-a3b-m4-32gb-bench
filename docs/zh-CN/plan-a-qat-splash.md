@@ -1,4 +1,4 @@
-# 方案 A：Splash-fast 1.0.1 + RadixArk DFlash2（当前模型 Unsloth UD-Q4_K_M）
+# 方案 A：Splash-fast 1.1.1 + RadixArk DFlash2（当前模型 Unsloth UD-Q4_K_M）
 
 > English: [Plan A deployment & results](../en/plan-a-qat-splash.md)
 >
@@ -10,7 +10,7 @@
 
 | 部分 | 选择 | 链接 |
 |---|---|---|
-| 引擎 | Splash-fast 1.0.1（独立版本号，对应上游 Splash 1.9.1 + 默认关闭的 M4 测量钩子；[Splash-fast 运行时](splash-fast-m4-air.md)） | <https://github.com/flying1574/splash-fast/releases/tag/1.0.1> |
+| 引擎 | Splash-fast 1.1.1（独立版本号，对应上游 Splash 1.9.1；1.0.1 的引擎 + 默认关闭的 ANE GDN Prefill；[Splash-fast 运行时](splash-fast-m4-air.md)） | <https://github.com/flying1574/splash-fast/releases/tag/1.1.1> |
 | 主模型 | `unsloth/Qwen4-35B-A3B-GGUF` · `UD-Q4_K_M`（2 个分片，约 35.18 GB） | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> · ModelScope：<https://www.modelscope.cn/models/unsloth/Qwen4-35B-A3B-GGUF/tree/master/UD-Q4_K_M> |
 | 草稿 | `RadixArk/Qwen4-35B-A3B-Dflash2`（753 MiB） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4`（训练时的 4-bit KV） | — |
@@ -22,9 +22,9 @@
 ## 2. 安装与下载
 
 ```bash
-# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.0.1 到 engines/splash-1.0.1/
-# 1.0.1 使用持久缓存格式 v3；旧的 23-25G v2 缓存不会复用，首次长会话需重建。
-# 回退 1.0.0：SPLASH_PROFILE=m4air100 ./scripts/start-plan-a.sh
+# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.1.1 到 engines/splash-1.1.1/
+# 1.0.x / 1.1.x 使用持久缓存格式 v3；旧的 23-25G v2 缓存不会复用，首次长会话需重建。
+# 回退 1.0.1：SPLASH_PROFILE=m4air101 ./scripts/start-plan-a.sh（回退 1.0.0 用 m4air100）
 # 仅回退官方 Homebrew 1.8.2 时需要：
 # brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
@@ -45,7 +45,7 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
 SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 ```
 
-启动脚本默认 `SPLASH_PROFILE=m4air`（splash-fast 1.0.1）；回退 `1.0.0` 用 `SPLASH_PROFILE=m4air100`，回退官方 Homebrew 1.8.2 用 `SPLASH_PROFILE=stock`。可选运行时 LoRA 用 `SPLASH_LORA=omp`（默认关闭，使用独立缓存目录，见 [其他方案 9.1 节](alternatives.md)）。注意 `1.0.1` 升级到持久缓存格式 v3，旧的 `cache/splash` 中 v2 缓存不再复用，首次长会话需重建。
+启动脚本默认 `SPLASH_PROFILE=m4air`（splash-fast 1.1.1，ANE 关闭，输出与 1.0.1 逐位相同）；回退 `1.0.1` 用 `SPLASH_PROFILE=m4air101`，`1.0.0` 用 `m4air100`，回退官方 Homebrew 1.8.2 用 `SPLASH_PROFILE=stock`。打开 ANE Prefill 用 `ANE=p3`（8K/32K 冷 TTFT 约 −12% / −20%，常驻 KV 降到约 114,688 tokens，见 [ANE Prefill 移植设计](ane-prefill-design.md)）。可选运行时 LoRA 用 `SPLASH_LORA=omp`（默认关闭，使用独立缓存目录，见 [其他方案 9.1 节](alternatives.md)）。注意 `1.0.1` 升级到持久缓存格式 v3，旧的 `cache/splash` 中 v2 缓存不再复用，首次长会话需重建。
 
 等价的核心命令：
 

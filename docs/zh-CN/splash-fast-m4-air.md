@@ -8,11 +8,12 @@
 
 - 仓库：<https://github.com/flying1574/splash-fast>
 - 长期分支：`main` / `m4-air-qwen4`（`m4-air-qwen4-1.9.1` 为 1.9.1 候选构建分支；`m4-air-qwen4-1.9` 保留 1.9.0 实验）
-- 当前发布：`1.0.1`（独立版本号，对应上游 Splash 1.9.1；引擎 = 官方 1.9.1 + 默认关闭的 M4 测量钩子，PR #1308 已移除；`1.0.0` 保留作回退）
-- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.0.1>
-- 归档：`splash-1.0.1-arm64-macos26.tar.gz`
-- SHA-256：`5887d23d7d061583cb567b552cd66d9d8e90ab449ddf8b6646b34016981ee3de`
-- Commit：`c4bfd343885eae8706440aeaa1c071005ab63e1d`
+- 当前发布：`1.1.1`（独立版本号，对应上游 Splash 1.9.1；引擎 = `1.0.1` + 默认关闭的 ANE GDN Prefill；`1.0.1` 保留作回退）。版本号跳过 1.1.0，因为 splash-fast 仓库里的 `1.1.0` tag 是上游 Splash 自己的 1.1.0
+- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.1.1>
+- 归档：`splash-1.1.1-arm64-macos26.tar.gz`
+- SHA-256：`e468d7cd0779426be9ce3e4a0d023b17a8ea7e0dba5b240b3c9774fa59429be6`
+- Commit：`99bfc29285bac68624ab14d31dc36ece25be942b`
+- 上一版 `1.0.1`：SHA-256 `5887d23d7d061583cb567b552cd66d9d8e90ab449ddf8b6646b34016981ee3de`，Commit `c4bfd343885eae8706440aeaa1c071005ab63e1d`
 - 版本映射：<https://github.com/flying1574/splash-fast/blob/main/VERSIONS.zh-CN.md>
 
 以下改动曾以旧标签 `1.8.2-m4air.1`–`.4` 发布，全部包含在 `1.0.0` 中（引擎代码未变）：
@@ -248,6 +249,30 @@ off 时每遍只有约 1,500 次专家需要从 SSD 读，所以 macOS 文件缓
 
 后续：M4 上的 ANE 实测与移植设计见 [ANE Prefill 移植设计](ane-prefill-design.md)。结论是分阶段做，第一阶段预计 8K 冷 TTFT −9%；第一阶段实测 8K −9.8%、128K −15.3%（同文第 9 节）；第三阶段（双 chunk 流水线）相对第一阶段 8K 再快 9.8%，32K 和 124K 持平（同文第 10 节）。
 
+### 3.9 `1.1.1`：ANE 关闭时与 1.0.1 一致（2026-12-24）
+
+`1.1.1` 把 ANE GDN Prefill（P1/P3，见 [ANE Prefill 移植设计](ane-prefill-design.md)）合进 `1.0.1` 的引擎，默认关闭。转正前在方案 A 上确认了不设 ANE 时行为和 1.0.1 一样。测的是代码相同的候选版 `1.1.0-rc.1`（CI 构建，提交 `0cc7bfee`）：
+
+- **单测：** CI 构建的 8 个 Metal 测试在本机 M4 GPU 上开 shader validation 全部通过（`ane-projection`、`qwen4-kernels`、`linear-plan`、`lora-projection`、`gdn-metal`、`paged-attention-plan`、`expert-store`、`target-sampling`）。`paged-attention-plan` 在 shader validation 下要跑约 28 分钟。
+- **输出逐位相同：** `--verify-rows all` 下，1.0.1 和 1.1.0-rc.1 按 `1.0.1 → rc → rc → 1.0.1` 各启动 4 次，每次清缓存后发 3 个请求：约 4.4K tokens 的工具调用首轮、约 29.6K tokens 的多 chunk 冷 Prefill、同一请求命中前缀缓存。24 个请求的回答和工具调用全部相同（hash `49ee2dfc…` / `2f10eee3…`）。
+- **内存规划相同：** 两版常驻 KV 都是 159,744 tokens，常驻路由专家都是 9,292 / 10,240；1.1.0-rc.1 的 `ane_gdn.state` 为 `off`，没有加载 ANE 程序。
+- **速度 ABBA：** `1.0.1 → rc → rc → 1.0.1`，每遍清缓存，8K、32K 各 2 轮冷/热，默认 `--verify-rows auto`。
+
+| 指标 | 1.0.1 | 1.1.0-rc.1 |
+|---|---:|---:|
+| 每遍 Prefill GPU 时间（遍 1 / 4，遍 2 / 3） | 280.1 / 280.2 s | 278.0 / 278.5 s |
+| 每个验证周期的 Decode GPU 时间 | 84.9 / 82.2 ms | 82.6 / 82.5 ms |
+| 8K 冷 TTFT 中位数 | 22.2 s | 20.9 s |
+| 32K 冷 TTFT 中位数 | 112 s | 115 s |
+| 每遍接受率 | 0.513 / 0.499 | 0.568 / 0.561 |
+
+- 两版的 GPU 时间相差不到 1%，冷 TTFT 在 8K 和 32K 上方向相反，都在无风扇机型的热漂移内。1.0.1 的第 1 遍 8K 慢 2–3 s，第 4 遍已经和 rc 持平。
+- Decode tok/s 这次 rc 高 10–15%，但每周期 GPU 时间几乎相同，差别来自草稿接受率（`--verify-rows auto` 下每次运行不同），不是引擎变化。
+- 中途一次启动失败（`runtime_reserve_exceeded`）是跑单测时设的 `MTL_SHADER_VALIDATION=1` 留在了环境里，Metal 校验层多占了内存；清掉后 1.0.1 和 rc 都正常。测试脚本已改为启动前去掉这个变量。
+- **结论：** 不设 ANE 时 1.1.1 等同于 1.0.1，转正为方案 A 默认引擎，ANE 默认关闭。
+
+原始数据：`results/plan-a-fast111-vs-101-greedy.tsv`（逐位比对，24 行）、`results/plan-a-fast111-vs-101-abba.tsv`（速度 ABBA，32 行）。
+
 ## 4. Prefix Cache 实践
 
 Splash 已经内置 `--persistent-cache` 和 `--cached-states exact`，不需要改代码。用约 35.8K prompt、固定前缀、只改末尾问题，在独立缓存下实测：
@@ -285,10 +310,16 @@ ABBA 实测（8K/32K，各 2 轮冷/热）与 `--activations bf16` 无系统性�
 在本机 `localai` 目录：
 
 ```bash
-# 默认：1.0.1（对应上游 1.9.1 + M4 测量钩子；旧 23-25G v2 缓存不兼容，首次长会话需重建）
+# 默认：1.1.1，ANE 关闭（与 1.0.1 输出逐位相同；1.0.x 的 v3 缓存可以直接复用）
 ./scripts/start-A.sh
 
-# 回退 1.0.0（旧 1.8.2 基线）以及更早的 1.8.2-m4air.3/.2/.1
+# 打开 ANE GDN Prefill（只对 1.1.1 起效）：p3 = 跨 chunk 流水线（8K 冷 TTFT 约 −12%，32K 约 −20%），p1 = 顺序执行
+# 代价：常驻 KV 约 159,744 → 114,688 tokens；/status 的 ane_gdn.state 为 on 才表示已启用
+ANE=p3 ./scripts/start-A.sh
+ANE=p1 ./scripts/start-A.sh
+
+# 回退 1.0.1、1.0.0（旧 1.8.2 基线）以及更早的 1.8.2-m4air.3/.2/.1
+SPLASH_PROFILE=m4air101 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air100 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air3 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air2 ./scripts/start-A.sh
@@ -306,15 +337,16 @@ VERIFY_ROWS=all ./scripts/start-A.sh
 
 `EXPERT_FILE_CACHE`、`VERIFY_ROWS`、`PLE_MEMORY`、`PLE_FILE_CACHE`、`STATE_FORMAT`、`MAX_CONC` 都是可选环境变量，不设置时启动脚本不传对应参数，使用引擎默认值。本机实测这些参数都没有稳定收益（见 3.7 节和方案 A 文档第 6 节），日常保持不设置。
 
-公开仓库的 `scripts/start-plan-a.sh` 支持同样的 profile（`m4air`、`m4air100`、`m4air3`、`m4air2`、`m4air1`、`stock`）；先下载并解压 release 到 `engines/splash-1.0.1/`：
+公开仓库的 `scripts/start-plan-a.sh` 支持同样的 profile（`m4air`、`m4air101`、`m4air100`、`m4air3`、`m4air2`、`m4air1`、`stock`）和 `ANE=off|p1|p3`；先下载并解压 release 到 `engines/splash-1.1.1/`：
 
 ```bash
-DL=splash-1.0.1-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.0.1
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.0.1/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.0.1/$DL.sha256"
+VER=1.1.1
+DL=splash-$VER-arm64-macos26.tar.gz
+mkdir -p engines/splash-$VER
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/$VER/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/$VER/$DL.sha256"
 test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
-tar -xzf "/tmp/$DL" -C engines/splash-1.0.1 --strip-components=1
+tar -xzf "/tmp/$DL" -C engines/splash-$VER --strip-components=1
 ```
 
 
@@ -329,7 +361,8 @@ tar -xzf "/tmp/$DL" -C engines/splash-1.0.1 --strip-components=1
 
 2026-12-22 的方案 A 验证（第 3.6 节）已完成：1.9.1 候选相对 `1.0.0` 在 64K/128K 冷 TTFT 约 −8.9% / −7.2%，但相对官方 1.9.1 没有独立增益；移除 PR #1308 后以 **`1.0.1`** 转正。后续规则：
 
-1. `1.0.1` 作为方案 A 日常默认（`SPLASH_PROFILE=m4air`），`1.0.0` 保留为 `m4air100` 回退；旧的 `1.8.2-m4air.3/.2/.1` 和官方 1.8.2 继续保留。
-2. 新上游版本（1.9.x 后续）必须在本机做同热态 ABBA（32K/64K/128K，记录缓存重建、专家数、Decode、接受率、内存压力）；冷 TTFT 稳定快 3–5% 且无回归才进入新版本。
-3. 由于本轮只测速度，正式日常使用前建议补一次工具调用 / IAM JSON / Go 修复 / 真实 Coding 回归，以及持久缓存 v3 首次重建验证。
-4. 后续优先做局部微基准（例如按每专家行数选择 MoE Prefill `m64/m128` tile），不再仅因上游版本号升级而切换引擎。
+1. `1.1.1` 作为方案 A 日常默认（`SPLASH_PROFILE=m4air`，ANE 默认关闭），`1.0.1` 保留为 `m4air101` 回退，`1.0.0` 为 `m4air100`；旧的 `1.8.2-m4air.3/.2/.1` 和官方 1.8.2 继续保留。
+2. ANE 默认打开的条件：日常用 `ANE=p3` 一段时间（约一周）没有出现方括号短答或 ANE 重算；之后再改 `start-A.sh` 的默认值，并在这里记录。
+3. 新上游版本（1.9.x 后续）必须在本机做同热态 ABBA（32K/64K/128K，记录缓存重建、专家数、Decode、接受率、内存压力）；冷 TTFT 稳定快 3–5% 且无回归才进入新版本。
+4. 由于本轮只测速度，正式日常使用前建议补一次工具调用 / IAM JSON / Go 修复 / 真实 Coding 回归，以及持久缓存 v3 首次重建验证。
+5. 后续优先做局部微基准（例如按每专家行数选择 MoE Prefill `m64/m128` tile），不再仅因上游版本号升级而切换引擎。

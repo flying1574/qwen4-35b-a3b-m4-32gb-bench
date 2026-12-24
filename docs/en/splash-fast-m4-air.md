@@ -8,11 +8,12 @@
 
 - Repository: <https://github.com/flying1574/splash-fast>
 - Long-lived branches: `main` / `m4-air-qwen4` (`m4-air-qwen4-1.9.1` is the 1.9.1 candidate branch; `m4-air-qwen4-1.9` keeps the 1.9.0 experiment)
-- Current release: `1.0.1` (independent version mapped to upstream Splash 1.9.1; engine = official 1.9.1 + default-off M4 measurement hooks, PR #1308 removed; `1.0.0` remains as fallback)
-- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.0.1>
-- Archive: `splash-1.0.1-arm64-macos26.tar.gz`
-- SHA-256: `5887d23d7d061583cb567b552cd66d9d8e90ab449ddf8b6646b34016981ee3de`
-- Commit: `c4bfd343885eae8706440aeaa1c071005ab63e1d`
+- Current release: `1.1.1` (independent version mapped to upstream Splash 1.9.1; engine = `1.0.1` + default-off ANE GDN prefill; `1.0.1` remains as fallback). The number skips 1.1.0 because the `1.1.0` tag in the splash-fast repository is upstream Splash's own 1.1.0
+- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.1.1>
+- Archive: `splash-1.1.1-arm64-macos26.tar.gz`
+- SHA-256: `e468d7cd0779426be9ce3e4a0d023b17a8ea7e0dba5b240b3c9774fa59429be6`
+- Commit: `99bfc29285bac68624ab14d31dc36ece25be942b`
+- Previous release `1.0.1`: SHA-256 `5887d23d7d061583cb567b552cd66d9d8e90ab449ddf8b6646b34016981ee3de`, commit `c4bfd343885eae8706440aeaa1c071005ab63e1d`
 - Version map: <https://github.com/flying1574/splash-fast/blob/main/VERSIONS.md>
 
 The changes below were staged as legacy `1.8.2-m4air.1`–`.4` builds and are all included in `1.0.0` with unchanged engine code. It contains:
@@ -248,6 +249,30 @@ Raw data: `results/plan-a-fast101-prefill-census.tsv`.
 
 Follow-up: M4 ANE measurements and the port design are in [ANE prefill port design](ane-prefill-design.md). The verdict is to proceed in stages; stage 1 is estimated at −9% 8K cold TTFT, and measured −9.8% at 8K and −15.3% at 128K (section 9 of that document). Stage 3 (two-chunk pipeline) measured a further −9.8% at 8K against stage 1, even at 32K and 124K (section 10).
 
+### 3.9 `1.1.1`: same as 1.0.1 with the ANE off (2026-12-24)
+
+`1.1.1` merges the ANE GDN prefill (P1/P3, see [ANE prefill port design](ane-prefill-design.md)) into the `1.0.1` engine, off by default. Before promoting it, Plan A was checked to behave the same as 1.0.1 with the ANE unset, on the candidate `1.1.0-rc.1` (CI build, commit `0cc7bfee`), which has the same engine code:
+
+- **Tests:** the 8 CI-built Metal tests passed on this M4 GPU with shader validation (`ane-projection`, `qwen4-kernels`, `linear-plan`, `lora-projection`, `gdn-metal`, `paged-attention-plan`, `expert-store`, `target-sampling`). `paged-attention-plan` takes about 28 minutes under shader validation.
+- **Bit-identical outputs:** under `--verify-rows all`, 1.0.1 and 1.1.0-rc.1 were each started 4 times in `1.0.1 → rc → rc → 1.0.1` order, each time on an empty cache with 3 requests: a ~4.4K-token tool-call turn, a ~29.6K-token multi-chunk cold prefill, and the same request served from the prefix cache. All 24 requests gave identical answers and tool calls (hashes `49ee2dfc…` / `2f10eee3…`).
+- **Same memory plan:** resident KV 159,744 tokens and 9,292 / 10,240 resident routed experts in both; 1.1.0-rc.1 reports `ane_gdn.state: off` with no ANE program loaded.
+- **Speed ABBA:** `1.0.1 → rc → rc → 1.0.1`, empty cache per pass, 8K and 32K with 2 cold/hot rounds each, default `--verify-rows auto`.
+
+| Metric | 1.0.1 | 1.1.0-rc.1 |
+|---|---:|---:|
+| Prefill GPU time per pass (passes 1 / 4, passes 2 / 3) | 280.1 / 280.2 s | 278.0 / 278.5 s |
+| Decode GPU time per verify cycle | 84.9 / 82.2 ms | 82.6 / 82.5 ms |
+| 8K cold TTFT median | 22.2 s | 20.9 s |
+| 32K cold TTFT median | 112 s | 115 s |
+| Acceptance per pass | 0.513 / 0.499 | 0.568 / 0.561 |
+
+- GPU time differs by under 1%, and cold TTFT moves in opposite directions at 8K and 32K, inside the fanless machine's thermal drift. 1.0.1's 8K was 2–3 s slower in pass 1 and even with the rc in pass 4.
+- Decode tok/s was 10–15% higher on the rc this time, but GPU time per cycle is nearly the same; the gap comes from draft acceptance (which varies run to run under `--verify-rows auto`), not from the engine.
+- One failed start along the way (`runtime_reserve_exceeded`) came from `MTL_SHADER_VALIDATION=1` left in the environment after the unit tests; the Metal validation layer used extra memory. With it cleared, both 1.0.1 and the rc started normally. The test scripts now unset it before starting the server.
+- **Verdict:** with the ANE unset, 1.1.1 is equivalent to 1.0.1, and it is promoted to Plan A's default engine with the ANE off.
+
+Raw data: `results/plan-a-fast111-vs-101-greedy.tsv` (bit-identity, 24 rows), `results/plan-a-fast111-vs-101-abba.tsv` (speed ABBA, 32 rows).
+
 ## 4. Prefix-cache practice
 
 Splash already has `--persistent-cache` and `--cached-states exact`; no code change is needed. With a ~35.8K prompt, a fixed prefix and different suffixes, using an isolated cache:
@@ -285,10 +310,16 @@ Raw data: `results/plan-a-activations-auto.tsv`
 In the local `localai` directory:
 
 ```bash
-# Default: 1.0.1 (upstream 1.9.1 + M4 measurement hooks; old 23-25G v2 cache is incompatible and needs a rebuild on first long session)
+# Default: 1.1.1 with the ANE off (outputs bit-identical to 1.0.1; the 1.0.x v3 cache is reused as is)
 ./scripts/start-A.sh
 
-# Fallback to 1.0.0 (old 1.8.2 base) and earlier 1.8.2-m4air.3/.2/.1
+# Turn on the ANE GDN prefill (1.1.1 only): p3 = pipelined across chunks (8K cold TTFT about −12%, 32K about −20%), p1 = serial
+# Cost: resident KV about 159,744 → 114,688 tokens; it is active only when /status shows ane_gdn.state: on
+ANE=p3 ./scripts/start-A.sh
+ANE=p1 ./scripts/start-A.sh
+
+# Fallback to 1.0.1, 1.0.0 (old 1.8.2 base) and earlier 1.8.2-m4air.3/.2/.1
+SPLASH_PROFILE=m4air101 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air100 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air3 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air2 ./scripts/start-A.sh
@@ -306,15 +337,16 @@ VERIFY_ROWS=all ./scripts/start-A.sh
 
 `EXPERT_FILE_CACHE`, `VERIFY_ROWS`, `PLE_MEMORY`, `PLE_FILE_CACHE`, `STATE_FORMAT` and `MAX_CONC` are optional environment variables; when unset the launcher passes no flag and the engine default applies. None gave a stable gain on this machine (section 3.7 and Plan A section 6), so leave them unset for daily use.
 
-The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air100`, `m4air3`, `m4air2`, `m4air1`, `stock`). Download and extract the release into `engines/splash-1.0.1/` first:
+The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air101`, `m4air100`, `m4air3`, `m4air2`, `m4air1`, `stock`) and `ANE=off|p1|p3`. Download and extract the release into `engines/splash-1.1.1/` first:
 
 ```bash
-DL=splash-1.0.1-arm64-macos26.tar.gz
-mkdir -p engines/splash-1.0.1
-curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/1.0.1/$DL"
-curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/1.0.1/$DL.sha256"
+VER=1.1.1
+DL=splash-$VER-arm64-macos26.tar.gz
+mkdir -p engines/splash-$VER
+curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/$VER/$DL"
+curl -fL -o "/tmp/$DL.sha256" "https://github.com/flying1574/splash-fast/releases/download/$VER/$DL.sha256"
 test "$(tr -d '[:space:]' < "/tmp/$DL.sha256")" = "$(shasum -a 256 "/tmp/$DL" | awk '{print $1}')"
-tar -xzf "/tmp/$DL" -C engines/splash-1.0.1 --strip-components=1
+tar -xzf "/tmp/$DL" -C engines/splash-$VER --strip-components=1
 ```
 
 ## 7. Promotion / retirement criteria
@@ -328,7 +360,8 @@ Keep Splash-fast only while:
 
 The Plan A verification on 2026-12-22 (section 3.6) is complete: the 1.9.1 candidate was about −8.9% / −7.2% cold TTFT at 64K/128K versus `1.0.0`, but had no independent gain over official 1.9.1; after removing PR #1308 it was promoted as **`1.0.1`**. Rules going forward:
 
-1. `1.0.1` is the Plan A daily default (`SPLASH_PROFILE=m4air`); `1.0.0` remains as `m4air100` fallback; legacy `1.8.2-m4air.3/.2/.1` and official 1.8.2 remain available.
-2. Any future upstream version (later 1.9.x) must pass same-thermal ABBA on this machine (32K/64K/128K, recording cache rebuild, experts, decode, acceptance and memory pressure); promote only if cold TTFT is stably 3–5% faster with no regression.
-3. This round measured speed only; before relying on it daily, run the tool-call / IAM JSON / Go-fix / real coding regression and verify the first persistent-cache v3 rebuild.
-4. Prefer focused microbenchmarks (for example choosing MoE prefill `m64/m128` tiles by rows per expert) instead of switching engines only because upstream bumps a version number.
+1. `1.1.1` is the Plan A daily default (`SPLASH_PROFILE=m4air`, ANE off); `1.0.1` remains as `m4air101` fallback and `1.0.0` as `m4air100`; legacy `1.8.2-m4air.3/.2/.1` and official 1.8.2 remain available.
+2. The ANE becomes the default only after about a week of daily use with `ANE=p3` without a bracket-only answer or an ANE rerun; then `start-A.sh`'s default changes and is recorded here.
+3. Any future upstream version (later 1.9.x) must pass same-thermal ABBA on this machine (32K/64K/128K, recording cache rebuild, experts, decode, acceptance and memory pressure); promote only if cold TTFT is stably 3–5% faster with no regression.
+4. This round measured speed only; before relying on it daily, run the tool-call / IAM JSON / Go-fix / real coding regression and verify the first persistent-cache v3 rebuild.
+5. Prefer focused microbenchmarks (for example choosing MoE prefill `m64/m128` tiles by rows per expert) instead of switching engines only because upstream bumps a version number.
