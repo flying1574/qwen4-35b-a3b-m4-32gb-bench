@@ -39,6 +39,8 @@
 
 **2026-12-24 ANE P3 读盘压力测试：** 外置盘 40 Gb/s，后台读盘把外置盘压满（约 3,000 MiB/s），每轮新增约 3.9K tokens，72% 的 ANE 命令走了流水线。P3 跑满 30 分钟 86/87 通过，ANE 关闭 75/75。没有出现方括号短答；P3 唯一的失败是一次工具调用格式错误，重放 6 次没有复现。P3 仍不进方案 A 默认配置。详见 [ANE Prefill 移植设计第 13 节](docs/zh-CN/ane-prefill-design.md)。
 
+**2026-12-24 Decode 拆分（1.1.1，ANE 关闭）：** 按矩阵形状拆了 8K/32K/64K 每个验证周期的 GPU 时间。目标模型的稠密 Q8_0 投影约占 42–51%，有效带宽约 85 GB/s；路由专家 GEMM 在 8K/32K 占 29–34%，85–100 GB/s。最大的矩阵（输出头）约 104 GB/s，所有稠密投影都达到这个水平也只能省约 7% 的周期时间，所以不移植 inferrax 的 `quant_simt_q512`。详见 [Splash-fast 第 3.10 节](docs/zh-CN/splash-fast-m4-air.md)。
+
 **2026-12-23 ANE 第一阶段（P1）实测：** splash-fast 实验分支 `m4-air-ane-p1` 把 30 个 GDN 输入投影交给 Neural Engine（`SPLASH_ANE_GDN=1` 才启用）。同一二进制开关对照：8K 冷 TTFT 中位数 −9.8%，32K −6.6%，128K −15.3%（400.04 → 338.71 s），Decode 不变；代价是常驻 KV 从 159,744 降到 114,688 tokens。过了 5% 门槛，但仍是实验分支，方案 A 默认引擎不变。详见 [ANE Prefill 移植设计第 9 节](docs/zh-CN/ane-prefill-design.md)。
 
 ### 从哪里开始

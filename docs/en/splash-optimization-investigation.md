@@ -47,6 +47,8 @@ Interpretation:
 
 ## 3. Per-kernel decode census
 
+> This section is from the old QAT 5.2-bit model. The decode breakdown for the current Plan A (UD-Q4_K_M + 1.1.1) is in [Splash-fast section 3.10](splash-fast-m4-air.md).
+
 `decode-profile` was built locally against CI-compiled `splash.metallib`/`host-step.metallib`; `--census on` captures one cycle's dispatches inside a fused command. Times below are per captured cycle, averaged over the census captures:
 
 | Kernel | 8K | 32K | 64K |

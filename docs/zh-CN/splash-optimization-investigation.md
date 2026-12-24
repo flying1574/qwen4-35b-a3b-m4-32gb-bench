@@ -46,6 +46,8 @@
 
 ## 3. 逐 kernel decode census
 
+> 本节是旧 QAT 5.2-bit 模型上的结果。当前方案 A（UD-Q4_K_M + 1.1.1）的 Decode 拆分见 [Splash-fast 第 3.10 节](splash-fast-m4-air.md)。
+
 `decode-profile` 在本地用 CI 编译出的 `splash.metallib`/`host-step.metallib` 构建；`--census on` 在同一个 fused command 内抓一个 cycle 的 dispatch。下表为 census 捕获 cycle 的每 cycle 时间：
 
 | Kernel | 8K | 32K | 64K |

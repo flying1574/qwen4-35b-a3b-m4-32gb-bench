@@ -39,6 +39,8 @@ The first 128K input attempt at default 128K context was rejected with `400 cont
 
 **2026-12-24 ANE P3 under disk read stress:** at 40 Gb/s, with background reads saturating the external disk (about 3,000 MiB/s) and about 3.9K new tokens per turn so that 72% of ANE commands used the pipeline, P3 passed 86/87 over 30 minutes and ANE off 75/75. No bracket-only answer appeared; P3's one failure was a malformed tool call that did not reproduce in 6 replays. P3 still stays out of Plan A's defaults. Details: [ANE prefill port design, section 13](docs/en/ane-prefill-design.md).
 
+**2026-12-24 decode breakdown (1.1.1, ANE off):** the GPU time of each verify cycle at 8K/32K/64K was split by matrix shape. The target model's dense Q8_0 projections take about 42–51% at about 85 GB/s effective bandwidth; routed expert GEMM takes 29–34% at 8K/32K at 85–100 GB/s. The largest matrix (the output head) reaches about 104 GB/s; bringing every dense projection to that level would save only about 7% of the cycle, so inferrax's `quant_simt_q512` is not ported. Details: [Splash-fast section 3.10](docs/en/splash-fast-m4-air.md).
+
 **2026-12-23 ANE stage 1 (P1) measured:** the splash-fast experimental branch `m4-air-ane-p1` runs the 30 GDN input projections on the Neural Engine (enabled only by `SPLASH_ANE_GDN=1`). Same binary, switched on and off: 8K cold TTFT median −9.8%, 32K −6.6%, 128K −15.3% (400.04 → 338.71 s), decode unchanged; the cost is resident KV down from 159,744 to 114,688 tokens. It clears the 5% gate but stays an experimental branch; Plan A's default engine is unchanged. Details: [ANE prefill port design, section 9](docs/en/ane-prefill-design.md).
 
 ### Where to start

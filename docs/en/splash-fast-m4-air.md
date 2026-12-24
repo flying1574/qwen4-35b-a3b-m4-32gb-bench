@@ -273,6 +273,66 @@ Follow-up: M4 ANE measurements and the port design are in [ANE prefill port desi
 
 Raw data: `results/plan-a-fast111-vs-101-greedy.tsv` (bit-identity, 24 rows), `results/plan-a-fast111-vs-101-abba.tsv` (speed ABBA, 32 rows).
 
+### 3.10 Decode time breakdown on 1.1.1 (2026-12-24)
+
+Purpose: find how much room is left in rewriting the decode GPU kernels, and in particular whether to port inferrax's `quant_simt_q512` (a 4-row SIMD quantized GEMV). The only earlier decode breakdown was on the old QAT 5.2-bit model (section 3 of the [Splash optimization investigation](splash-optimization-investigation.md)); its kernels have since changed, so it does not carry over.
+
+Method: Plan A's model (UD-Q4_K_M + RadixArk DFlash2, `nvfp4` KV), engine 1.1.1, ANE off. `decode-profile --census on --census-cycles 8 --experts on`, B1, 256 output tokens after a cold prefill, one run each at 8K / 32K / 64K; thermal state stayed `nominal` and swap stayed at 310 MB. CI failed twice to get a macOS runner, so `decode-profile` was compiled on this machine (C++ only) against the metallib from the 1.1.1 release package (same SHA); the three census runs used unmodified 1.1.1 code. To separate the matrices behind one kernel, about 30 lines of measurement-only code were added for one extra 8K run that reads K×N from each dispatch's parameters; that split was then applied to each size's kernel times.
+
+**Per verify cycle:**
+
+| Size | Timed cycle median | Captured cycle | Sum of each pipeline alone | Tokens per cycle |
+|---|---:|---:|---:|---:|
+| 8K | 74.6 ms | 69.6 ms | 62.3 ms | 2.00 |
+| 32K | 73.0 ms | 66.3 ms | 63.1 ms | 3.25 |
+| 64K | 73.1 ms | 58.1 ms | 52.8 ms | 3.25 |
+
+Each cycle submits a single command, and wall time is within 0.6 ms of GPU time, so CPU scheduling is not the bottleneck.
+
+**Time split (share of the sum of each pipeline alone):**
+
+| Part | 8K | 32K | 64K |
+|---|---:|---:|---:|
+| GDN input projection (2048×12352, 30) | 15.0% | 14.4% | 17.4% |
+| QSA input projection (2048×9216, 10) | 3.8% | 3.7% | 4.4% |
+| Target output head (2048×248320) | 8.3% | 8.2% | 10.0% |
+| Mixer output projection (4096×2048, 40) | 7.5% | 7.5% | 9.1% |
+| Hyper-Connection (8192×256 / 256×8192, 81 each) | 8.4% | 8.3% | 10.1% |
+| **Target dense projections (Q8_0)** | **43.0%** | **42.1%** | **51.0%** |
+| Routed expert GEMM | 28.9% | 34.2% | 8.7% (too low, see below) |
+| Expert load | 7.5% | 2.2% | 9.1% |
+| Draft (output head, layers, attention) | 7.4% | 7.5% | 10.1% |
+| Other | 13.2% | 14.1% | 21.0% |
+
+**Effective bandwidth (weight bytes read per cycle ÷ kernel time):**
+
+| Part | Read per cycle | 8K | 32K | 64K |
+|---|---:|---:|---:|---:|
+| All dense Q8_0 (incl. draft head) | 2,359 MiB | 85 GB/s | 86 GB/s | 85 GB/s |
+| Target output head | 515 MiB | 105 GB/s | 104 GB/s | 102 GB/s |
+| GDN / QSA input projections | 769 / 191 MiB | 86 / 84 GB/s | 89 / 87 GB/s | 88 / 86 GB/s |
+| Mixer output projection | 340 MiB | 76 GB/s | 76 GB/s | 74 GB/s |
+| Hyper-Connection down / up | 172 / 172 MiB | 66 / 73 GB/s | 66 / 72 GB/s | 65 / 71 GB/s |
+| Routed experts gate_up / down | 8K 999 / 610 MiB, 32K 1,116 / 682 MiB | 90 / 100 GB/s | 85 / 92 GB/s | not reliable |
+
+Expert bytes are estimated as distinct experts per layer × 40 layers × bytes per expert; the median distinct experts per layer was 20.9 / 23.3 / 16.0.
+
+Conclusions:
+
+- The largest matrix (target output head) reaches about 104 GB/s, which can be taken as the practical ceiling for this kind of kernel on this machine. If every dense projection reached it, a cycle would save about 5.0–5.5 ms, 7% of the timed cycle. That is the upper bound for rewriting the dense kernels, and most of it is in the small Hyper-Connection and mixer-output matrices.
+- The routed experts already run at 85–100 GB/s, leaving even less room. Their time is set by the number of rows verified per cycle: more rows touch more distinct experts and read more bytes.
+- inferrax's `quant_simt_q512` is built for at most 4 tokens per call; Splash verifies 3–8 rows per cycle with an 8-row tile. Existing bandwidth is already close to the ceiling, so it is **not ported**.
+- What is left is single-digit percent each: the captured cycle at 8K/32K is 3–7 ms longer than the sum of each pipeline alone, which with 1,263 dispatches per cycle may be switching between adjacent kernels (inferred, not measured separately); bringing Hyper-Connection and mixer output near 104 GB/s would save at most about 3 ms; and reading fewer bytes per cycle, since the 515 MiB target head and the 199 MiB draft head are read in full at Q8_0 every cycle. Lower precision changes outputs and needs a quality regression first.
+
+Caveats:
+
+- The 64K routed-expert times are not reliable. When the census replays an indirect grid such as MoE alone it uses only the last visit's routes, so 64K gate_up jumped between 2.4 and 14.2 ms and the computed bandwidth exceeds the physical limit; the table omits it. 8K/32K have the same bias to a smaller degree.
+- Expert load is overstated: `decode-profile` starts each run with an empty expert cache that only fills to 66–69%, while a long-running server hits more often (section 3.7 measured a 99.87% decode expert hit rate).
+- Tokens per cycle cannot be converted to real tok/s: there were only 4 timed cycles on a synthetic prompt, and acceptance differs from real conversations.
+- The per-projection split comes from 8K one-by-one replays, where submission overhead makes small matrices' shares somewhat high.
+
+Raw data: `results/plan-a-fast111-decode-census.tsv`. The measurement code stays local and is not merged into splash-fast.
+
 ## 4. Prefix-cache practice
 
 Splash already has `--persistent-cache` and `--cached-states exact`; no code change is needed. With a ~35.8K prompt, a fixed prefix and different suffixes, using an isolated cache:

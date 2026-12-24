@@ -1,0 +1,79 @@
+prompt_tokens	row_type	name	kernel	K	N	dispatches	gpu_ms_per_cycle	share_of_sum_pct	mib_read_per_cycle	gb_s
+8192	cycle	timed_cycle_median					74.64			
+8192	cycle	captured_cycle					69.57			
+8192	cycle	sum_of_pipelines_alone					62.27	100		
+8192	cycle	tokens_per_cycle					2.0			
+8192	cycle	distinct_experts_per_layer_median					20.87			
+8192	cycle	experts_resident					6774/10240			
+8192	shape	target_gdn_input	gguf_decode_sg_fused_l1	2048	12352	30	9.368	15.0	769.0	86.1
+8192	shape	target_qsa_input	gguf_decode_sg_fused_l1	2048	9216	10	2.38	3.8	191.2	84.3
+8192	shape	target_output_head	gguf_decode_sg_q80_l1	2048	248320	1	5.173	8.3	515.3	104.5
+8192	shape	target_mixer_output	gguf_decode_sg_q80_l1	4096	2048	40	4.694	7.5	340.0	76.0
+8192	shape	target_hc_down	gguf_decode_sg_q80_l1	8192	256	81	2.726	4.4	172.1	66.2
+8192	shape	target_hc_up	gguf_decode_sg_q80_l1	256	8192	81	2.484	4.0	172.1	72.7
+8192	shape	draft_head	gguf_decode_sg_q80_l1	2048	96064	2	2.165	3.5	199.4	96.6
+8192	group	dense_q80_all	gguf_decode_sg_q80_l1+gguf_decode_sg_fused_l1			245	28.99	46.6	2359.1	85.3
+8192	kernel	routed_expert_gate_up	moe_expert_gguf_m8_gate_up			80	11.609	18.6	999.2	90.2
+8192	kernel	routed_expert_down	moe_expert_gguf_m8_down			80	6.376	10.2	610.4	100.4
+8192	kernel	expert_load	moe_expert_load			40	4.684	7.5		
+8192	group	target_gdn_input					9.368	15.0		
+8192	group	target_qsa_input					2.38	3.8		
+8192	group	target_output_head					5.173	8.3		
+8192	group	target_mixer_output					4.694	7.5		
+8192	group	target_hc					5.211	8.4		
+8192	group	routed_expert_gemm					17.985	28.9		
+8192	group	expert_load					4.684	7.5		
+8192	group	draft					4.586	7.4		
+8192	group	other					8.19	13.2		
+32768	cycle	timed_cycle_median					72.97			
+32768	cycle	captured_cycle					66.31			
+32768	cycle	sum_of_pipelines_alone					63.07	100		
+32768	cycle	tokens_per_cycle					3.25			
+32768	cycle	distinct_experts_per_layer_median					23.31			
+32768	cycle	experts_resident					6955/10240			
+32768	shape	target_gdn_input	gguf_decode_sg_fused_l1	2048	12352	30	9.098	14.4	769.0	88.6
+32768	shape	target_qsa_input	gguf_decode_sg_fused_l1	2048	9216	10	2.311	3.7	191.2	86.8
+32768	shape	target_output_head	gguf_decode_sg_q80_l1	2048	248320	1	5.196	8.2	515.3	104.0
+32768	shape	target_mixer_output	gguf_decode_sg_q80_l1	4096	2048	40	4.714	7.5	340.0	75.6
+32768	shape	target_hc_down	gguf_decode_sg_q80_l1	8192	256	81	2.738	4.3	172.1	65.9
+32768	shape	target_hc_up	gguf_decode_sg_q80_l1	256	8192	81	2.495	4.0	172.1	72.3
+32768	shape	draft_head	gguf_decode_sg_q80_l1	2048	96064	2	2.174	3.4	199.4	96.2
+32768	group	dense_q80_all	gguf_decode_sg_q80_l1+gguf_decode_sg_fused_l1			245	28.726	45.5	2359.1	86.1
+32768	kernel	routed_expert_gate_up	moe_expert_gguf_m8_gate_up			80	13.74	21.8	1116.0	85.2
+32768	kernel	routed_expert_down	moe_expert_gguf_m8_down			80	7.806	12.4	681.8	91.6
+32768	kernel	expert_load	moe_expert_load			40	1.362	2.2		
+32768	group	target_gdn_input					9.098	14.4		
+32768	group	target_qsa_input					2.311	3.7		
+32768	group	target_output_head					5.196	8.2		
+32768	group	target_mixer_output					4.714	7.5		
+32768	group	target_hc					5.233	8.3		
+32768	group	routed_expert_gemm					21.546	34.2		
+32768	group	expert_load					1.362	2.2		
+32768	group	draft					4.71	7.5		
+32768	group	other					8.9	14.1		
+65536	cycle	timed_cycle_median					73.12			
+65536	cycle	captured_cycle					58.11			
+65536	cycle	sum_of_pipelines_alone					52.8	100		
+65536	cycle	tokens_per_cycle					3.25			
+65536	cycle	distinct_experts_per_layer_median					15.98			
+65536	cycle	experts_resident					7068/10240			
+65536	shape	target_gdn_input	gguf_decode_sg_fused_l1	2048	12352	30	9.193	17.4	769.0	87.7
+65536	shape	target_qsa_input	gguf_decode_sg_fused_l1	2048	9216	10	2.336	4.4	191.2	85.9
+65536	shape	target_output_head	gguf_decode_sg_q80_l1	2048	248320	1	5.298	10.0	515.3	102.0
+65536	shape	target_mixer_output	gguf_decode_sg_q80_l1	4096	2048	40	4.807	9.1	340.0	74.2
+65536	shape	target_hc_down	gguf_decode_sg_q80_l1	8192	256	81	2.792	5.3	172.1	64.6
+65536	shape	target_hc_up	gguf_decode_sg_q80_l1	256	8192	81	2.544	4.8	172.1	70.9
+65536	shape	draft_head	gguf_decode_sg_q80_l1	2048	96064	2	2.217	4.2	199.4	94.3
+65536	group	dense_q80_all	gguf_decode_sg_q80_l1+gguf_decode_sg_fused_l1			245	29.188	55.3	2359.1	84.8
+65536	kernel	routed_expert_gate_up	moe_expert_gguf_m8_gate_up			80	3.405	6.4	765.0	
+65536	kernel	routed_expert_down	moe_expert_gguf_m8_down			80	1.202	2.3	467.4	
+65536	kernel	expert_load	moe_expert_load			40	4.826	9.1		
+65536	group	target_gdn_input					9.193	17.4		
+65536	group	target_qsa_input					2.336	4.4		
+65536	group	target_output_head					5.298	10.0		
+65536	group	target_mixer_output					4.807	9.1		
+65536	group	target_hc					5.337	10.1		
+65536	group	routed_expert_gemm					4.607	8.7		
+65536	group	expert_load					4.826	9.1		
+65536	group	draft					5.327	10.1		
+65536	group	other					11.069	21.0		
