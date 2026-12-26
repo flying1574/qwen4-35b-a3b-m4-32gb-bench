@@ -4,17 +4,28 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 
 > 中文版：[README.zh-CN.md](README.zh-CN.md)
 >
-> **Current status (2026-12-23):** Plan A's main model is now Unsloth `UD-Q4_K_M`; the QAT 5.2-bit totals/conclusions below are historical baseline only. See "Current Plan A (2026-12-23)" below for the 8K–128K run.
+> **Current status (2026-12-27):** Plan A's main model is Unsloth `UD-Q4_K_M`, and the daily engine is now **Splash-fast 1.1.2** (mapped to upstream Splash 1.9.2, keeping the default-off ANE GDN prefill); the QAT 5.2-bit totals/conclusions below are historical baseline only. See "Current Plan A (2026-12-27)" below for the 8K–128K run.
 
 **TL;DR — Plan A wins.** Splash 1.8.x + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV. Across 1.8.0/1.8.1/1.8.2 runs: **8K cold decode 39.8–51.1 tok/s, 16K 37.3–47.4 tok/s** (512 output). In the latest Splash 1.8.2 3-round retest (256K manual mode, thermal `fair` from 16K onward): 8K cold **22.3 s TTFT / 49.6 tok/s**, 16K **53.4 s / 45.7 tok/s**, 32K **121.7 s / 34.7 tok/s**, 64K **259.9 s / 36.7 tok/s**. Every alternative tested on this machine was slower.
 
-**Daily engine is Splash-fast 1.1.1 (2026-12-24).** [`1.1.1`](https://github.com/flying1574/splash-fast/releases/tag/1.1.1) is the `1.0.1` engine plus the default-off ANE GDN prefill (the number skips 1.1.0 because that tag is upstream Splash's own 1.1.0). With the ANE unset, 24 requests under `--verify-rows all` gave outputs bit-identical to 1.0.1, with the same resident KV and expert count, and speed inside thermal drift. `ANE=p3 ./scripts/start-plan-a.sh` turns the ANE on: 8K/32K cold TTFT about −12% / −20%, at the cost of resident KV 159,744 → 114,688 tokens. `SPLASH_PROFILE=m4air101` falls back to 1.0.1. Details: [Splash-fast section 3.9](docs/en/splash-fast-m4-air.md).
+**Daily engine is Splash-fast 1.1.2 (2026-12-27).** [`1.1.2`](https://github.com/flying1574/splash-fast/releases/tag/1.1.2) merges upstream Splash **1.9.2** into the `1.1.1` engine (upstream 1.9.1 + default-off ANE GDN prefill). On the Unsloth `UD-Q4_K_M` model, three-round medians on this machine: cold TTFT **18.15 / 76.48 / 159.70 / PENDING s** and cold decode **55.2 / 48.7 / 49.8 / PENDING tok/s** at 8K/32K/64K/128K; the matched-thermal ABBA against 1.1.1 is in [Splash-fast section 3.11](docs/en/splash-fast-m4-air.md). `ANE=p3` was verified on this build (8K cold TTFT 17.68 → 14.51 s, `ane_gdn` pipeline active with 0 reruns) and stays off by default; `SPLASH_PROFILE=m4air111` falls back to 1.1.1 and `m4air101` to 1.0.1. Upstream 1.9.2 empties every persistent cache once, so the first long session needs a rebuild; `--activations auto` still resolves to BF16 prefill on this Mac.
 
-The 1.0.1 record follows:
+The 1.1.1 and 1.0.1 records follow:
 
 **Daily engine was Splash-fast 1.0.1.** Plan A defaults to [`flying1574/splash-fast`](https://github.com/flying1574/splash-fast) release `1.0.1`, an independent version mapped to upstream Splash 1.9.1 (`4250b866`) plus default-off M4 measurement hooks (PR #1308 removed). Versus `1.0.0`, upstream 1.9.1 prefill/prefix changes cut Plan A cold TTFT medians at 8K/32K/64K/128K by about **12.9% / 10.2% / 8.9% / 7.2%**; against official 1.9.1 in a 128K three-round matched-thermal ABBA it is equivalent (cold TTFT 400.38 vs 410.69 s, cold decode 35.3 vs 36.3 tok/s, cold acceptance 0.369 vs 0.363), with no independent gain. Costs: persistent cache format v3 needs a rebuild; outputs are not bit-identical to 1.8.2; resident routed experts 9,300 vs 9,368 / 10,240. This round measured speed only; the 4 functional smoke checks and output-quality regression were not rerun. `SPLASH_PROFILE=m4air100` falls back to `1.0.0`; `m4air3/.2/.1` and official Homebrew 1.8.2 (`stock`) remain. Details: [Splash-fast M4 Air runtime](docs/en/splash-fast-m4-air.md). Version map: [VERSIONS](https://github.com/flying1574/splash-fast/blob/main/VERSIONS.md).
 
 **Plan B (uncensored GGUF)** was also prepared and measured: AtomicChat Uncensored v6 AD-IQ4_XS + Inco DFlash2. On 2026-12-22, official Splash 1.9.1 and splash-fast 1.0.0 were compared at 256K, 24G, nvfp4 (8K/32K/64K/128K, ABBA, 2 rounds each, 512 output): official 1.9.1 cold TTFT medians were **19.45 / 92.80 / 190.66 / 401.73 s** and cold decode **50.6 / 47.3 / 39.9 / 36.4 tok/s**; versus 1.0.0, 8K cold TTFT was ~11.8% lower and 128K 3.7% lower, while 32K/64K sat inside fanless thermal drift. After restart, both still did a full prefill for the 128K near-miss follow-up. This is an uncensored GGUF alternative whose quality and safety properties differ from Plan A's QAT 5.2-bit; **it does not change the Plan A default**. On 2026-12-23, Inco and RadixArk drafts were compared on Splash-fast 1.0.1 (ABBA, 4 passes, 8K/32K/64K): GPU time per token 18.17 vs 17.91 ms, within thermal drift, so they are judged equivalent and Inco stays the default. Since 2026-12-24 `start-B.sh` also defaults to Splash-fast 1.1.1 with the ANE fixed off (bit-identical to 1.0.1); `SPLASH_PROFILE=m4air101` falls back to 1.0.1. Details: [Plan B (alternatives section 17)](docs/en/alternatives.md).
+
+**Current Plan A (2026-12-27): Unsloth UD-Q4_K_M + Splash-fast 1.1.2.** The main model is the two GGUF shards of `unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_M`, with RadixArk DFlash2, nvfp4 KV, a 24G budget and the ANE off by default; the engine is Splash-fast `1.1.2-rc.1` (same engine code as the final `1.1.2`, mapped to upstream Splash 1.9.2). 8K/32K/64K used the default 128K context; 128K input used 256K context. Three cold/hot rounds per size, 512 output, `temperature=0`:
+
+| Input | Actual prompt tokens | Cold TTFT | Cold prefill | Cold decode | Cold acceptance | Hot TTFT | Hot decode | Hot acceptance |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8K | 8,325 | 18.15 s | 459 tok/s | 55.2 tok/s | 0.574 | 0.11 s | 57.4 tok/s | 0.598 |
+| 32K | 32,994 | 76.48 s | 431 tok/s | 48.7 tok/s | 0.473 | 0.23 s | 49.5 tok/s | 0.462 |
+| 64K | 65,912 | 159.70 s | 409 tok/s | 49.8 tok/s | 0.577 | 0.20 s | 55.4 tok/s | 0.573 |
+| 128K | 131,651 | 358.37 s | 375 tok/s | 44.7 tok/s | 0.533 | 0.28 s | 44.8 tok/s | 0.547 |
+
+Thermal state: 8K/32K stayed `nominal`, 64K crossed `nominal → fair`, and 128K was `fair` from the start; the historical 1.0.1 run was `fair` from 8K onward, so differences against 1.0.1 include thermal state. Matched-thermal ABBA against `1.1.1` (8K/32K, fresh cache per pass): symmetric mean cold TTFT 20.93 vs 21.66 s (8K), 91.95 vs 90.45 s (32K), prefill 400 vs 385 / 359 vs 365 tok/s — no stable difference: **upstream 1.9.2 gives no measurable single-request speed gain on this M4 with BF16 prefill**; its value here is upstream fixes/features while keeping the ANE ([Splash-fast section 3.11](docs/en/splash-fast-m4-air.md)). Memory: resident routed experts 9,460 / 10,240 (92%) at 128K context and 9,407 / 10,240 (91%) at 256K context, PLE 10,986 MiB on SSD, `system_pressure` normal, swap ~215 MiB. ANE quick check: 8K cold TTFT 17.68 → 16.42 (P1) → 14.51 s (P3); P3 pipelined all commands with 0 reruns, off by default. Quality regression was not rerun. Raw TSVs: `results/plan-a-fast112-unsloth-ud-q4-km-8-32-64k-3r.tsv`, `results/plan-a-fast112-unsloth-ud-q4-km-128k-input-256k-ctx-3r.tsv`, `results/plan-a-fast112-ane-8k-1r.tsv`, `results/plan-a-fast112-vs-111-abba.tsv`. Details: [Plan A](docs/en/plan-a-qat-splash.md).
 
 **Current Plan A (2026-12-23): Unsloth UD-Q4_K_M + Splash-fast 1.0.1.** The main model changed from QAT 5.2-bit MLX (removed) to the two-shard `unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_M`; the engine stays Splash-fast 1.0.1, with RadixArk DFlash2, nvfp4 KV and a 24G budget. 8K/32K/64K used the default 128K context; 128K input used 256K context (same 1.0.1 engine). Three cold/hot rounds per size, 512 output, `temperature=0`:
 
@@ -45,7 +56,7 @@ The first 128K input attempt at default 128K context was rejected with `400 cont
 
 ### Where to start
 - **Deploy the recommended setup:** [Plan A](docs/en/plan-a-qat-splash.md)
-- **Read why the daily engine is Splash-fast:** [Splash-fast 1.1.1 (the 1.0.1 engine + default-off ANE prefill; 1.0.1 fallback)](docs/en/splash-fast-m4-air.md)
+- **Read why the daily engine is Splash-fast:** [Splash-fast 1.1.2 (upstream 1.9.2 + default-off ANE prefill; 1.1.1 / 1.0.1 fallbacks)](docs/en/splash-fast-m4-air.md)
 - **See why it wins:** [At a glance](#at-a-glance) and [Why Plan A](#why-plan-a)
 - **Compare the dead ends:** [Alternatives](docs/en/alternatives.md)
 - **Read the Strata (Mac Metal) test:** [loads, but 8K stalls — No-Go](docs/en/alternatives.md)
@@ -63,7 +74,7 @@ The first 128K input attempt at default 128K context was rejected with `400 cont
 
 | Plan | Stack | 8K cold / hot decode | 16K cold / hot decode | Server memory | Verdict |
 |---|---|---|---:|---:|---|
-| **A (current, 2026-12-23)** | Unsloth UD-Q4_K_M (GGUF) + Splash-fast 1.0.1 (now 1.1.1, same outputs with the ANE off) + RadixArk DFlash2 | **55.8 / 54.2** | not tested (32K/64K/128K above) | 24G budget | ✅ current (no full quality regression yet) |
+| **A (current, 2026-12-27)** | Unsloth UD-Q4_K_M (GGUF) + Splash-fast 1.1.2 (upstream 1.9.2; ANE off by default) + RadixArk DFlash2 | **55.2 / 57.4** | not tested (32K/64K/128K above) | 24G budget | ✅ current (no full quality regression yet) |
 | A (historical QAT 5.2-bit, removed) | QAT 5.2-bit MLX + Splash 1.9.1 / splash-fast 1.0.1 + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | historical reference |
 | Legacy B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ slower, removed |
 | **B (uncensored)** | AtomicChat Uncensored v6 AD-IQ4_XS (GGUF) + official Splash 1.9.1 / splash-fast 1.0.0 + Inco DFlash2 | **50.6 / 56.0** (official 1.9.1) | — (not tested) | 22.7 GiB fixed runtime (24G budget) | ⚠️ 8K cold prefill gains; uncensored GGUF, alternative only, no quality/safety regression |
@@ -119,8 +130,8 @@ The reasons below apply to the historical QAT 5.2-bit baseline only; the current
 git clone https://github.com/YOUR_GITHUB_NAME/qwen4-35b-a3b-m4-32gb-bench.git
 cd qwen4-35b-a3b-m4-32gb-bench
 
-# Plan A default runtime: splash-fast 1.1.1 (the 1.0.1 engine + default-off ANE GDN prefill, mapped to upstream 1.9.1)
-VER=1.1.1
+# Plan A default runtime: splash-fast 1.1.2 (1.1.1 + upstream 1.9.2 + default-off ANE GDN prefill)
+VER=1.1.2
 DL=splash-$VER-arm64-macos26.tar.gz
 mkdir -p engines/splash-$VER
 curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/$VER/$DL"
@@ -142,8 +153,8 @@ SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 
 Then point any OpenAI-compatible client at `http://127.0.0.1:18800/v1` with model name `qwen4`.
 
-- Daily 128K: `./scripts/start-plan-a.sh`; default `SPLASH_PROFILE=m4air` (Splash-fast 1.1.1, ANE off), `1.0.1` fallback via `SPLASH_PROFILE=m4air101`, `1.0.0` via `m4air100`, official Homebrew 1.8.2 via `SPLASH_PROFILE=stock`. 1.0.x / 1.1.x use persistent cache format v3, so an old v2 cache needs one rebuild; moving from 1.0.1 to 1.1.1 needs none.
-- ANE prefill: `ANE=p3 ./scripts/start-plan-a.sh` (8K/32K cold TTFT about −12% / −20%, resident KV down to about 114,688 tokens; active only when `/status` shows `ane_gdn.state: on`). See [ANE prefill port design](docs/en/ane-prefill-design.md).
+- Daily 128K: `./scripts/start-plan-a.sh`; default `SPLASH_PROFILE=m4air` (Splash-fast 1.1.2, ANE off), `1.1.1` fallback via `SPLASH_PROFILE=m4air111`, `1.0.1` via `m4air101`, `1.0.0` via `m4air100`, official Homebrew 1.8.2 via `SPLASH_PROFILE=stock`. 1.0.x / 1.1.x use persistent cache format v3, so an old v2 cache needs one rebuild; upstream 1.9.2 (`1.1.2`) empties every persistent cache once, so 1.1.1's cache is not reused either.
+- ANE prefill: `ANE=p3 ./scripts/start-plan-a.sh` (on 1.1.1, 8K/32K cold TTFT about −12% / −20%; on 1.1.2-rc.1, 8K 17.68 → 14.51 s; resident KV down to about 114,688 tokens; active only when `/status` shows `ane_gdn.state: on`). See [ANE prefill port design](docs/en/ane-prefill-design.md).
 - Large-context mode: `./scripts/start-plan-a.sh 256K`; 256K cold prefill is ~16 minutes, so prefix caching matters.
 - Optional LoRA: `SPLASH_LORA=omp ./scripts/start-plan-a.sh` (off by default; adapters go in `models/lora/`, and LoRA runs use a separate cache `cache/splash-lora-*`; see [alternatives §9.1](docs/en/alternatives.md)).
 - Stop: `./scripts/start-plan-a.sh stop`.

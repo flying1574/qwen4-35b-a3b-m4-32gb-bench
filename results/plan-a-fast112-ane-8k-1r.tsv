@@ -1,0 +1,7 @@
+ane	size_k	round	kind	prompt_tokens	cached_tokens	completion	ttft_s	prefill_tps	decode_tps	total_s	drafted	accepted	accept_rate	pressure	swap
+off	8	1	cold	8325	0	512	17.68	471	50.7	27.76	687	349	0.508	18%	214.94M
+off	8	1	hot	8325	8320	512	0.11	77083	60.7	8.53	652	377	0.578	17%	214.94M
+p1	8	1	cold	8325	0	512	16.42	507	47.4	27.19	742	337	0.454	18%	214.94M
+p1	8	1	hot	8325	8320	512	0.10	80048	59.0	8.76	714	378	0.529	17%	214.94M
+p3	8	1	cold	8325	0	512	14.51	574	52.0	24.33	696	351	0.504	16%	214.94M
+p3	8	1	hot	8325	8320	512	0.10	84091	57.1	9.04	677	367	0.542	15%	214.94M

@@ -1,9 +1,10 @@
 #!/bin/bash
 # Plan A launcher: Unsloth Qwen4-35B-A3B UD-Q4_K_M (GGUF) + Splash-fast + RadixArk DFlash2.
-# Default engine: splash-fast 1.1.1 (independent version mapped to upstream Splash 1.9.1: the 1.0.1 engine plus the
-# default-off ANE GDN prefill). With ANE unset it behaves like 1.0.1.
-# Set SPLASH_PROFILE=m4air101 for 1.0.1, m4air100 for 1.0.0, m4air3/m4air2/m4air1 for legacy builds, or SPLASH_PROFILE=stock for official Homebrew 1.8.2.
+# Default engine: splash-fast 1.1.2 (independent version mapped to upstream Splash 1.9.2: the 1.1.1 engine plus the
+# default-off ANE GDN prefill). With ANE unset it behaves like 1.1.1 (upstream 1.9.2 cache/prefill changes included).
+# Set SPLASH_PROFILE=m4air111 for 1.1.1, m4air101 for 1.0.1, m4air100 for 1.0.0, m4air3/m4air2/m4air1 for legacy builds, or SPLASH_PROFILE=stock for official Homebrew 1.8.2.
 # 1.0.x / 1.1.x use persistent cache format v3; the old 23-25G v2 cache is not reused and the first long session rebuilds it.
+# Upstream 1.9.2 starts every persistent cache empty once, so 1.1.1 -> 1.1.2 also rebuilds the first long session.
 #
 # Usage:
 #   ./scripts/start-plan-a.sh              # 128K daily context
@@ -15,8 +16,8 @@
 #   SPLASH_API_KEY=...   require Bearer auth on /v1/*
 #   BIND=0.0.0.0 PORT=18800 MEM=24G
 #   MODEL_DIR=... DRAFT_DIR=... MODEL_ID=local/qwen4-unsloth-ud-q4-km SERVED=qwen4
-#   SPLASH_PROFILE=m4air|m4air101|m4air100|m4air3|m4air2|m4air1|stock   engine profile (default m4air -> 1.1.1; m4air101 -> 1.0.1; m4air100 -> 1.0.0)
-#   ANE=off|p1|p3                Neural Engine GDN prefill (1.1.1 only), default off. p1 = serial (8K cold TTFT about -10%),
+#   SPLASH_PROFILE=m4air|m4air111|m4air101|m4air100|m4air3|m4air2|m4air1|stock   engine profile (default m4air -> 1.1.2; m4air111 -> 1.1.1; m4air101 -> 1.0.1; m4air100 -> 1.0.0)
+#   ANE=off|p1|p3                Neural Engine GDN prefill (1.1.1 and later), default off. p1 = serial (8K cold TTFT about -10%),
 #                                p3 = pipelined across chunks (8K about -12%, 32K about -20%). Cost: resident KV about
 #                                159,744 -> 114,688 tokens; outputs are not bit-identical to off (fp16 on the ANE)
 #   SPLASH_ROOT=...              extracted splash-fast runtime directory
@@ -66,14 +67,15 @@ VERIFY_ROWS=${VERIFY_ROWS:-}
 
 SPLASH_PROFILE=${SPLASH_PROFILE:-m4air}
 case "$SPLASH_PROFILE" in
-  m4air|m4air111|1.1.1) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.1.1" ;;
+  m4air|m4air112|1.1.2) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.1.2" ;;
+  m4air111|1.1.1) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.1.1" ;;
   m4air101|1.0.1) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.0.1" ;;
   m4air100|m4air4|1.0.0) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.0.0" ;;
   m4air3) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.8.2-m4air.3" ;;
   m4air2) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.8.2-m4air.2" ;;
   m4air1|pr1233) DEFAULT_SPLASH_ROOT="$ROOT/engines/splash-1.8.2-m4air.1" ;;
   stock) DEFAULT_SPLASH_ROOT="" ;;
-  *) echo "SPLASH_PROFILE must be m4air, m4air101, m4air100, m4air3, m4air2, m4air1 or stock, got: $SPLASH_PROFILE"; exit 2 ;;
+  *) echo "SPLASH_PROFILE must be m4air, m4air111, m4air101, m4air100, m4air3, m4air2, m4air1 or stock, got: $SPLASH_PROFILE"; exit 2 ;;
 esac
 SPLASH_ROOT=${SPLASH_ROOT:-$DEFAULT_SPLASH_ROOT}
 # The engine reads only SPLASH_ANE_GDN / SPLASH_ANE_GDN_PIPELINE. Clear any leaked values first so ANE=off is off;
@@ -103,8 +105,8 @@ Usage:
   ./scripts/start-plan-a.sh stop                 stop the server
   ./scripts/start-plan-a.sh --print-config       print parsed config
 Environment: BIND PORT MEM MODEL_ID SERVED MODEL_DIR DRAFT_DIR CACHE_DIR KV
-             SPLASH_PROFILE=m4air|m4air101|m4air100|m4air3|m4air2|m4air1|stock  SPLASH_ROOT  SPLASH_BIN
-             ANE=off|p1|p3 (Neural Engine GDN prefill, 1.1.1 only, default off)
+             SPLASH_PROFILE=m4air|m4air111|m4air101|m4air100|m4air3|m4air2|m4air1|stock  SPLASH_ROOT  SPLASH_BIN
+             ANE=off|p1|p3 (Neural Engine GDN prefill, 1.1.1 and later, default off)
              SPLASH_API_KEY (optional Bearer auth)
               SPLASH_LORA=omp|pi|/path (optional LoRA, off by default)
               EXPERT_FILE_CACHE=on|off  VERIFY_ROWS=auto|all (optional, not passed by default)

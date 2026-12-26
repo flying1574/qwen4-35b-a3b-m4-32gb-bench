@@ -1,6 +1,8 @@
-# 方案 A：Splash-fast 1.1.1 + RadixArk DFlash2（当前模型 Unsloth UD-Q4_K_M）
+# 方案 A：Splash-fast 1.1.2 + RadixArk DFlash2（当前模型 Unsloth UD-Q4_K_M）
 
 > English: [Plan A deployment & results](../en/plan-a-qat-splash.md)
+>
+> 2026-12-27 更新：引擎升级为 **Splash-fast 1.1.2**（独立版本号，对应上游 Splash 1.9.2，保留默认关闭的 ANE GDN Prefill）。第 4 节先列 2026-12-27 的 1.1.2 三轮复测，再保留 1.0.1 与新模型的历史实测。
 >
 > 2026-12-23 更新：当前方案 A 主模型已从 QAT 5.2-bit MLX（模型已删除）切换为 **Unsloth `Qwen4-35B-A3B-GGUF` 的 `UD-Q4_K_M` 两个分片**。第 1–3 节是当前配置，第 4 节先列 2026-12-23 新模型实测，再保留历史 QAT 5.2-bit 测试用于对照；两个模型的数字不能直接横向比较。
 
@@ -10,7 +12,7 @@
 
 | 部分 | 选择 | 链接 |
 |---|---|---|
-| 引擎 | Splash-fast 1.1.1（独立版本号，对应上游 Splash 1.9.1；1.0.1 的引擎 + 默认关闭的 ANE GDN Prefill；[Splash-fast 运行时](splash-fast-m4-air.md)） | <https://github.com/flying1574/splash-fast/releases/tag/1.1.1> |
+| 引擎 | Splash-fast 1.1.2（独立版本号，对应上游 Splash 1.9.2；1.1.1 的引擎 + 上游 1.9.2 + 默认关闭的 ANE GDN Prefill；[Splash-fast 运行时](splash-fast-m4-air.md)） | <https://github.com/flying1574/splash-fast/releases/tag/1.1.2> |
 | 主模型 | `unsloth/Qwen4-35B-A3B-GGUF` · `UD-Q4_K_M`（2 个分片，约 35.18 GB） | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> · ModelScope：<https://www.modelscope.cn/models/unsloth/Qwen4-35B-A3B-GGUF/tree/master/UD-Q4_K_M> |
 | 草稿 | `RadixArk/Qwen4-35B-A3B-Dflash2`（753 MiB） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4`（训练时的 4-bit KV） | — |
@@ -22,9 +24,10 @@
 ## 2. 安装与下载
 
 ```bash
-# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.1.1 到 engines/splash-1.1.1/
+# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.1.2 到 engines/splash-1.1.2/
 # 1.0.x / 1.1.x 使用持久缓存格式 v3；旧的 23-25G v2 缓存不会复用，首次长会话需重建。
-# 回退 1.0.1：SPLASH_PROFILE=m4air101 ./scripts/start-plan-a.sh（回退 1.0.0 用 m4air100）
+# 上游 1.9.2（1.1.2）会先清空一次持久缓存，1.1.1 的缓存也不复用。
+# 回退 1.1.1：SPLASH_PROFILE=m4air111 ./scripts/start-plan-a.sh（回退 1.0.1 用 m4air101，1.0.0 用 m4air100）
 # 仅回退官方 Homebrew 1.8.2 时需要：
 # brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
@@ -45,7 +48,7 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
 SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 ```
 
-启动脚本默认 `SPLASH_PROFILE=m4air`（splash-fast 1.1.1，ANE 关闭，输出与 1.0.1 逐位相同）；回退 `1.0.1` 用 `SPLASH_PROFILE=m4air101`，`1.0.0` 用 `m4air100`，回退官方 Homebrew 1.8.2 用 `SPLASH_PROFILE=stock`。打开 ANE Prefill 用 `ANE=p3`（8K/32K 冷 TTFT 约 −12% / −20%，常驻 KV 降到约 114,688 tokens，见 [ANE Prefill 移植设计](ane-prefill-design.md)）。可选运行时 LoRA 用 `SPLASH_LORA=omp`（默认关闭，使用独立缓存目录，见 [其他方案 9.1 节](alternatives.md)）。注意 `1.0.1` 升级到持久缓存格式 v3，旧的 `cache/splash` 中 v2 缓存不再复用，首次长会话需重建。
+启动脚本默认 `SPLASH_PROFILE=m4air`（splash-fast 1.1.2，ANE 关闭；合并上游 1.9.2，默认 `--activations auto` 在本机 M4 仍走 BF16 Prefill）；回退 `1.1.1` 用 `SPLASH_PROFILE=m4air111`，`1.0.1` 用 `m4air101`，`1.0.0` 用 `m4air100`，官方 Homebrew 1.8.2 用 `SPLASH_PROFILE=stock`。打开 ANE Prefill 用 `ANE=p3`（1.1.1 上 8K/32K 冷 TTFT 约 −12% / −20%；1.1.2-rc.1 上 8K 冷 TTFT 17.68 → 14.51 s，常驻 KV 降到约 114,688 tokens，见 [ANE Prefill 移植设计](ane-prefill-design.md) 与 [Splash-fast 实测](splash-fast-m4-air.md)）。可选运行时 LoRA 用 `SPLASH_LORA=omp`（默认关闭，使用独立缓存目录，见 [其他方案 9.1 节](alternatives.md)）。注意 `1.0.1` 升级到持久缓存格式 v3，旧的 `cache/splash` 中 v2 缓存不再复用；上游 1.9.2（`1.1.2`）还会先清空一次持久缓存，首次长会话需重建。
 
 等价的核心命令：
 
@@ -71,9 +74,26 @@ splash serve \
 - `--language-only`：把内存让给专家；本机只做文本。
 - 其余参数（`--expert-file-cache`、`--verify-rows`、`--ple-memory`、`--ple-file-cache`、`--state-format`、`--max-concurrent-requests`）不传，用引擎默认值；本机实测都没有稳定收益（见第 6 节）。启动脚本提供同名可选环境变量，只用于 A/B 或排查。
 
-注意：用 `bench-daily.sh` 构造 128K 输入时，实际 prompt 约 131,651 tokens，超过 128K 上下文的输入上限 131,071 tokens；测试 128K 输入需要用 `./scripts/start-plan-a.sh 256K` 启动（仍是同一个 Splash-fast 1.0.1 引擎）。
+注意：用 `bench-daily.sh` 构造 128K 输入时，实际 prompt 约 131,651 tokens，超过 128K 上下文的输入上限 131,071 tokens；测试 128K 输入需要用 `./scripts/start-plan-a.sh 256K` 启动（仍是同一个 Splash-fast 1.1.2 引擎）。
 
 ## 4. 结果（512 输出，temperature 0）
+
+### 当前模型：Unsloth UD-Q4_K_M + Splash-fast 1.1.2（2026-12-27，3 轮）
+
+配置：Splash-fast `1.1.2-rc.1`（与正式 `1.1.2` 引擎代码相同）、`unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_M`、RadixArk DFlash2、`--max-memory 24G`、`--kv-format nvfp4`、`--cached-states exact`、`--language-only --offline`、512 输出、`temperature=0`。8K/32K/64K 使用默认 128K 上下文；128K 输入（131,651 tokens）使用 256K 上下文。每档 3 轮冷请求（唯一 nonce）和紧接着的热请求；TTFT、Decode、接受率取中位数，Prefill 取 3 轮平均。
+
+| 输入 | 实际 prompt tokens | 冷 TTFT | 冷 Prefill | 冷 Decode | 冷接受率 | 热 TTFT | 热 Decode | 热接受率 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8K | 8,325 | 18.15 s | 459 tok/s | 55.2 tok/s | 0.574 | 0.11 s | 57.4 tok/s | 0.598 |
+| 32K | 32,994 | 76.48 s | 431 tok/s | 48.7 tok/s | 0.473 | 0.23 s | 49.5 tok/s | 0.462 |
+| 64K | 65,912 | 159.70 s | 409 tok/s | 49.8 tok/s | 0.577 | 0.20 s | 55.4 tok/s | 0.573 |
+| 128K | 131,651 | 358.37 s | 375 tok/s | 44.7 tok/s | 0.533 | 0.28 s | 44.8 tok/s | 0.547 |
+
+三轮波动范围（冷）：8K TTFT 17.81–18.45 s / Decode 49.1–66.2 tok/s / 接受率 0.425–0.618；32K 75.73–77.29 s / 47.8–56.2 / 0.442–0.581；64K 158.39–166.08 s / 49.8–53.2 / 0.511–0.600；128K 332.78–362.82 s / 43.2–48.0 / 0.482–0.613。
+
+测试过程：8K/32K/64K 在 128K 上下文下各 3 轮；把 128K 输入并入同一轮时三轮均被默认 128K 上下文拒绝（`prompt exceeds the context window: 131651 tokens > 131071 maximum input tokens`），无效行已从 `plan-a-fast112-unsloth-ud-q4-km-8-32-64k-3r.tsv` 剔除，随后用 `256K` 上下文单独重跑 128K 三轮。热状态：8K/32K 全程 `nominal`，64K 中段 `nominal → fair`，128K 从开始即 `fair`；历史 1.0.1 数据从 8K 起就是 `fair`。因此本表相对 1.0.1 的差值包含热状态差异，不能直接当作版本收益。与 `1.1.1` 的同热态 ABBA（8K/32K，顺序 `1.1.1 → 1.1.2-rc.1 → rc.1 → 1.1.1`，每遍清缓存）：8K 冷 TTFT 19.53 / 22.32 s vs 21.76 / 21.55 s（对称均值 20.93 vs 21.66 s），32K 90.34 / 93.55 s vs 91.23 / 89.67 s（91.95 vs 90.45 s），Prefill 400 vs 385 / 359 vs 365 tok/s，均在无风扇热漂移与接受率波动内，**没有稳定版本差异**（详见 [Splash-fast 第 3.11 节](splash-fast-m4-air.md)）；即上游 1.9.2 在本机 BF16 Prefill 下没有可测的单请求提速。启动日志：128K 上下文常驻路由专家 **9,460 / 10,240**（92%）、256K 上下文 **9,407 / 10,240**（91%），PLE 10,986 MiB 走 SSD；请求压力约 14–18%，swap 约 215 MiB，`system_pressure` normal。`--activations auto` 启动日志仍为 `bf16 throughout for this model on this GPU`。ANE 快速验证（`1.1.2-rc.1`，每模式一次 8K 冷请求）：off 17.68 s → P1 16.42 s → P3 14.51 s；P3 `/status` `ane_gdn` 为 `state: on`、`pipelined: true`、全部命令走流水线、0 次重算；默认仍关闭。质量/Coding 回归本轮未运行。
+
+原始数据：`results/plan-a-fast112-unsloth-ud-q4-km-8-32-64k-3r.tsv`、`results/plan-a-fast112-unsloth-ud-q4-km-128k-input-256k-ctx-3r.tsv`、`results/plan-a-fast112-ane-8k-1r.tsv`、`results/plan-a-fast112-vs-111-abba.tsv`。
 
 ### 当前模型：Unsloth UD-Q4_K_M + Splash-fast 1.0.1（2026-12-23，3 轮）
 
