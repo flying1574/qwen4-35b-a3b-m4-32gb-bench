@@ -1,0 +1,7 @@
+run	config	completion_tokens	reasoning_tokens	wall_s	decode_tps	accept_rate	output_chars	finish	output_sha256_prefix
+off1	0	798	105	12.71	91.50	0.7702	2980	stop	f886a3c03029
+off2	0	798	105	12.72	91.48	0.7702	2980	stop	f886a3c03029
+off3	0	798	105	12.76	91.12	0.7787	2980	stop	f886a3c03029
+on1	2	849	156	12.02	104.95	0.8450	2980	stop	f886a3c03029
+on2	2	755	62	10.58	113.68	0.8801	2980	stop	f886a3c03029
+on3	2	849	156	12.16	104.78	0.8450	2980	stop	f886a3c03029

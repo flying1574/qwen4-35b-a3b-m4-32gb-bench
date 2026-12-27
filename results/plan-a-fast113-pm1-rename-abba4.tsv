@@ -1,0 +1,5 @@
+run	config	decode_tps	drafted	draft_accepted	accept_rate	wall_s	final_chars	final_output_identical
+off1	0	96.91	1045	836	0.8000	14.11	3293	yes
+off2	0	94.81	1129	874	0.7741	14.70	3293	yes
+on1	2	110.56	909	846	0.9307	12.85	3293	yes
+on2	2	120.85	1003	918	0.9153	12.61	3293	yes

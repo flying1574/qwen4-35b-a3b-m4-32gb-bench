@@ -7,13 +7,14 @@
 **Splash-fast** is an independently versioned runtime (not an official upstream build):
 
 - Repository: <https://github.com/flying1574/splash-fast>
-- Long-lived branches: `main` / `m4-air-qwen4` (`m4-air-qwen4-1.9.2` is the 1.9.2 / 1.1.2 branch; `m4-air-qwen4-1.9.1` keeps the 1.9.1 candidate build)
-- Current release: `1.1.2` (independent version mapped to upstream Splash 1.9.2; engine = `1.1.1` + upstream 1.9.2; keeps the default-off ANE GDN prefill; `1.1.1` / `1.0.1` remain as fallbacks)
-- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.1.2>
-- Archive: `splash-1.1.2-arm64-macos26.tar.gz`
-- SHA-256: `17215736c65d27a3e1d53ff831e52145b0745a44287cd89728640ffaa496a06c`
-- Commit: `5046e746c664ef0f4cae9133ae08be2e7f052ed1`
-- Previous release `1.1.1`: SHA-256 `e468d7cd0779426be9ce3e4a0d023b17a8ea7e0dba5b240b3c9774fa59429be6`, commit `99bfc29285bac68624ab14d31dc36ece25be942b`
+- Long-lived branches: `main` / `m4-air-qwen4` (`m4-air-qwen4-1.9.2` keeps the 1.9.2 / 1.1.2 build; `1.1.3` builds on `main` from 1.1.2 plus PM1; `m4-air-qwen4-1.9.1` keeps the 1.9.1 candidate build)
+- Current release: `1.1.3` (based on `1.1.2` / upstream Splash 1.9.2, adding PM1 copy drafting from Sparrow; keeps the default-off ANE GDN prefill; `1.1.2` / `1.1.1` / `1.0.1` remain as fallbacks)
+- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.1.3>
+- Archive: `splash-1.1.3-arm64-macos26.tar.gz`
+- SHA-256: `316fafa132795b3c2fdcc152a201ecbf7c4a6ebb57cd795a2d5104abad83c2ec`
+- Commit: `36199691469023460a37e29ff62ce2baaab288e9`
+- Previous release `1.1.2`: SHA-256 `17215736c65d27a3e1d53ff831e52145b0745a44287cd89728640ffaa496a06c`, commit `5046e746c664ef0f4cae9133ae08be2e7f052ed1`
+- `1.1.1`: SHA-256 `e468d7cd0779426be9ce3e4a0d023b17a8ea7e0dba5b240b3c9774fa59429be6`, commit `99bfc29285bac68624ab14d31dc36ece25be942b`
 - Older release `1.0.1`: SHA-256 `5887d23d7d061583cb567b552cd66d9d8e90ab449ddf8b6646b34016981ee3de`, commit `c4bfd343885eae8706440aeaa1c071005ab63e1d`
 - Version map: <https://github.com/flying1574/splash-fast/blob/main/VERSIONS.md>
 
@@ -371,6 +372,24 @@ Verdict: upstream 1.9.2 gives **no measurable single-request speed gain** on thi
 
 Verdict: Splash-fast 1.1.2 and official Splash 1.9.2 are **equivalent** on this machine's single-request path; cold TTFT/prefill differ by ≤ 2.2%, with official slightly ahead but inside the fanless noise band, and decode differences track DFlash2 acceptance variation. The default-off ANE patches introduce no measurable regression, and upstream 1.9.2 itself adds no single-request speedup. Thermal state was not separately recorded for this run; raw data: `results/plan-a-fast112-vs-official192-abba.tsv`.
 
+### 3.12 `1.1.3`: PM1 copy drafting merged from Sparrow (2026-12-27)
+
+`1.1.3` builds on `1.1.2` (upstream Splash 1.9.2) and ports **PM1 Change-Tracking Copy-Drafting** from [Sparrow](https://github.com/YanTianlong-01/sparrow) (Apache-2.0, commit `cd3529e4`): `LookupIndex` gains a CopyTrack that bridges local edits across a 64-token window and learns repeated substitution rules (`old → new`); `SPLASH_COPY_TRACK=0/1/2`, default 2. **Only PM1 is adopted**: H1 Thin-KV, B3 Prefill↔Decode memory borrowing, Cache-Aware MoE Routing (`SPLASH_CACHE_DELTA`), H2 Persistent Cold Sessions and PM3 Top-K are not included; H2's equivalent is upstream's existing `--persistent-cache`. Attribution is in splash-fast's "References and credits" and `THIRD_PARTY_NOTICES`.
+
+**Same-machine ABBA: pure rename coding task (2980 chars, 6 runs with fresh server/cache, 128K, 24G, nvfp4, RadixArk DFlash2, ANE off, `temperature=0`, `max_tokens=1800`)**
+
+| Configuration | Decode tok/s (3 runs) | Mean | Mean acceptance | Output tokens (3 runs) | Final output |
+|---|---:|---:|---:|---:|---|
+| `SPLASH_COPY_TRACK=0` | 91.50 / 91.48 / 91.12 | 91.37 | 77.3% | 798 / 798 / 798 (reasoning 105) | 2980 chars, 6/6 identical |
+| `SPLASH_COPY_TRACK=2` | 104.95 / 113.68 / 104.78 | 107.80 | 85.7% | 849 / 755 / 849 (reasoning 156 / 62 / 156) | same |
+
+- Mean decode **+18.0%**, median **+14.7%**; the slowest ON run (104.78) still beat the fastest OFF run (91.50) by **+14.5%**; all 6 `finish=stop`, identical output hash (`f886a3c03029…`), `legacyAccountId=0`, `accountId=38`; cold TTFT 3.94–4.07 s.
+- Earlier 4-run same-family task (3293 chars): `track=0` 96.91 / 94.81 → `track=2` 110.56 / 120.85 tok/s, mean 95.86 → 115.71 (**+20.7%**), acceptance 78.7% → 92.3%, final output 4/4 identical.
+- Generic 8K single-round control: OFF cold TTFT 19.15 s / prefill 435 tok/s / cold decode 56.6 tok/s / acceptance 0.622 / hot decode 60.5; ON 20.16 s / 413 / 56.9 / 0.595 / 61.5; decode +0.5% / +1.7%, no regression; the ~1 s TTFT gap is single-round thermal noise (prefill code unchanged).
+- Under `--verify-rows all`, the same configuration repeats identically; OFF/ON final code content matched (3293 chars), while hidden reasoning wording differed at one near-tie (834 vs 874 chars). Under `--verify-rows auto`, hidden reasoning length varies while final output matched.
+- Limit: gains are concentrated in high-copy coding edits; another bugfix coding prompt had large reasoning-token variance and only +3.9% decode, inside noise, so this is not a universal gain. No full long-context 8K–128K three-round rerun; the `1.1.2` baseline table still applies.
+- Raw data: `results/plan-a-fast113-pm1-rename-6r.tsv`, `results/plan-a-fast113-pm1-rename-abba4.tsv`, `results/plan-a-fast113-pm1-8k-control.tsv`, `results/plan-a-fast113-pm1-exactness.tsv`.
+
 ## 4. Prefix-cache practice
 
 Splash already has `--persistent-cache` and `--cached-states exact`; no code change is needed. With a ~35.8K prompt, a fixed prefix and different suffixes, using an isolated cache:
@@ -408,7 +427,7 @@ Raw data: `results/plan-a-activations-auto.tsv`
 In the local `localai` directory:
 
 ```bash
-# Default: 1.1.2 with the ANE off (1.1.1 + upstream 1.9.2; 1.9.2 empties the persistent cache once)
+# Default: 1.1.3 with the ANE off (1.1.2 / upstream 1.9.2 + PM1 copy drafting; SPLASH_COPY_TRACK defaults to 2)
 ./scripts/start-A.sh
 
 # Turn on the ANE GDN prefill (available since 1.1.1): p3 = pipelined across chunks (8K cold TTFT about −12%, 32K about −20%), p1 = serial
@@ -416,7 +435,8 @@ In the local `localai` directory:
 ANE=p3 ./scripts/start-A.sh
 ANE=p1 ./scripts/start-A.sh
 
-# Fallback to 1.1.1, 1.0.1, 1.0.0 (old 1.8.2 base) and earlier 1.8.2-m4air.3/.2/.1
+# Fallback to 1.1.2, 1.1.1, 1.0.1, 1.0.0 (old 1.8.2 base) and earlier 1.8.2-m4air.3/.2/.1
+SPLASH_PROFILE=m4air112 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air111 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air101 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air100 ./scripts/start-A.sh
@@ -436,10 +456,10 @@ VERIFY_ROWS=all ./scripts/start-A.sh
 
 `EXPERT_FILE_CACHE`, `VERIFY_ROWS`, `PLE_MEMORY`, `PLE_FILE_CACHE`, `STATE_FORMAT` and `MAX_CONC` are optional environment variables; when unset the launcher passes no flag and the engine default applies. None gave a stable gain on this machine (section 3.7 and Plan A section 6), so leave them unset for daily use.
 
-The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air111`, `m4air101`, `m4air100`, `m4air3`, `m4air2`, `m4air1`, `stock`) and `ANE=off|p1|p3`. Download and extract the release into `engines/splash-1.1.2/` first:
+The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air113`, `m4air112`, `m4air111`, `m4air101`, `m4air100`, `m4air3`, `m4air2`, `m4air1`, `stock`) and `ANE=off|p1|p3`. Download and extract the release into `engines/splash-1.1.3/` first:
 
 ```bash
-VER=1.1.2
+VER=1.1.3
 DL=splash-$VER-arm64-macos26.tar.gz
 mkdir -p engines/splash-$VER
 curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/$VER/$DL"
@@ -459,7 +479,7 @@ Keep Splash-fast only while:
 
 The Plan A verification on 2026-12-22 (section 3.6) is complete: the 1.9.1 candidate was about −8.9% / −7.2% cold TTFT at 64K/128K versus `1.0.0`, but had no independent gain over official 1.9.1; after removing PR #1308 it was promoted as **`1.0.1`**. Rules going forward:
 
-1. `1.1.2` is the Plan A daily default (`SPLASH_PROFILE=m4air`, ANE off); `1.1.1` remains as `m4air111` fallback, `1.0.1` as `m4air101` and `1.0.0` as `m4air100`; legacy `1.8.2-m4air.3/.2/.1` and official 1.8.2 remain available.
+1. `1.1.3` is the Plan A daily default (`SPLASH_PROFILE=m4air`, ANE off, PM1 copy drafting on by default); `1.1.2` remains as `m4air112` fallback, `1.1.1` as `m4air111`, `1.0.1` as `m4air101` and `1.0.0` as `m4air100`; legacy `1.8.2-m4air.3/.2/.1` and official 1.8.2 remain available.
 2. The ANE becomes the default only after about a week of daily use with `ANE=p3` without a bracket-only answer or an ANE rerun; then `start-A.sh`'s default changes and is recorded here.
 3. Any future upstream version (later 1.9.x) must pass same-thermal ABBA on this machine (32K/64K/128K, recording cache rebuild, experts, decode, acceptance and memory pressure); promote only if cold TTFT is stably 3–5% faster with no regression.
 4. This round measured speed only; before relying on it daily, run the tool-call / IAM JSON / Go-fix / real coding regression and verify the first persistent-cache v3 rebuild.

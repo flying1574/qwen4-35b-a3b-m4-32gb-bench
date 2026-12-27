@@ -1,0 +1,4 @@
+check	verify_rows	content_identical	reasoning_identical	final_chars	off_reasoning_chars	on_reasoning_chars	note
+off-repeat	all	yes	yes	3293	834	-	two requests with unique cache_salt
+on-repeat	all	yes	yes	3293	-	874	two requests with unique cache_salt
+off-vs-on	all	yes	no	3293	834	874	only hidden reasoning near-tie wording differed; final code identical

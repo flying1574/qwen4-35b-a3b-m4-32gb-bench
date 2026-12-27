@@ -464,11 +464,12 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 重启后的 128K 近失追问：同一 131,659-token prompt 只改最后一句问题，重启服务后发送。官方 1.9.1 启动恢复 `6 restore points / 7464 KV blocks / 2948 MiB`，但请求仍报 `KV matched 131,616 tokens past the last state`、`cached_tokens=0`，做完整 Prefill（TTFT 430.52 s / Decode 30.1）；1.0.0 启动恢复 `0 restore points / 0 KV blocks`、`nothing matched`，也做完整 Prefill（427.88 s / 39.5）。两者在该场景都没有可用的状态边界，不能把近失追问当作已提速；真正的多轮消息边界前缀复用尚未测试。原始行：`results/plan-b-atomicchat-v6-191-abba.tsv`、`results/plan-b-atomicchat-v6-191-restart-128k.tsv`。
 - 结论：官方 1.9.1 是方案 B 上可见的 Prefill 更新，尤其 8K（约 −12% 冷 TTFT），但还不足以单独判定替换方案 A；它支持在 1.9.1 基础上做下一轮方案 A 候选验证。方案 B 的无审查 GGUF 权重与方案 A 的 QAT 5.2-bit 质量/安全属性不同，保留为独立备选与接入测试对象，不改默认运行时。
 
-### 17.0 当前默认运行时：Splash-fast 1.1.2（ANE 关闭，2026-12-27）
+### 17.0 当前默认运行时：Splash-fast 1.1.3（1.1.2 实测保留；ANE 关闭，2026-12-27）
 
-- `start-B.sh` 默认引擎从 1.1.1 改为 1.1.2，与方案 A 一致；`SPLASH_PROFILE=m4air111` 回退 1.1.1，`SPLASH_PROFILE=m4air101` 回退 1.0.1。
+- `start-B.sh` 默认引擎从 1.1.2 改为 1.1.3，与方案 A 一致；`SPLASH_PROFILE=m4air112` 回退 1.1.2，`m4air111` 回退 1.1.1，`m4air101` 回退 1.0.1。
 - 方案 B 不提供 `ANE` 开关：ANE GDN Prefill 只在方案 A 的模型上验证过。脚本启动前会 `unset SPLASH_ANE_GDN SPLASH_ANE_GDN_PIPELINE`，环境里残留这两个变量也不会打开 ANE。
 - 1.1.2 = 1.1.1 + 上游 Splash 1.9.2。方案 A 的同热态 ABBA（[Splash-fast 说明](splash-fast-m4-air.md) 3.11 节）显示 1.1.2 与 1.1.1、官方 1.9.2 单请求速度等价；1.1.1 在 ANE 关闭时又与 1.0.1 逐位一致（3.9 节），所以下面 17.1 节在 1.0.1 上测的草稿对照结论不变。
+- 1.1.3 = 1.1.2 + 来自 Sparrow 的 PM1 Copy Drafting（`SPLASH_COPY_TRACK` 默认 2）。方案 A 的高复制编码任务验证 Decode +18.0%、输出 6/6 一致（[Splash-fast 说明](splash-fast-m4-air.md) 3.12 节）；方案 B 未另行复测 PM1，默认跟随同一引擎。
 - 本机实测（2026-12-27，1.1.2，8K/32K 各 1 轮冷/热，512 输出、`temperature=0`、128K、24G、nvfp4、Inco DFlash2、临时缓存）：冷 TTFT **18.38 / 78.50 s**，冷 Decode **69.9 / 62.0 tok/s**，冷接受率 **0.511 / 0.467**；热 TTFT 0.10 / 0.21 s，热 Decode 47.9 / 54.5 tok/s；`/status` `schema_version=9`、`ane_gdn.state=off`，短问答正常。单轮实测，未记录 thermal；默认缓存 `cache/splash-plan-b` 未覆盖，1.9.2 首次启动会清空一次持久缓存。原始数据：`results/plan-b-fast112-8-32k-1r.tsv`。
 - 早前 1.1.1 烟测：带着两个 ANE 变量启动 `start-B.sh`，`/status` 的 `ane_gdn.state=off`、命令数 0，引擎进程环境里没有 `SPLASH_ANE_*`；一次中文问答正常输出。
 

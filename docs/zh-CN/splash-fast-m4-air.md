@@ -7,13 +7,14 @@
 **Splash-fast** 是独立版本化维护的运行时（不是上游官方构建）：
 
 - 仓库：<https://github.com/flying1574/splash-fast>
-- 长期分支：`main` / `m4-air-qwen4`（`m4-air-qwen4-1.9.2` 为 1.9.2 / 1.1.2 构建分支；`m4-air-qwen4-1.9.1` 保留 1.9.1 候选构建）
-- 当前发布：`1.1.2`（独立版本号，对应上游 Splash 1.9.2；引擎 = `1.1.1` + 上游 1.9.2；保留默认关闭的 ANE GDN Prefill；`1.1.1` / `1.0.1` 保留作回退）
-- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.1.2>
-- 归档：`splash-1.1.2-arm64-macos26.tar.gz`
-- SHA-256：`17215736c65d27a3e1d53ff831e52145b0745a44287cd89728640ffaa496a06c`
-- Commit：`5046e746c664ef0f4cae9133ae08be2e7f052ed1`
-- 上一版 `1.1.1`：SHA-256 `e468d7cd0779426be9ce3e4a0d023b17a8ea7e0dba5b240b3c9774fa59429be6`，Commit `99bfc29285bac68624ab14d31dc36ece25be942b`
+- 长期分支：`main` / `m4-air-qwen4`（`m4-air-qwen4-1.9.2` 保留 1.9.2 / 1.1.2 构建；`1.1.3` 在 `main` 上基于 1.1.2 加入 PM1；`m4-air-qwen4-1.9.1` 保留 1.9.1 候选构建）
+- 当前发布：`1.1.3`（基于 `1.1.2` / 上游 Splash 1.9.2，加入来自 Sparrow 的 PM1 Copy Drafting；保留默认关闭的 ANE GDN Prefill；`1.1.2` / `1.1.1` / `1.0.1` 保留作回退）
+- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.1.3>
+- 归档：`splash-1.1.3-arm64-macos26.tar.gz`
+- SHA-256：`316fafa132795b3c2fdcc152a201ecbf7c4a6ebb57cd795a2d5104abad83c2ec`
+- Commit：`36199691469023460a37e29ff62ce2baaab288e9`
+- 上一版 `1.1.2`：SHA-256 `17215736c65d27a3e1d53ff831e52145b0745a44287cd89728640ffaa496a06c`，Commit `5046e746c664ef0f4cae9133ae08be2e7f052ed1`
+- `1.1.1`：SHA-256 `e468d7cd0779426be9ce3e4a0d023b17a8ea7e0dba5b240b3c9774fa59429be6`，Commit `99bfc29285bac68624ab14d31dc36ece25be942b`
 - 再前一版 `1.0.1`：SHA-256 `5887d23d7d061583cb567b552cd66d9d8e90ab449ddf8b6646b34016981ee3de`，Commit `c4bfd343885eae8706440aeaa1c071005ab63e1d`
 - 版本映射：<https://github.com/flying1574/splash-fast/blob/main/VERSIONS.zh-CN.md>
 
@@ -371,6 +372,24 @@ off 时每遍只有约 1,500 次专家需要从 SSD 读，所以 macOS 文件缓
 
 结论：Splash-fast 1.1.2 与官方 Splash 1.9.2 在本机单请求路径上**等价**；冷 TTFT / Prefill 差值 ≤ 2.2%，方向是官方略快但处于同热态对手的无风扇漂移范围内，Decode 差异随 DFlash2 接受率波动。默认关闭的 ANE 补丁没有引入可测回归，升级 1.9.2 本身也没有单请求提速。该组未额外记录 thermal 状态；原始数据：`results/plan-a-fast112-vs-official192-abba.tsv`。
 
+### 3.12 `1.1.3`：从 Sparrow 合入 PM1 Copy Drafting（2026-12-27）
+
+`1.1.3` 在 `1.1.2`（上游 Splash 1.9.2）基础上，从 [Sparrow](https://github.com/YanTianlong-01/sparrow)（Apache-2.0，commit `cd3529e4`）移植 **PM1 Change-Tracking Copy-Drafting**：`LookupIndex` 增加 CopyTrack，跨 64-token 窗口桥接局部编辑并学习重复替换（`old → new`）；`SPLASH_COPY_TRACK=0/1/2`，默认 2。**只采用 PM1**：未采用 H1 Thin-KV、B3 Prefill↔Decode 内存借用、Cache-Aware MoE Routing（`SPLASH_CACHE_DELTA`）、H2 Persistent Cold Sessions、PM3 Top-K；H2 等价能力由上游已有的 `--persistent-cache` 提供。归属见 splash-fast 的“引用与参考”与 `THIRD_PARTY_NOTICES`。
+
+**同机 ABBA：纯重命名编码任务（2980 字符，6 遍独立启动/缓存，128K、24G、nvfp4、RadixArk DFlash2，ANE 关闭，`temperature=0`，`max_tokens=1800`）**
+
+| 配置 | Decode tok/s（3 次） | 均值 | 接受率均值 | 输出 token（3 次） | 最终输出 |
+|---|---:|---:|---:|---:|---|
+| `SPLASH_COPY_TRACK=0` | 91.50 / 91.48 / 91.12 | 91.37 | 77.3% | 798 / 798 / 798（reasoning 105） | 2980 字符，6/6 一致 |
+| `SPLASH_COPY_TRACK=2` | 104.95 / 113.68 / 104.78 | 107.80 | 85.7% | 849 / 755 / 849（reasoning 156 / 62 / 156） | 同上 |
+
+- 平均 Decode **+18.0%**，中位数 **+14.7%**；最低 on（104.78）仍比最高 off（91.50）高 **+14.5%**；6 次均 `finish=stop`，最终输出哈希一致（`f886a3c03029…`），`legacyAccountId=0`、`accountId=38`；冷 TTFT 3.94–4.07 s。
+- 较早 4 遍同类任务（3293 字符）：`track=0` 96.91 / 94.81 → `track=2` 110.56 / 120.85 tok/s，均值 95.86 → 115.71（**+20.7%**），接受率 78.7% → 92.3%，最终输出 4/4 一致。
+- 通用 8K 单轮对照：off 冷 TTFT 19.15 s / Prefill 435 tok/s / 冷 Decode 56.6 tok/s / 接受率 0.622 / 热 Decode 60.5；on 20.16 s / 413 / 56.9 / 0.595 / 61.5；Decode +0.5% / +1.7%，无回归；TTFT 差约 1 s 为单轮热漂移（Prefill 代码未改）。
+- `--verify-rows all`：同一配置重复输出一致；off/on 最终代码内容一致（3293 字符），隐藏 reasoning 文本在近 tie 处有措辞差异（834 vs 874 字符）。`--verify-rows auto` 下隐藏 reasoning 长度有波动，但最终输出一致。
+- 局限：收益集中在高复制编码编辑；另一版带 bug 修复的编码 Prompt reasoning 波动大，速度差 +3.9% 属噪声，不能当作普适提升。未重跑长上下文 8K–128K 三轮，`1.1.2` 基线表仍适用。
+- 原始数据：`results/plan-a-fast113-pm1-rename-6r.tsv`、`results/plan-a-fast113-pm1-rename-abba4.tsv`、`results/plan-a-fast113-pm1-8k-control.tsv`、`results/plan-a-fast113-pm1-exactness.tsv`。
+
 ## 4. Prefix Cache 实践
 
 Splash 已经内置 `--persistent-cache` 和 `--cached-states exact`，不需要改代码。用约 35.8K prompt、固定前缀、只改末尾问题，在独立缓存下实测：
@@ -408,7 +427,7 @@ ABBA 实测（8K/32K，各 2 轮冷/热）与 `--activations bf16` 无系统性�
 在本机 `localai` 目录：
 
 ```bash
-# 默认：1.1.2，ANE 关闭（1.1.1 + 上游 1.9.2；1.9.2 会先清空一次持久缓存）
+# 默认：1.1.3，ANE 关闭（1.1.2 / 上游 1.9.2 + PM1 Copy Drafting；SPLASH_COPY_TRACK 默认 2）
 ./scripts/start-A.sh
 
 # 打开 ANE GDN Prefill（1.1.1 起效）：p3 = 跨 chunk 流水线（8K 冷 TTFT 约 −12%，32K 约 −20%），p1 = 顺序执行
@@ -416,7 +435,8 @@ ABBA 实测（8K/32K，各 2 轮冷/热）与 `--activations bf16` 无系统性�
 ANE=p3 ./scripts/start-A.sh
 ANE=p1 ./scripts/start-A.sh
 
-# 回退 1.1.1、1.0.1、1.0.0（旧 1.8.2 基线）以及更早的 1.8.2-m4air.3/.2/.1
+# 回退 1.1.2、1.1.1、1.0.1、1.0.0（旧 1.8.2 基线）以及更早的 1.8.2-m4air.3/.2/.1
+SPLASH_PROFILE=m4air112 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air111 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air101 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air100 ./scripts/start-A.sh
@@ -436,10 +456,10 @@ VERIFY_ROWS=all ./scripts/start-A.sh
 
 `EXPERT_FILE_CACHE`、`VERIFY_ROWS`、`PLE_MEMORY`、`PLE_FILE_CACHE`、`STATE_FORMAT`、`MAX_CONC` 都是可选环境变量，不设置时启动脚本不传对应参数，使用引擎默认值。本机实测这些参数都没有稳定收益（见 3.7 节和方案 A 文档第 6 节），日常保持不设置。
 
-公开仓库的 `scripts/start-plan-a.sh` 支持同样的 profile（`m4air`、`m4air111`、`m4air101`、`m4air100`、`m4air3`、`m4air2`、`m4air1`、`stock`）和 `ANE=off|p1|p3`；先下载并解压 release 到 `engines/splash-1.1.2/`：
+公开仓库的 `scripts/start-plan-a.sh` 支持同样的 profile（`m4air`、`m4air113`、`m4air112`、`m4air111`、`m4air101`、`m4air100`、`m4air3`、`m4air2`、`m4air1`、`stock`）和 `ANE=off|p1|p3`；先下载并解压 release 到 `engines/splash-1.1.3/`：
 
 ```bash
-VER=1.1.2
+VER=1.1.3
 DL=splash-$VER-arm64-macos26.tar.gz
 mkdir -p engines/splash-$VER
 curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/$VER/$DL"
@@ -460,7 +480,7 @@ tar -xzf "/tmp/$DL" -C engines/splash-$VER --strip-components=1
 
 2026-12-22 的方案 A 验证（第 3.6 节）已完成：1.9.1 候选相对 `1.0.0` 在 64K/128K 冷 TTFT 约 −8.9% / −7.2%，但相对官方 1.9.1 没有独立增益；移除 PR #1308 后以 **`1.0.1`** 转正。后续规则：
 
-1. `1.1.2` 作为方案 A 日常默认（`SPLASH_PROFILE=m4air`，ANE 默认关闭），`1.1.1` 保留为 `m4air111` 回退，`1.0.1` 为 `m4air101`，`1.0.0` 为 `m4air100`；旧的 `1.8.2-m4air.3/.2/.1` 和官方 1.8.2 继续保留。
+1. `1.1.3` 作为方案 A 日常默认（`SPLASH_PROFILE=m4air`，ANE 默认关闭，PM1 Copy Drafting 默认开启），`1.1.2` 保留为 `m4air112` 回退，`1.1.1` 为 `m4air111`，`1.0.1` 为 `m4air101`，`1.0.0` 为 `m4air100`；旧的 `1.8.2-m4air.3/.2/.1` 和官方 1.8.2 继续保留。
 2. ANE 默认打开的条件：日常用 `ANE=p3` 一段时间（约一周）没有出现方括号短答或 ANE 重算；之后再改 `start-A.sh` 的默认值，并在这里记录。
 3. 新上游版本（1.9.x 后续）必须在本机做同热态 ABBA（32K/64K/128K，记录缓存重建、专家数、Decode、接受率、内存压力）；冷 TTFT 稳定快 3–5% 且无回归才进入新版本。
 4. 由于本轮只测速度，正式日常使用前建议补一次工具调用 / IAM JSON / Go 修复 / 真实 Coding 回归，以及持久缓存 v3 首次重建验证。

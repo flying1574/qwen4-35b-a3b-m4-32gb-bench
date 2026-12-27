@@ -73,6 +73,11 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 
 | `plan-a-fast112-vs-official192-abba.tsv` | 官方 Splash `1.9.2`（`9b9c018a`，SHA-256 `1fd96f5e...`）vs Splash-fast `1.1.2`，顺序 `官方 → 1.1.2 → 1.1.2 → 官方`，每遍清缓存、8K/32K 各 1 轮冷/热，512 输出、128K、24G、nvfp4、RadixArk DFlash2；列 `pass, engine` 加标准列；冷 TTFT 对称均值 8K 19.11 vs 19.53 s、32K 79.47 vs 80.80 s；冷 Prefill 436 vs 426.5 / 415.5 vs 408.5 tok/s（—2.2% / −1.7%）；**等价，无单请求收益**，Decode 随接受率波动 |
 
+| `plan-a-fast113-pm1-rename-6r.tsv` | Splash-fast `1.1.3`（基于 `1.1.2` / 上游 Splash 1.9.2 + 从 Sparrow 移植的 PM1 Copy Drafting）`SPLASH_COPY_TRACK=0` vs `2`：纯重命名编码任务（输出 2980 字符）6 遍独立启动/缓存，`temperature=0`、`max_tokens=1800`、128K、24G、nvfp4、RadixArk DFlash2、`--verify-rows auto`；列 `run, config, completion_tokens, reasoning_tokens, wall_s, decode_tps, accept_rate, output_chars, finish, output_sha256_prefix`；Decode 均值 **91.37 → 107.80 tok/s（+18.0%，中位数 +14.7%）**，接受率 **77.3% → 85.7%**，6/6 `finish=stop` 且输出哈希一致 |
+| `plan-a-fast113-pm1-rename-abba4.tsv` | 较早的 PM1 4 遍 ABBA（3293 字符，同类重命名任务，顺序 `off → on → on → off`）；列 `run, config, decode_tps, drafted, draft_accepted, accept_rate, wall_s, final_chars, final_output_identical`；均值 95.86 → 115.71 tok/s（+20.7%），接受率 78.7% → 92.3%，最终输出 4/4 一致 |
+| `plan-a-fast113-pm1-8k-control.tsv` | 通用 8K 标准基准单轮 cold/hot 对照（同一二进制的 `SPLASH_COPY_TRACK=0` vs `2`）；列 `arm, cold_ttft_s, cold_prefill_tps, cold_decode_tps, cold_accept, hot_decode_tps`；冷 Decode 56.6 → 56.9、热 60.5 → 61.5 tok/s，无回归 |
+| `plan-a-fast113-pm1-exactness.tsv` | `--verify-rows all` 精确性检查（3293 字符任务 + `cache_salt`）：off/off 与 on/on 的内容和 reasoning 均一致；off vs on 最终代码内容一致（3293 字符），隐藏 reasoning 一处近 tie 措辞不同（834 vs 874 字符） |
+
 列含义：`size_k, round, kind (cold/hot), prompt_tokens, cached_tokens, completion, ttft_s, prefill_tps, decode_tps, total_s, drafted, accepted, accept_rate, pressure, swap`。`plan-a-pr1233-ab.tsv` 和 `plan-a-activations-auto.tsv` 在最前面增加了 `variant` 列；`plan-a-activations-auto.tsv` 另有 `phase_round` 列。`plan-a-prefix-cache-practice.tsv` 使用：`label, prompt_tokens, cached_tokens, completion, ttft_s, total_s, decode_tps, out_sha`。
 
 OXIL 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, completion, reason_effort, client_ttft_s, server_ttft_s, prefill_tps, client_decode_tps, server_decode_tps, total_s, accept_rate, spec_al, hot_hit, cache_mode, phys_gib_after, gpu_active_gib_after, ssd_mb, pressure, swap, finish_reason, rc`。OXIL 0.1.10 的 `pressure` 列记录 health `memory_pressure`/内存空闲百分比；`oxil-0.1.10-qat5.2-24g.tsv` 中 64K/128K 行 `rc=1`、`prompt_tokens=0`，对应 SSE 错误 `memory ceiling reached (23.14 GiB / 24.00 GiB)`。
@@ -89,7 +94,7 @@ Strata 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, com
 
 2026-12-18/22 的 Splash-fast 结果（PR #1233 ABBA、`1.8.2-m4air.2`/`.3` 的 ABBA、`1.8.2-m4air.4` 的 QSA 内核基准、Prefix Cache 实践、`--activations auto` 负结果、1.9.1 候选与官方对照）见 [Splash-fast 说明](../docs/zh-CN/splash-fast-m4-air.md) / [English](../docs/en/splash-fast-m4-air.md)。方案 A 默认引擎现为 **`1.0.1`**（独立版本号，对应上游 Splash 1.9.1 + M4 测量钩子，不含 PR #1308；缓存格式 v3 首次需重建）；`1.0.0` 通过 `SPLASH_PROFILE=m4air100` 回退，旧版 `1.8.2-m4air.3`（`m4air3`）、`1.8.2-m4air.2`（`m4air2`）、`1.8.2-m4air.1`（`m4air1`）和官方 1.8.2（`stock`）继续保留。
 
-**2026-12-27 更新：** 方案 A 默认引擎现为 Splash-fast **`1.1.2`**（独立版本号，对应上游 Splash 1.9.2，保留默认关闭的 ANE GDN Prefill）；`1.1.1` 通过 `SPLASH_PROFILE=m4air111` 回退，`1.0.1` 通过 `m4air101` 回退。
+**2026-12-27 更新：** 方案 A 默认引擎现为 Splash-fast **`1.1.3`**（基于 `1.1.2` / 上游 Splash 1.9.2，加入从 Sparrow 移植的 PM1 Copy Drafting，保留默认关闭的 ANE GDN Prefill）；`1.1.2` 通过 `SPLASH_PROFILE=m4air112` 回退，`1.1.1` 通过 `m4air111` 回退，`1.0.1` 通过 `m4air101` 回退。
 
 2026-12-18 的 PolyStrata 测试（`strata-poly` Metal + Qwen4 UD-IQ2_XS + DFlash2，8K/16K/32K 两轮）见 [其他方案第 16 节](../docs/zh-CN/alternatives.md) / [English alternatives](../docs/en/alternatives.md)。Decode 28.2 / 27.4 / 24.8 tok/s 低于方案 A 的 49.6 / 45.7 / 34.7，判定 No-Go；PolyStrata 引擎、模型、DFlash2、缓存、`~/.config/polystrata` 和 `~/.local/state/polystrata` 已全部删除，方案 A 未改动。
 
