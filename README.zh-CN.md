@@ -8,7 +8,7 @@
 
 **结论：方案 A 胜出。** Splash 1.8.x + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV。1.8.0/1.8.1/1.8.2 多轮结果：**8K 冷 Decode 39.8–51.1 tok/s，16K 37.3–47.4 tok/s**（512 输出）。最新 Splash 1.8.2 三轮复测（256K 手动模式，从 16K 起处于 thermal `fair`）：8K 冷 **22.3 s TTFT / 49.6 tok/s**、16K **53.4 s / 45.7 tok/s**、32K **121.7 s / 34.7 tok/s**、64K **259.9 s / 36.7 tok/s**。本机实测过的其他路线都更慢。
 
-**日常引擎是 Splash-fast 1.1.2（2026-12-27）。** [`1.1.2`](https://github.com/flying1574/splash-fast/releases/tag/1.1.2) 在 `1.1.1` 的引擎（上游 Splash 1.9.1 + 默认关闭的 ANE GDN Prefill）之上合并上游 Splash **1.9.2**。本机 Unsloth `UD-Q4_K_M` 三轮复测：8K/32K/64K/128K 冷 TTFT 中位数 **18.15 / 76.48 / 159.70 / PENDING s**，冷 Decode **55.2 / 48.7 / 49.8 / PENDING tok/s**；与 1.1.1 的同热态 ABBA 见 [Splash-fast 第 3.11 节](docs/zh-CN/splash-fast-m4-air.md)。`ANE=p3` 在该版本上已验证有效（8K 冷 TTFT 17.68 → 14.51 s，`ane_gdn` 流水线生效、0 次重算），默认仍关闭；`SPLASH_PROFILE=m4air111` 回退 1.1.1，`m4air101` 回退 1.0.1。注意上游 1.9.2 会先清空一次持久缓存，首次长会话需要重建；`--activations auto` 在本机仍走 BF16 Prefill。
+**日常引擎是 Splash-fast 1.1.2（2026-12-27）。** [`1.1.2`](https://github.com/flying1574/splash-fast/releases/tag/1.1.2) 在 `1.1.1` 的引擎（上游 Splash 1.9.1 + 默认关闭的 ANE GDN Prefill）之上合并上游 Splash **1.9.2**。本机 Unsloth `UD-Q4_K_M` 三轮复测：8K/32K/64K/128K 冷 TTFT 中位数 **18.15 / 76.48 / 159.70 / 358.37 s**，冷 Decode **55.2 / 48.7 / 49.8 / 44.7 tok/s**；与 1.1.1、官方 1.9.2 的同热态 ABBA 见 [Splash-fast 第 3.11 节](docs/zh-CN/splash-fast-m4-air.md)。`ANE=p3` 在该版本上已验证有效（8K 冷 TTFT 17.68 → 14.51 s，`ane_gdn` 流水线生效、0 次重算），默认仍关闭；`SPLASH_PROFILE=m4air111` 回退 1.1.1，`m4air101` 回退 1.0.1。注意上游 1.9.2 会先清空一次持久缓存，首次长会话需要重建；`--activations auto` 在本机仍走 BF16 Prefill。
 
 以下是 1.1.1 与 1.0.1 的记录：
 

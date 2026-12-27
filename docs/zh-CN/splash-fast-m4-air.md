@@ -354,7 +354,22 @@ off 时每遍只有约 1,500 次专家需要从 SSD 读，所以 macOS 文件缓
 - 内存：128K 上下文常驻路由专家 9,460 / 10,240（92%），256K 上下文 9,407 / 10,240（91%）；PLE 10,986 MiB 走 SSD；请求压力 14–18%，swap 约 215 MiB。
 - ANE（`1.1.2-rc.1`，每模式一次 8K 冷请求）：off 17.68 s → P1 16.42 s（−7.1%）→ P3 14.51 s（−17.9%）；P3 `/status` `ane_gdn` 为 `state: on`、`pipelined: true`、全部命令走流水线、0 次重算；默认仍关闭。
 - 128K 输入：默认 128K 上下文三轮均因输入上限（131,651 > 131,071 tokens）拒绝，无效行已从 8/32/64 TSV 剔除；用 256K 上下文重跑三轮成功（冷 TTFT 中位数 358.37 s，全程 `fair`）。
-- 原始数据：`results/plan-a-fast112-vs-111-abba.tsv`、`results/plan-a-fast112-unsloth-ud-q4-km-8-32-64k-3r.tsv`、`results/plan-a-fast112-unsloth-ud-q4-km-128k-input-256k-ctx-3r.tsv`、`results/plan-a-fast112-ane-8k-1r.tsv`。质量/Coding 回归本轮未跑。
+- 原始数据：`results/plan-a-fast112-vs-111-abba.tsv`、`results/plan-a-fast112-vs-official192-abba.tsv`、`results/plan-a-fast112-unsloth-ud-q4-km-8-32-64k-3r.tsv`、`results/plan-a-fast112-unsloth-ud-q4-km-128k-input-256k-ctx-3r.tsv`、`results/plan-a-fast112-ane-8k-1r.tsv`。质量/Coding 回归本轮未跑。
+
+**补测：官方 Splash 1.9.2（`9b9c018a`，`splash-1.9.2-arm64-macos26.tar.gz`，SHA-256 `1fd96f5e...`）vs Splash-fast 1.1.2（8K/32K，每遍清缓存，1 轮冷/热，顺序 `官方 → 1.1.2 → 1.1.2 → 官方`，方案 A 配置、128K 上下文、24G、nvfp4、RadixArk DFlash2，512 输出、`temperature=0`）**
+
+| 输入/指标 | 官方 1.9.2 两遍 | Splash-fast 1.1.2 两遍 | 结论 |
+|---|---:|---:|---|
+| 8K 冷 TTFT | 18.61 / 19.61 s（均值 19.11） | 19.36 / 19.69 s（均值 19.53） | 本方 +2.2%，在无风扇热漂移内 |
+| 8K 冷 Prefill | 447 / 425 tok/s（均值 436） | 430 / 423 tok/s（均值 426.5） | 本方 −2.2% |
+| 32K 冷 TTFT | 77.50 / 81.43 s（均值 79.47） | 79.98 / 81.62 s（均值 80.80） | 本方 +1.7% |
+| 32K 冷 Prefill | 426 / 405 tok/s（均值 415.5） | 413 / 404 tok/s（均值 408.5） | 本方 −1.7% |
+| 8K 冷 Decode | 50.4 / 42.9 tok/s（接受率 0.540 / 0.379） | 50.5 / 45.1 tok/s（接受率 0.520 / 0.430） | 随接受率波动 |
+| 32K 冷 Decode | 45.1 / 47.7 tok/s（接受率 0.402 / 0.491） | 52.1 / 48.5 tok/s（接受率 0.532 / 0.503） | 随接受率波动 |
+| 8K 热 TTFT | 0.10 / 0.10 s | 0.10 / 0.12 s | 一致 |
+| 32K 热 TTFT | 0.21 / 0.21 s | 0.21 / 0.21 s | 一致 |
+
+结论：Splash-fast 1.1.2 与官方 Splash 1.9.2 在本机单请求路径上**等价**；冷 TTFT / Prefill 差值 ≤ 2.2%，方向是官方略快但处于同热态对手的无风扇漂移范围内，Decode 差异随 DFlash2 接受率波动。默认关闭的 ANE 补丁没有引入可测回归，升级 1.9.2 本身也没有单请求提速。该组未额外记录 thermal 状态；原始数据：`results/plan-a-fast112-vs-official192-abba.tsv`。
 
 ## 4. Prefix Cache 实践
 

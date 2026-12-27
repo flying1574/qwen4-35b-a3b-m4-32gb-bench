@@ -354,7 +354,22 @@ Verdict: upstream 1.9.2 gives **no measurable single-request speed gain** on thi
 - Memory: resident routed experts 9,460 / 10,240 (92%) at 128K context and 9,407 / 10,240 (91%) at 256K; PLE 10,986 MiB on SSD; request pressure 14–18%, swap ~215 MiB.
 - ANE (`1.1.2-rc.1`, one 8K cold request per mode): off 17.68 s → P1 16.42 s (−7.1%) → P3 14.51 s (−17.9%); P3 `/status` `ane_gdn` is `state: on`, `pipelined: true`, all commands pipelined, 0 reruns; off by default.
 - 128K input: all three rounds at the default 128K context were rejected by the input limit (131,651 > 131,071 tokens) and dropped from the 8/32/64 TSV; rerun with 256K context succeeded (cold TTFT median 358.37 s, `fair` throughout).
-- Raw data: `results/plan-a-fast112-vs-111-abba.tsv`, `results/plan-a-fast112-unsloth-ud-q4-km-8-32-64k-3r.tsv`, `results/plan-a-fast112-unsloth-ud-q4-km-128k-input-256k-ctx-3r.tsv`, `results/plan-a-fast112-ane-8k-1r.tsv`. Quality/Coding regression was not run.
+- Raw data: `results/plan-a-fast112-vs-111-abba.tsv`, `results/plan-a-fast112-vs-official192-abba.tsv`, `results/plan-a-fast112-unsloth-ud-q4-km-8-32-64k-3r.tsv`, `results/plan-a-fast112-unsloth-ud-q4-km-128k-input-256k-ctx-3r.tsv`, `results/plan-a-fast112-ane-8k-1r.tsv`. Quality/Coding regression was not run.
+
+**Follow-up: official Splash 1.9.2 (`9b9c018a`, `splash-1.9.2-arm64-macos26.tar.gz`, SHA-256 `1fd96f5e...`) vs Splash-fast 1.1.2 (8K/32K, fresh cache per pass, one cold/hot round per pass, order `official → 1.1.2 → 1.1.2 → official`, Plan A settings, 128K context, 24G, nvfp4, RadixArk DFlash2, 512 output, `temperature=0`)**
+
+| Input/metric | Official 1.9.2 passes | Splash-fast 1.1.2 passes | Verdict |
+|---|---:|---:|---|
+| 8K cold TTFT | 18.61 / 19.61 s (mean 19.11) | 19.36 / 19.69 s (mean 19.53) | ours +2.2%, inside fanless drift |
+| 8K cold prefill | 447 / 425 tok/s (mean 436) | 430 / 423 tok/s (mean 426.5) | ours −2.2% |
+| 32K cold TTFT | 77.50 / 81.43 s (mean 79.47) | 79.98 / 81.62 s (mean 80.80) | ours +1.7% |
+| 32K cold prefill | 426 / 405 tok/s (mean 415.5) | 413 / 404 tok/s (mean 408.5) | ours −1.7% |
+| 8K cold decode | 50.4 / 42.9 tok/s (acceptance 0.540 / 0.379) | 50.5 / 45.1 tok/s (acceptance 0.520 / 0.430) | tracks acceptance |
+| 32K cold decode | 45.1 / 47.7 tok/s (acceptance 0.402 / 0.491) | 52.1 / 48.5 tok/s (acceptance 0.532 / 0.503) | tracks acceptance |
+| 8K hot TTFT | 0.10 / 0.10 s | 0.10 / 0.12 s | unchanged |
+| 32K hot TTFT | 0.21 / 0.21 s | 0.21 / 0.21 s | unchanged |
+
+Verdict: Splash-fast 1.1.2 and official Splash 1.9.2 are **equivalent** on this machine's single-request path; cold TTFT/prefill differ by ≤ 2.2%, with official slightly ahead but inside the fanless noise band, and decode differences track DFlash2 acceptance variation. The default-off ANE patches introduce no measurable regression, and upstream 1.9.2 itself adds no single-request speedup. Thermal state was not separately recorded for this run; raw data: `results/plan-a-fast112-vs-official192-abba.tsv`.
 
 ## 4. Prefix-cache practice
 
