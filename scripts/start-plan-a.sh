@@ -1,5 +1,5 @@
 #!/bin/bash
-# Plan A launcher: Unsloth Qwen4-35B-A3B UD-Q4_K_M (GGUF) + Splash-fast + RadixArk DFlash2.
+# Plan A launcher: Unsloth Qwen4-35B-A3B UD-Q4_K_XL (GGUF) + Splash-fast + RadixArk DFlash2.
 # Default engine: splash-fast 1.1.3 (based on 1.1.2 / upstream Splash 1.9.2, plus PM1 copy drafting from Sparrow;
 # SPLASH_COPY_TRACK defaults to 2; default-off ANE GDN prefill kept).
 # Set SPLASH_PROFILE=m4air112 for 1.1.2, m4air111 for 1.1.1, m4air101 for 1.0.1, m4air100 for 1.0.0, m4air3/m4air2/m4air1 for legacy builds, or SPLASH_PROFILE=stock for official Homebrew 1.8.2.
@@ -15,7 +15,7 @@
 # Environment:
 #   SPLASH_API_KEY=...   require Bearer auth on /v1/*
 #   BIND=0.0.0.0 PORT=18800 MEM=24G
-#   MODEL_DIR=... DRAFT_DIR=... MODEL_ID=local/qwen4-unsloth-ud-q4-km SERVED=qwen4
+#   MODEL_DIR=... DRAFT_DIR=... MODEL_ID=local/qwen4-unsloth-ud-q4-k-xl SERVED=qwen4
 #   SPLASH_PROFILE=m4air|m4air113|m4air112|m4air111|m4air101|m4air100|m4air3|m4air2|m4air1|stock   engine profile (default m4air -> 1.1.3; m4air112 -> 1.1.2; m4air111 -> 1.1.1; m4air101 -> 1.0.1; m4air100 -> 1.0.0)
 #   ANE=off|p1|p3                Neural Engine GDN prefill (1.1.1 and later), default off. p1 = serial (8K cold TTFT about -10%),
 #                                p3 = pipelined across chunks (8K about -12%, 32K about -20%). Cost: resident KV about
@@ -37,9 +37,9 @@ export PATH="/opt/homebrew/bin:$PATH"
 BIND=${BIND:-0.0.0.0}
 PORT=${PORT:-18800}
 MEM=${MEM:-24G}
-MODEL_ID=${MODEL_ID:-local/qwen4-unsloth-ud-q4-km}
+MODEL_ID=${MODEL_ID:-local/qwen4-unsloth-ud-q4-k-xl}
 SERVED=${SERVED:-qwen4}
-MODEL_DIR=${MODEL_DIR:-$ROOT/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_M}
+MODEL_DIR=${MODEL_DIR:-$ROOT/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_XL}
 DRAFT_DIR=${DRAFT_DIR:-$ROOT/models/dflash2-radixark}
 # Optional LoRA. It changes the model layout hash, so the plain prefix cache cannot be reused;
 # a separate default cache directory keeps the two from evicting each other under one quota.
@@ -173,8 +173,8 @@ else
   }
 fi
 for shard in \
-  "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf" \
-  "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"; do
+  "Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf" \
+  "Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf"; do
   [ -f "$MODEL_DIR/$shard" ] || { echo "Missing model shard: $MODEL_DIR/$shard"; exit 1; }
 done
 [ -f "$DRAFT_DIR/model.safetensors" ] || { echo "Missing draft weights: $DRAFT_DIR/model.safetensors"; exit 1; }

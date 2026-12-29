@@ -4,7 +4,7 @@ One fanless **MacBook Air (M4, 13-inch, 32 GB unified memory, 10-core CPU/GPU)**
 
 > 中文版：[README.zh-CN.md](README.zh-CN.md)
 >
-> **Current status (2026-12-27):** Plan A's main model is Unsloth `UD-Q4_K_M`, and the daily engine is now **Splash-fast 1.1.3** (1.1.2 / upstream Splash 1.9.2 + PM1 copy drafting from Sparrow; ANE GDN prefill stays off by default); the QAT 5.2-bit totals/conclusions below are historical baseline only. See "Daily engine is Splash-fast 1.1.3" below for PM1, and "Plan A 1.1.2 baseline" for the 8K–128K run.
+> **Current status (2026-12-29):** Plan A's main model switched to **Unsloth Dynamic v3.5 `UD-Q4_K_XL`** (the old `UD-Q4_K_M` was removed from this machine), with **Splash-fast 1.1.3** as the daily engine (1.1.2 / upstream Splash 1.9.2 + PM1 copy drafting from Sparrow; ANE GDN prefill stays off by default). New-model 8K/32K single-round smoke: cold TTFT **21.64 / 81.77 s**, cold decode **49.6 / 40.1 tok/s**, 128K-context resident routed experts **8,807 / 10,240 (86%)**. Old Q4_K_M 1.1.2/1.1.3 runs are kept as history. The QAT 5.2-bit totals/conclusions below are an earlier historical baseline.
 
 **TL;DR — Plan A wins.** Splash 1.8.x + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV. Across 1.8.0/1.8.1/1.8.2 runs: **8K cold decode 39.8–51.1 tok/s, 16K 37.3–47.4 tok/s** (512 output). In the latest Splash 1.8.2 3-round retest (256K manual mode, thermal `fair` from 16K onward): 8K cold **22.3 s TTFT / 49.6 tok/s**, 16K **53.4 s / 45.7 tok/s**, 32K **121.7 s / 34.7 tok/s**, 64K **259.9 s / 36.7 tok/s**. Every alternative tested on this machine was slower.
 
@@ -76,7 +76,7 @@ The first 128K input attempt at default 128K context was rejected with `400 cont
 
 | Plan | Stack | 8K cold / hot decode | 16K cold / hot decode | Server memory | Verdict |
 |---|---|---|---:|---:|---|
-| **A (current, 2026-12-27)** | Unsloth UD-Q4_K_M (GGUF) + Splash-fast 1.1.3 (1.1.2 / upstream 1.9.2 + PM1; ANE off by default) + RadixArk DFlash2 | **55.2 / 57.4** | not tested (32K/64K/128K above) | 24G budget | ✅ current (no full quality regression yet) |
+| **A (current, 2026-12-29)** | Unsloth Dynamic v3.5 UD-Q4_K_XL (GGUF) + Splash-fast 1.1.3 (1.1.2 / upstream 1.9.2 + PM1; ANE off by default) + RadixArk DFlash2 | **49.6 / 46.8** (single-round smoke) | not tested (32K cold 40.1; see above) | 24G budget | ✅ current (old Q4_K_M removed; no full quality regression yet) |
 | A (historical QAT 5.2-bit, removed) | QAT 5.2-bit MLX + Splash 1.9.1 / splash-fast 1.0.1 + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | historical reference |
 | Legacy B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ slower, removed |
 | **B (uncensored)** | AtomicChat Uncensored v6 AD-IQ4_XS (GGUF) + official Splash 1.9.1 / splash-fast 1.0.0 + Inco DFlash2 | **50.6 / 56.0** (official 1.9.1) | — (not tested) | 22.7 GiB fixed runtime (24G budget) | ⚠️ 8K cold prefill gains; uncensored GGUF, alternative only, no quality/safety regression |
@@ -120,7 +120,7 @@ A’s range spans the original 1.8.0 benchmark, the 1.8.1 retest and the 1.8.2 3
 
 ## Why Plan A
 
-The reasons below apply to the historical QAT 5.2-bit baseline only; the current Unsloth `UD-Q4_K_M` model has not had a full quality regression and follows different quantization.
+The reasons below apply to the historical QAT 5.2-bit baseline only; the current Unsloth `UD-Q4_K_XL` (v3.5) model has not had a full quality regression and follows different quantization.
 
 1. **Higher draft acceptance.** QAT 5.2-bit + RadixArk DFlash2 accepts 0.42–0.65 of drafted tokens; the 4-bit community model only reaches 0.27–0.32, which erases its smaller weight-read advantage.
 2. **Sensitive layers keep higher precision.** QAT keeps 6-bit expert tiers instead of uniform PTQ, and the model still ships the MTP head.
@@ -143,9 +143,9 @@ tar -xzf "/tmp/$DL" -C engines/splash-$VER --strip-components=1
 # Optional official fallback: brew install incoai/tap/splash
 python3 -m pip install -U "huggingface_hub[cli]"
 
-mkdir -p models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_M
+mkdir -p models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_XL
 hf download unsloth/Qwen4-35B-A3B-GGUF \
-  --include "UD-Q4_K_M/*" \
+  --include "UD-Q4_K_XL/*" \
   --local-dir models/unsloth-qwen4-35b-a3b-gguf
 hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
   --local-dir models/dflash2-radixark
@@ -212,7 +212,7 @@ scripts/bench-daily.sh        cold/hot benchmark harness
 | Anemll Forge engine (qwen4-35B branch) | <https://github.com/Anemll/anemll-forge/tree/qwen4-35B> |
 | Anemll Forge Qwen4 weights | <https://huggingface.co/anemll/Qwen4-35B-A3B-CoreAI-ANE> |
 
-The Sushi, Swift, Qwegn, Pi-Agent, OXIL, LiteRT, Anemll, ISTA Q3_K, ISTA IQ3_XXS and PolyStrata test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. The other links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md). The current Plan A Unsloth UD-Q4_K_M model is retained locally. The splash-fast release is retained on GitHub as the Plan A runtime; only its local runtime archive is installed under `engines/`, with no model weights.
+The Sushi, Swift, Qwegn, Pi-Agent, OXIL, LiteRT, Anemll, ISTA Q3_K, ISTA IQ3_XXS and PolyStrata test artifacts were removed after testing; the Sushi and Swift original URLs were not retained. The other links are retained in the table above; all measurements and configuration are recorded in [alternatives](docs/en/alternatives.md). The current Plan A Unsloth Dynamic v3.5 `UD-Q4_K_XL` model is retained locally (the old `UD-Q4_K_M` was removed). The splash-fast release is retained on GitHub as the Plan A runtime; only its local runtime archive is installed under `engines/`, with no model weights.
 
 
 

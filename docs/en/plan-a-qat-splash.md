@@ -1,6 +1,8 @@
-# Plan A: Splash-fast 1.1.3 + RadixArk DFlash2 (current model: Unsloth UD-Q4_K_M)
+# Plan A: Splash-fast 1.1.3 + RadixArk DFlash2 (current model: Unsloth UD-Q4_K_XL)
 
 > 中文版：[方案 A 部署与结果](../zh-CN/plan-a-qat-splash.md)
+>
+> **2026-12-29 update:** Plan A's main model switched from `UD-Q4_K_M` to **Unsloth Dynamic v3.5 `UD-Q4_K_XL`** (`unsloth/Qwen4-35B-A3B-GGUF`, updated 2026-12-28). The old `UD-Q4_K_M` was removed from this machine; the engine stays Splash-fast 1.1.3, draft RadixArk DFlash2, KV `nvfp4`, 24G budget. The new-model measurements are at the top of section 4; Q4_K_M results are kept as history.
 >
 > **2026-12-27 update:** the engine is upgraded to **Splash-fast 1.1.3** (1.1.2 / upstream Splash 1.9.2 plus PM1 copy drafting ported from Sparrow; default-off ANE GDN prefill kept; model weights, KV and persistent cache format unchanged). Section 4 keeps the 1.1.2 8K–128K three-round baseline; see [Splash-fast section 3.12](splash-fast-m4-air.md) for the PM1 coding measurements.
 >
@@ -13,13 +15,13 @@ This is the current daily configuration on this machine.
 | Part | Choice | Link |
 |---|---|---|
 | Engine | Splash-fast 1.1.3 (based on 1.1.2 / upstream Splash 1.9.2; adds PM1 copy drafting from Sparrow, `SPLASH_COPY_TRACK` default 2; default-off ANE GDN prefill; [Splash-fast runtime](splash-fast-m4-air.md)) | <https://github.com/flying1574/splash-fast/releases/tag/1.1.3> |
-| Main model | `unsloth/Qwen4-35B-A3B-GGUF` · `UD-Q4_K_M` (2 shards, ~35.18 GB) | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> · ModelScope: <https://www.modelscope.cn/models/unsloth/Qwen4-35B-A3B-GGUF/tree/master/UD-Q4_K_M> |
+| Main model | `unsloth/Qwen4-35B-A3B-GGUF` · `UD-Q4_K_XL` (Unsloth Dynamic v3.5, 2 shards, ~36.62 GB) | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> (the ModelScope mirror has no v3.5 update yet) |
 | Draft | `RadixArk/Qwen4-35B-A3B-Dflash2` (753 MiB) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4` (trained 4-bit KV) | — |
 | Context | 128K daily, 256K manual | — |
 | Memory budget | 24 GiB | — |
 
-The current main model is Unsloth GGUF `UD-Q4_K_M`: `Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf` (23,664,328,800 bytes, SHA-256 `d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433`) and `...00002-of-00002.gguf` (11,520,258,240 bytes, SHA-256 `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4`), about 35.18 GB total; the PLE table streams from local storage. The historical QAT 5.2-bit MLX model (~34.5 GiB: 4/6-bit QAT experts, higher-precision sensitive layers, BF16 vision tower and MTP head) was removed on 2026-12-23. `--language-only` skips the vision tower; speculative decoding still uses RadixArk DFlash2.
+The current main model is Unsloth Dynamic v3.5 GGUF `UD-Q4_K_XL`: `Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf` (25,096,552,544 bytes, SHA-256 `a890a0e126b81d9718d67d35f848c6e92d63d25e34984d4d2d663cedb40fd9ce`) and `...00002-of-00002.gguf` (11,520,258,240 bytes, SHA-256 `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4`, the IQ4_NL engram table), **36,616,810,784 bytes (~36.62 GB)** total; the PLE table streams from local storage. The old `UD-Q4_K_M` shards were removed from this machine; the historical QAT 5.2-bit MLX model was removed on 2026-12-23. `--language-only` skips the vision tower; speculative decoding still uses RadixArk DFlash2.
 
 ## 2. Install and download
 
@@ -34,13 +36,13 @@ python3 -m pip install -U "huggingface_hub[cli]"
 
 mkdir -p models/unsloth-qwen4-35b-a3b-gguf models/dflash2-radixark
 hf download unsloth/Qwen4-35B-A3B-GGUF \
-  --include "UD-Q4_K_M/*" \
+  --include "UD-Q4_K_XL/*" \
   --local-dir models/unsloth-qwen4-35b-a3b-gguf
 hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
   --local-dir models/dflash2-radixark
 ```
 
-In mainland China, ModelScope mirrors are faster and more stable than direct HF downloads. The original HF links are above; use any mirror whose hashes match.
+ModelScope mirrors are usually faster in mainland China, but as of 2026-12-29 the mirror does not have Dynamic v3.5 `UD-Q4_K_XL` yet; download the new model from Hugging Face and verify the SHA-256 above. The second shard is the same IQ4_NL engram table, so an existing copy can be reused if the filename and split number match.
 
 ## 3. Launch
 
@@ -54,8 +56,8 @@ Equivalent core command:
 
 ```bash
 splash serve \
-  --model local/qwen4-unsloth-ud-q4-km \
-  --model-dir "$PWD/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_M" \
+  --model local/qwen4-unsloth-ud-q4-k-xl \
+  --model-dir "$PWD/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_XL" \
   --draft-model "$PWD/models/dflash2-radixark" \
   --language-only --offline \
   --host 0.0.0.0 --port 18800 \
@@ -77,6 +79,19 @@ Why these flags:
 Note: when `bench-daily.sh` constructs a 128K input, its actual prompt is about 131,651 tokens, above the 128K-context input cap of 131,071 tokens. Testing 128K input requires `./scripts/start-plan-a.sh 256K` (still the same Splash-fast 1.1.2 engine).
 
 ## 4. Results (512 output, temperature 0)
+
+### Current model: Unsloth UD-Q4_K_XL (Dynamic v3.5) + Splash-fast 1.1.3 (2026-12-29, single-round smoke)
+
+Configuration: Splash-fast 1.1.3 (PM1 copy drafting on by default, ANE off), `unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_XL` (Dynamic v3.5, updated 2026-12-28), RadixArk DFlash2, `--max-memory 24G`, `--kv-format nvfp4`, `--cached-states exact`, `--language-only --offline`, 128K context, 512 output, `temperature=0`. The old `UD-Q4_K_M` was removed.
+
+| Input | Actual prompt tokens | Cold TTFT | Cold prefill | Cold decode | Cold acceptance | Hot TTFT | Hot decode | Hot acceptance |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8K | 8,325 | 21.64 s | 385 tok/s | 49.6 tok/s | 0.547 | 0.12 s | 46.8 tok/s | 0.457 |
+| 32K | 32,994 | 81.77 s | 403 tok/s | 40.1 tok/s | 0.413 | 0.24 s | 42.0 tok/s | 0.418 |
+
+Raw data: `results/plan-a-fast113-q4kxl-8-32k-1r.tsv`. Startup log: resident routed experts **8,807 / 10,240 (86%)** at 128K context, PLE `per_layer_token_embd.weight` 10,986 MiB streams from local storage, `memory_governor.headroom` about 648–874 MiB, `system_pressure=normal`, swap about 201.69 MB; prefill expert read hit rate about 86.7%.
+
+This is a **single-round** cold/hot smoke, not a three-round baseline; pressure after the run was about 12–18%. Against the old `UD-Q4_K_M` (1.1.2 three-round 8K/32K cold TTFT 18.15/76.48 s, cold decode 55.2/48.7 tok/s), the new model is currently slower in this single round; the visible difference is the larger Q4_K_XL file (36.62 GB vs 35.18 GB), with resident experts dropping from about 9,460 to 8,807. Unsloth's v3.5 claim is quality/reasoning length (Terminal Bench 4.1 etc.); this machine has not run a full Coding/Agent quality regression, so that claim is not a local measurement.
 
 ### 1.1.2 baseline: Unsloth UD-Q4_K_M + Splash-fast 1.1.2 (2026-12-27, 3 rounds)
 

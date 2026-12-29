@@ -1,6 +1,8 @@
-# 方案 A：Splash-fast 1.1.3 + RadixArk DFlash2（当前模型 Unsloth UD-Q4_K_M）
+# 方案 A：Splash-fast 1.1.3 + RadixArk DFlash2（当前模型 Unsloth UD-Q4_K_XL）
 
 > English: [Plan A deployment & results](../en/plan-a-qat-splash.md)
+>
+> 2026-12-29 更新：方案 A 主模型从 `UD-Q4_K_M` 切换为 **Unsloth Dynamic v3.5 的 `UD-Q4_K_XL`**（`unsloth/Qwen4-35B-A3B-GGUF`，2026-12-28 更新）。旧的 `UD-Q4_K_M` 已从本机删除；引擎仍为 Splash-fast 1.1.3，草稿 RadixArk DFlash2，KV `nvfp4`，24G 预算。新模型实测见第 4 节开头，旧 Q4_K_M 数据保留作历史对照。
 >
 > 2026-12-27 更新：引擎升级为 **Splash-fast 1.1.3**（在 1.1.2 / 上游 Splash 1.9.2 之上加入从 Sparrow 移植的 PM1 Copy Drafting，保留默认关闭的 ANE GDN Prefill；不改变模型、KV 和持久缓存格式）。第 4 节保留 1.1.2 的 8K–128K 三轮基线，PM1 编码实测见 [Splash-fast 第 3.12 节](splash-fast-m4-air.md)。
 >
@@ -13,13 +15,13 @@
 | 部分 | 选择 | 链接 |
 |---|---|---|
 | 引擎 | Splash-fast 1.1.3（基于 1.1.2 / 上游 Splash 1.9.2；加入来自 Sparrow 的 PM1 Copy Drafting，`SPLASH_COPY_TRACK` 默认 2；默认关闭的 ANE GDN Prefill；[Splash-fast 运行时](splash-fast-m4-air.md)） | <https://github.com/flying1574/splash-fast/releases/tag/1.1.3> |
-| 主模型 | `unsloth/Qwen4-35B-A3B-GGUF` · `UD-Q4_K_M`（2 个分片，约 35.18 GB） | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> · ModelScope：<https://www.modelscope.cn/models/unsloth/Qwen4-35B-A3B-GGUF/tree/master/UD-Q4_K_M> |
+| 主模型 | `unsloth/Qwen4-35B-A3B-GGUF` · `UD-Q4_K_XL`（Unsloth Dynamic v3.5，2 个分片，约 36.62 GB） | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF>（ModelScope 镜像暂无 v3.5 更新） |
 | 草稿 | `RadixArk/Qwen4-35B-A3B-Dflash2`（753 MiB） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4`（训练时的 4-bit KV） | — |
 | 上下文 | 日常 128K，256K 手动临时 | — |
 | 内存预算 | 24 GiB | — |
 
-当前主模型是 Unsloth GGUF `UD-Q4_K_M`：`Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf`（23,664,328,800 bytes，SHA-256 `d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433`）和 `...00002-of-00002.gguf`（11,520,258,240 bytes，SHA-256 `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4`），合计约 35.18 GB；PLE 表从本地存储流式读取。历史 QAT 5.2-bit MLX 模型约 34.5 GiB（4/6-bit QAT 专家、敏感层更高精度、BF16 视觉塔和 MTP head），已于 2026-12-23 删除。`--language-only` 不加载视觉塔；投机解码仍用 RadixArk DFlash2。
+当前主模型是 Unsloth Dynamic v3.5 GGUF `UD-Q4_K_XL`：`Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf`（25,096,552,544 bytes，SHA-256 `a890a0e126b81d9718d67d35f848c6e92d63d25e34984d4d2d663cedb40fd9ce`）和 `...00002-of-00002.gguf`（11,520,258,240 bytes，SHA-256 `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4`，即 IQ4_NL engram 表），合计 **36,616,810,784 bytes（约 36.62 GB）**；PLE 表从本地存储流式读取。旧 `UD-Q4_K_M` 两个分片已从本机删除；历史 QAT 5.2-bit MLX 模型已于 2026-12-23 删除。`--language-only` 不加载视觉塔；投机解码仍用 RadixArk DFlash2。
 
 ## 2. 安装与下载
 
@@ -34,13 +36,13 @@ python3 -m pip install -U "huggingface_hub[cli]"
 
 mkdir -p models/unsloth-qwen4-35b-a3b-gguf models/dflash2-radixark
 hf download unsloth/Qwen4-35B-A3B-GGUF \
-  --include "UD-Q4_K_M/*" \
+  --include "UD-Q4_K_XL/*" \
   --local-dir models/unsloth-qwen4-35b-a3b-gguf
 hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
   --local-dir models/dflash2-radixark
 ```
 
-国内可用 ModelScope 镜像，速度通常比 HF 直连稳定；只要能校验哈希即可。
+国内可用 ModelScope 镜像，但 2026-12-29 时 ModelScope 尚无 Dynamic v3.5 的 `UD-Q4_K_XL`；新版模型请从 Hugging Face 下载并校验上面的 SHA-256。第二分片是同一份 IQ4_NL engram 表，也可复用已有文件（需保持文件名与分片编号一致）。
 
 ## 3. 启动
 
@@ -54,8 +56,8 @@ SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 
 ```bash
 splash serve \
-  --model local/qwen4-unsloth-ud-q4-km \
-  --model-dir "$PWD/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_M" \
+  --model local/qwen4-unsloth-ud-q4-k-xl \
+  --model-dir "$PWD/models/unsloth-qwen4-35b-a3b-gguf/UD-Q4_K_XL" \
   --draft-model "$PWD/models/dflash2-radixark" \
   --language-only --offline \
   --host 0.0.0.0 --port 18800 \
@@ -77,6 +79,19 @@ splash serve \
 注意：用 `bench-daily.sh` 构造 128K 输入时，实际 prompt 约 131,651 tokens，超过 128K 上下文的输入上限 131,071 tokens；测试 128K 输入需要用 `./scripts/start-plan-a.sh 256K` 启动（仍是同一个 Splash-fast 1.1.2 引擎）。
 
 ## 4. 结果（512 输出，temperature 0）
+
+### 当前模型：Unsloth UD-Q4_K_XL（Dynamic v3.5）+ Splash-fast 1.1.3（2026-12-29，单轮烟测）
+
+配置：Splash-fast 1.1.3（默认 PM1 Copy Drafting，ANE 关闭）、`unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_XL`（Dynamic v3.5，2026-12-28 更新）、RadixArk DFlash2、`--max-memory 24G`、`--kv-format nvfp4`、`--cached-states exact`、`--language-only --offline`、128K 上下文、512 输出、`temperature=0`。旧 `UD-Q4_K_M` 已删除。
+
+| 输入 | 实际 prompt tokens | 冷 TTFT | 冷 Prefill | 冷 Decode | 冷接受率 | 热 TTFT | 热 Decode | 热接受率 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8K | 8,325 | 21.64 s | 385 tok/s | 49.6 tok/s | 0.547 | 0.12 s | 46.8 tok/s | 0.457 |
+| 32K | 32,994 | 81.77 s | 403 tok/s | 40.1 tok/s | 0.413 | 0.24 s | 42.0 tok/s | 0.418 |
+
+原始数据：`results/plan-a-fast113-q4kxl-8-32k-1r.tsv`。启动日志：128K 上下文常驻路由专家 **8,807 / 10,240（86%）**、PLE `per_layer_token_embd.weight` 10,986 MiB 从本地存储流式读取、`memory_governor.headroom` 约 648–874 MiB、`system_pressure=normal`、swap 约 201.69 MB；Prefill 专家读取命中率约 86.7%。
+
+这是 **1 轮**冷/热烟测，不是三轮正式基线，且运行后 `pressure` 约 12–18%。相对旧 `UD-Q4_K_M`（1.1.2 三轮 8K/32K 冷 TTFT 18.15/76.48 s、冷 Decode 55.2/48.7 tok/s），新模型当前单轮速度偏低；主要可见差异是 Q4_K_XL 文件更大（36.62 GB vs 35.18 GB），常驻专家从旧版约 9,460 降到 8,807。Unsloth 官方给出的 v3.5 优势是质量/推理长度（Terminal Bench 4.1 等）；本机尚未做完整 Coding/Agent 质量回归，不能把官方提升当作本机实测结论。
 
 ### 1.1.2 基线：Unsloth UD-Q4_K_M + Splash-fast 1.1.2（2026-12-27，3 轮）
 

@@ -5,6 +5,7 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 | File | Content |
 |---|---|
 | `plan-a-daily.tsv` | Plan A，2K–64K，3 轮，512 输出；文档中的中位数来源 |
+| `plan-a-fast113-q4kxl-8-32k-1r.tsv` | Plan A，Unsloth Dynamic v3.5 `UD-Q4_K_XL` + Splash-fast 1.1.3，8K/32K 单轮冷热，512 输出；新模型烟测 |
 | `plan-a-1.8.2-256k.tsv` | Plan A，Splash 1.8.2，256K 手动上下文，8K–64K，3 轮，512 输出；冷/热、TTFT、Prefill、Decode、接受率与内存压力 |
 | `oxil-0.1.7-qat5.2-24g.tsv` | OXIL 0.1.7 加载方案 A QAT 5.2-bit + RadixArk DFlash2；8K/32K/64K/128K 单轮，512 输出，`reasoning_effort=high`，24G ceiling、TQ4 KV、PLE mmap、MTP off |
 | `oxil-0.1.10-qat5.2-auto26g.tsv` | OXIL 0.1.10 加载方案 A QAT 5.2-bit + RadixArk DFlash2；8K/32K/64K/128K 单轮，512 输出，`reasoning_effort=high`，默认 auto 26 GiB ceiling（32 GiB 机器），TQ4 KV、PLE mmap、MTP off、Direct Metal 4 Decode；64K/128K 冷 Prefill 峰值内存约 27.7–28.0 GB 且 `memory_pressure=hard` |
