@@ -6,6 +6,10 @@ Plan A TSVs are tab-separated and were produced by `scripts/bench-daily.sh` on t
 |---|---|
 | `plan-a-daily.tsv` | Plan A，2K–64K，3 轮，512 输出；文档中的中位数来源 |
 | `plan-a-fast113-q4kxl-8-32k-1r.tsv` | Plan A，Unsloth Dynamic v3.5 `UD-Q4_K_XL` + Splash-fast 1.1.3，8K/32K 单轮冷热，512 输出；新模型烟测 |
+| `plan-a-fast114-q4kxl-8-32k-1r.tsv` | Plan A，Unsloth Dynamic v3.5 `UD-Q4_K_XL` + Splash-fast 1.1.4，8K/32K 单轮冷热，512 输出、`temperature=0`、128K、24G、nvfp4、RadixArk DFlash2；冷 TTFT **19.95 / 86.80 s**，冷 Decode **49.5 / 36.1 tok/s**，冷接受率 0.584 / 0.386 |
+| `plan-a-fast114-ane-p3-8k-1r.tsv` | 同上 + `ANE=p3`（1.1.4），8K 单轮冷热；冷 TTFT **16.90 s**、Prefill 493 tok/s、Decode 48.2 tok/s、接受率 0.536；`/status` `ane_gdn.state=on`、pipelined true、2 条命令、120 次评估、0 次重算 |
+| `plan-b-fast114-smoke.tsv` | 方案 B（AtomicChat v6，128K/24G/nvfp4，ANE 关闭）+ Splash-fast 1.1.4 短请求烟测；列 `check, prompt_tokens, completion, ttft_s, prefill_tps, decode_tps, total_s, drafted, accepted, accept_rate, schema_version, system_pressure, headroom_gib, finish, content`；Decode **54.72 tok/s**、接受 18/48、`schema_version=9` |
+| `glimmer-1.5-fast114-2-8-32k-1r.tsv` | Muse Glimmer 1.5 30B Dense：`UD-Q4_K_XL` + `mmproj-Q8_0` + `meta-models/...-assistant` BF16 draft + Splash-fast 1.1.4；2K/8K/32K 单轮冷热，512 输出、128K、`int8` KV、24G 实际上限、high reasoning；见 [Glimmer 实测](../docs/zh-CN/glimmer-1.5-test.md) |
 | `plan-a-1.8.2-256k.tsv` | Plan A，Splash 1.8.2，256K 手动上下文，8K–64K，3 轮，512 输出；冷/热、TTFT、Prefill、Decode、接受率与内存压力 |
 | `oxil-0.1.7-qat5.2-24g.tsv` | OXIL 0.1.7 加载方案 A QAT 5.2-bit + RadixArk DFlash2；8K/32K/64K/128K 单轮，512 输出，`reasoning_effort=high`，24G ceiling、TQ4 KV、PLE mmap、MTP off |
 | `oxil-0.1.10-qat5.2-auto26g.tsv` | OXIL 0.1.10 加载方案 A QAT 5.2-bit + RadixArk DFlash2；8K/32K/64K/128K 单轮，512 输出，`reasoning_effort=high`，默认 auto 26 GiB ceiling（32 GiB 机器），TQ4 KV、PLE mmap、MTP off、Direct Metal 4 Decode；64K/128K 冷 Prefill 峰值内存约 27.7–28.0 GB 且 `memory_pressure=hard` |
@@ -94,6 +98,8 @@ Strata 原始行使用：`size_k, round, kind, prompt_tokens, cached_tokens, com
 2026-12-17 的方案 A 调查（Splash GPU busy/IO 分解、`decode-profile` 逐 kernel census、32K/64K 接受率三轮复测、MoE 表观带宽/线程组估算、C++ 调参扫描及 tokenizers 1.0.0 隔离测试）使用 `/status` 与 `decode-profile`，不是新的 `bench-daily.sh` TSV；汇总表格和结论记录在 [Splash 优化调查](../docs/zh-CN/splash-optimization-investigation.md) / [English](../docs/en/splash-optimization-investigation.md)。
 
 2026-12-18/22 的 Splash-fast 结果（PR #1233 ABBA、`1.8.2-m4air.2`/`.3` 的 ABBA、`1.8.2-m4air.4` 的 QSA 内核基准、Prefix Cache 实践、`--activations auto` 负结果、1.9.1 候选与官方对照）见 [Splash-fast 说明](../docs/zh-CN/splash-fast-m4-air.md) / [English](../docs/en/splash-fast-m4-air.md)。方案 A 默认引擎现为 **`1.0.1`**（独立版本号，对应上游 Splash 1.9.1 + M4 测量钩子，不含 PR #1308；缓存格式 v3 首次需重建）；`1.0.0` 通过 `SPLASH_PROFILE=m4air100` 回退，旧版 `1.8.2-m4air.3`（`m4air3`）、`1.8.2-m4air.2`（`m4air2`）、`1.8.2-m4air.1`（`m4air1`）和官方 1.8.2（`stock`）继续保留。
+
+**2027-01-01 更新：** 方案 A/B 默认引擎升级为 Splash-fast **`1.1.4`**（基于 `1.1.3` / 上游 Splash 1.9.3；保留 PM1 Copy Drafting、默认关闭的 ANE GDN Prefill，并整合 Muse Glimmer / Pixtral 相关支持）；`1.1.3` 通过 `SPLASH_PROFILE=m4air113` 回退。1.9.3 起持久缓存格式升级并加密，首次启动会重建一次缓存。方案 A 1.1.4 的 8K/32K 单轮、ANE P3 8K 与 Glimmer 1.5 实测见上表和 `docs/zh-CN/glimmer-1.5-test.md`；方案 B 1.1.4 烟测（AtomicChat v6，128K/24G/nvfp4，ANE 关闭）短请求 Decode **54.72 tok/s**、`schema_version=9`、`system_pressure=normal`，未跑完整 8K/32K 基准。
 
 **2026-12-27 更新：** 方案 A 默认引擎现为 Splash-fast **`1.1.3`**（基于 `1.1.2` / 上游 Splash 1.9.2，加入从 Sparrow 移植的 PM1 Copy Drafting，保留默认关闭的 ANE GDN Prefill）；`1.1.2` 通过 `SPLASH_PROFILE=m4air112` 回退，`1.1.1` 通过 `m4air111` 回退，`1.0.1` 通过 `m4air101` 回退。
 

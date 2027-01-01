@@ -31,7 +31,7 @@ Metal’s practical working-set ceiling on this machine is about 24 GiB; passing
 
 | Component | Version |
 |---|---|
-| Engine | Splash-fast `1.1.3` (independent version based on 1.1.2 / upstream Splash 1.9.2 + PM1 copy drafting from Sparrow; ANE GDN prefill off by default; `1.1.2` fallback via `SPLASH_PROFILE=m4air112`, plus legacy `m4air111`/`m4air101`/`m4air100`/`m4air3`/`m4air2`/`m4air1`/`stock`) |
+| Engine | Splash-fast `1.1.4` (independent version based on 1.1.3 / upstream Splash 1.9.3; keeps PM1 copy drafting and default-off ANE GDN prefill, adds Glimmer/Pixtral support; `1.1.3` fallback via `SPLASH_PROFILE=m4air113`, `1.1.2` via `m4air112`, plus legacy `m4air111`/`m4air101`/`m4air100`/`m4air3`/`m4air2`/`m4air1`/`stock`) |
 | Current Plan A model (2026-12-29) | Unsloth Dynamic v3.5 `UD-Q4_K_XL`, two GGUF shards totaling 36,616,810,784 bytes (~36.62 GB); old `UD-Q4_K_M` removed; historical QAT 5.2-bit MLX (34.5 GiB) removed |
 | Draft | RadixArk DFlash2, 753 MiB |
 | KV cache | `nvfp4` (the 4-bit KV Qwen4 was trained with) |

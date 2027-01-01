@@ -31,7 +31,7 @@
 
 | 组件 | 版本 |
 |---|---|
-| 引擎 | Splash-fast `1.1.3`（独立版本号，基于 1.1.2 / 上游 Splash 1.9.2 + 来自 Sparrow 的 PM1 Copy Drafting；ANE GDN Prefill 默认关闭；`1.1.2` 通过 `SPLASH_PROFILE=m4air112` 回退，旧版 `m4air111`/`m4air101`/`m4air100`/`m4air3`/`m4air2`/`m4air1`/`stock` 也可回退） |
+| 引擎 | Splash-fast `1.1.4`（独立版本号，基于 1.1.3 / 上游 Splash 1.9.3；保留 PM1 Copy Drafting、默认关闭的 ANE GDN Prefill，并整合 Glimmer/Pixtral 支持；`1.1.3` 通过 `SPLASH_PROFILE=m4air113` 回退，`1.1.2` 通过 `m4air112` 回退，旧版 `m4air111`/`m4air101`/`m4air100`/`m4air3`/`m4air2`/`m4air1`/`stock` 也可回退） |
 | 当前方案 A 模型（2026-12-29） | Unsloth Dynamic v3.5 `UD-Q4_K_XL`，2 个 GGUF 分片共 36,616,810,784 bytes（约 36.62 GB）；旧 `UD-Q4_K_M` 已删除；历史 QAT 5.2-bit MLX（34.5 GiB）已删除 |
 | 草稿 | RadixArk DFlash2，753 MiB |
 | KV 缓存 | `nvfp4`（Qwen4 训练时使用的 4-bit KV） |

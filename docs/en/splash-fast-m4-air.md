@@ -7,12 +7,13 @@
 **Splash-fast** is an independently versioned runtime (not an official upstream build):
 
 - Repository: <https://github.com/flying1574/splash-fast>
-- Long-lived branches: `main` / `m4-air-qwen4` (`m4-air-qwen4-1.9.2` keeps the 1.9.2 / 1.1.2 build; `1.1.3` builds on `main` from 1.1.2 plus PM1; `m4-air-qwen4-1.9.1` keeps the 1.9.1 candidate build)
-- Current release: `1.1.3` (based on `1.1.2` / upstream Splash 1.9.2, adding PM1 copy drafting from Sparrow; keeps the default-off ANE GDN prefill; `1.1.2` / `1.1.1` / `1.0.1` remain as fallbacks)
-- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.1.3>
-- Archive: `splash-1.1.3-arm64-macos26.tar.gz`
-- SHA-256: `316fafa132795b3c2fdcc152a201ecbf7c4a6ebb57cd795a2d5104abad83c2ec`
-- Commit: `36199691469023460a37e29ff62ce2baaab288e9`
+- Long-lived branches: `main` / `m4-air-qwen4` (`m4-air-qwen4-1.9.2` keeps the 1.9.2 / 1.1.2 build; `1.1.3` builds on `main` from 1.1.2 plus PM1; `1.1.4` merges upstream 1.9.3 on `main`; `m4-air-qwen4-1.9.1` keeps the 1.9.1 candidate build)
+- Current release: `1.1.4` (based on `1.1.3` / upstream Splash 1.9.3: Qwen GDN alignment, expert prefetch, ANE FFN startup fix, Muse Glimmer / Pixtral support, strict tool schemas, encrypted persistent cache; keeps PM1 copy drafting from Sparrow and the default-off ANE GDN prefill; `1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` remain as fallbacks)
+- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.1.4>
+- Archive: `splash-1.1.4-arm64-macos26.tar.gz`
+- SHA-256: `9e15f83d8c25174d5a66255de231dd0eba7487707db76b1e7151bd5039a8bf70`
+- Commit: `126659a7`
+- Previous release `1.1.3`: SHA-256 `316fafa132795b3c2fdcc152a201ecbf7c4a6ebb57cd795a2d5104abad83c2ec`, commit `36199691469023460a37e29ff62ce2baaab288e9`
 - Previous release `1.1.2`: SHA-256 `17215736c65d27a3e1d53ff831e52145b0745a44287cd89728640ffaa496a06c`, commit `5046e746c664ef0f4cae9133ae08be2e7f052ed1`
 - `1.1.1`: SHA-256 `e468d7cd0779426be9ce3e4a0d023b17a8ea7e0dba5b240b3c9774fa59429be6`, commit `99bfc29285bac68624ab14d31dc36ece25be942b`
 - Older release `1.0.1`: SHA-256 `5887d23d7d061583cb567b552cd66d9d8e90ab449ddf8b6646b34016981ee3de`, commit `c4bfd343885eae8706440aeaa1c071005ab63e1d`
@@ -390,6 +391,22 @@ Verdict: Splash-fast 1.1.2 and official Splash 1.9.2 are **equivalent** on this 
 - Limit: gains are concentrated in high-copy coding edits; another bugfix coding prompt had large reasoning-token variance and only +3.9% decode, inside noise, so this is not a universal gain. No full long-context 8K–128K three-round rerun; the `1.1.2` baseline table still applies.
 - Raw data: `results/plan-a-fast113-pm1-rename-6r.tsv`, `results/plan-a-fast113-pm1-rename-abba4.tsv`, `results/plan-a-fast113-pm1-8k-control.tsv`, `results/plan-a-fast113-pm1-exactness.tsv`.
 
+### 3.13 `1.1.4`: upstream Splash 1.9.3 + Glimmer / Pixtral support (2027-01-01)
+
+`1.1.4` builds on `1.1.3` and merges upstream Splash `1.9.3` (`0f6074d4`, 21 commits), keeping PM1, the M4 tuning and the default-off ANE GDN prefill. Six conflicts were resolved (`RuntimeResources.mm`, `Runtime.cpp`, `QwenTarget.cpp`, `Qwen4ExpTarget.cpp`, `dev/native.mk`, `README.md`); `LookupProposals` and the new `AneProjection` merged cleanly. Upstream brings Qwen GDN normalization/decay alignment, expert prefetch, ANE FFN startup fixes, strict tool schemas, Muse Glimmer 1.5 / Pixtral (Mistral 5 Nano) support and encrypted persistent cache. **The persistent cache is rebuilt once on first start; GDN alignment may change greedy output.**
+
+Local M4 Air result (Unsloth UD-Q4_K_XL, RadixArk DFlash2, 128K, 24G, nvfp4, ANE off, one cold/hot round, 512 output, `temperature=0`):
+
+| Input | Cold TTFT | Cold prefill | Cold decode | Cold accept | Hot TTFT | Hot decode |
+|---|---:|---:|---:|---:|---:|---:|
+| 8K | 19.95 s | 417 tok/s | 49.5 tok/s | 0.584 | 0.10 s | 46.3 tok/s |
+| 32K | 86.80 s | 380 tok/s | 36.1 tok/s | 0.386 | 0.24 s | 38.0 tok/s |
+
+- `ANE=p3` 8K single round: cold TTFT **16.90 s**, prefill **493 tok/s**, cold decode **48.2 tok/s**, cold accept 0.536; hot 0.13 s / 54.6 tok/s / 0.567; `/status` `ane_gdn.state=on`, pipelined true, 2 commands, 120 evaluations, 0 reruns.
+- Plan B (AtomicChat v6) 1.1.4 smoke: `schema_version=9`, `ane_gdn/ane_ffn=off`, `system_pressure=normal`; short request returned `2`, decode **54.72 tok/s**, accepted 18/48 (short smoke only; no 8K/32K benchmark yet).
+- Muse Glimmer 1.5 30B was also tested on the same 1.1.4 runtime (UD-Q4_K_XL + mmproj Q8_0 + BF16 assistant draft): 2K/8K/32K cold decode 15.4 / 12.2 / 10.9 tok/s; see [Glimmer test](glimmer-1.5-test.md). Glimmer is dense 30B and is not comparable to Qwen4 MoE on speed.
+- Limitation: single cold/hot round and smoke, not a three-size three-round ABBA; Glimmer/Pixtral code is integrated but no full quality regression yet. Raw data: `results/plan-a-fast114-q4kxl-8-32k-1r.tsv`, `results/plan-a-fast114-ane-p3-8k-1r.tsv`, `results/glimmer-1.5-fast114-2-8-32k-1r.tsv`.
+
 ## 4. Prefix-cache practice
 
 Splash already has `--persistent-cache` and `--cached-states exact`; no code change is needed. With a ~35.8K prompt, a fixed prefix and different suffixes, using an isolated cache:
@@ -427,7 +444,7 @@ Raw data: `results/plan-a-activations-auto.tsv`
 In the local `localai` directory:
 
 ```bash
-# Default: 1.1.3 with the ANE off (1.1.2 / upstream 1.9.2 + PM1 copy drafting; SPLASH_COPY_TRACK defaults to 2)
+# Default: 1.1.4 with the ANE off (1.1.3 / upstream Splash 1.9.3 + PM1 copy drafting; SPLASH_COPY_TRACK defaults to 2)
 ./scripts/start-A.sh
 
 # Turn on the ANE GDN prefill (available since 1.1.1): p3 = pipelined across chunks (8K cold TTFT about −12%, 32K about −20%), p1 = serial
@@ -435,7 +452,8 @@ In the local `localai` directory:
 ANE=p3 ./scripts/start-A.sh
 ANE=p1 ./scripts/start-A.sh
 
-# Fallback to 1.1.2, 1.1.1, 1.0.1, 1.0.0 (old 1.8.2 base) and earlier 1.8.2-m4air.3/.2/.1
+# Fall back to 1.1.3, 1.1.2, 1.1.1, 1.0.1, 1.0.0 (old 1.8.2 baseline) and older 1.8.2-m4air.3/.2/.1
+SPLASH_PROFILE=m4air113 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air112 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air111 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air101 ./scripts/start-A.sh
@@ -456,10 +474,10 @@ VERIFY_ROWS=all ./scripts/start-A.sh
 
 `EXPERT_FILE_CACHE`, `VERIFY_ROWS`, `PLE_MEMORY`, `PLE_FILE_CACHE`, `STATE_FORMAT` and `MAX_CONC` are optional environment variables; when unset the launcher passes no flag and the engine default applies. None gave a stable gain on this machine (section 3.7 and Plan A section 6), so leave them unset for daily use.
 
-The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air113`, `m4air112`, `m4air111`, `m4air101`, `m4air100`, `m4air3`, `m4air2`, `m4air1`, `stock`) and `ANE=off|p1|p3`. Download and extract the release into `engines/splash-1.1.3/` first:
+The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air113`, `m4air112`, `m4air111`, `m4air101`, `m4air100`, `m4air3`, `m4air2`, `m4air1`, `stock`) and `ANE=off|p1|p3`. Download and extract the release into `engines/splash-1.1.4/` first:
 
 ```bash
-VER=1.1.3
+VER=1.1.4
 DL=splash-$VER-arm64-macos26.tar.gz
 mkdir -p engines/splash-$VER
 curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/$VER/$DL"
@@ -479,8 +497,8 @@ Keep Splash-fast only while:
 
 The Plan A verification on 2026-12-22 (section 3.6) is complete: the 1.9.1 candidate was about −8.9% / −7.2% cold TTFT at 64K/128K versus `1.0.0`, but had no independent gain over official 1.9.1; after removing PR #1308 it was promoted as **`1.0.1`**. Rules going forward:
 
-1. `1.1.3` is the Plan A daily default (`SPLASH_PROFILE=m4air`, ANE off, PM1 copy drafting on by default); `1.1.2` remains as `m4air112` fallback, `1.1.1` as `m4air111`, `1.0.1` as `m4air101` and `1.0.0` as `m4air100`; legacy `1.8.2-m4air.3/.2/.1` and official 1.8.2 remain available.
+1. `1.1.4` is the Plan A daily default (`SPLASH_PROFILE=m4air`, ANE off, PM1 copy drafting on by default); `1.1.3` remains as `m4air113` fallback, `1.1.2` as `m4air112` fallback, `1.1.1` as `m4air111`, `1.0.1` as `m4air101` and `1.0.0` as `m4air100`; legacy `1.8.2-m4air.3/.2/.1` and official 1.8.2 remain available.
 2. The ANE becomes the default only after about a week of daily use with `ANE=p3` without a bracket-only answer or an ANE rerun; then `start-A.sh`'s default changes and is recorded here.
 3. Any future upstream version (later 1.9.x) must pass same-thermal ABBA on this machine (32K/64K/128K, recording cache rebuild, experts, decode, acceptance and memory pressure); promote only if cold TTFT is stably 3–5% faster with no regression.
-4. This round measured speed only; before relying on it daily, run the tool-call / IAM JSON / Go-fix / real coding regression and verify the first persistent-cache v3 rebuild.
+4. 1.1.4 is a single-round/smoke result; before relying on it daily, run the tool-call / IAM JSON / Go-fix / real coding regression and verify the first encrypted persistent-cache rebuild under 1.9.3.
 5. Prefer focused microbenchmarks (for example choosing MoE prefill `m64/m128` tiles by rows per expert) instead of switching engines only because upstream bumps a version number.

@@ -1,0 +1,2 @@
+check	prompt_tokens	completion	ttft_s	prefill_tps	decode_tps	total_s	drafted	accepted	accept_rate	schema_version	system_pressure	headroom_gib	finish	content
+smoke	31	25	0.168	185	54.72	0.606	48	18	0.375	9	normal	1.25	stop	2

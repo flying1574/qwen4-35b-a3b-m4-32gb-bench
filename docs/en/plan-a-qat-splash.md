@@ -1,6 +1,8 @@
-# Plan A: Splash-fast 1.1.3 + RadixArk DFlash2 (current model: Unsloth UD-Q4_K_XL)
+# Plan A: Splash-fast 1.1.4 + RadixArk DFlash2 (current model: Unsloth UD-Q4_K_XL)
 
 > 中文版：[方案 A 部署与结果](../zh-CN/plan-a-qat-splash.md)
+>
+> **2027-01-01 update:** the engine is upgraded to **Splash-fast 1.1.4** (upstream Splash 1.9.3: Qwen GDN alignment, expert prefetch, ANE FFN startup fix, Muse Glimmer / Pixtral support, strict tool schemas, encrypted SSD cache; PM1 copy drafting and default-off ANE GDN prefill kept). The persistent cache is rebuilt once on first start; `1.1.3` remains as `SPLASH_PROFILE=m4air113`. The top of section 4 has the 1.1.4 measurements; the 1.1.3 single-round result is kept as history.
 >
 > **2026-12-29 update:** Plan A's main model switched from `UD-Q4_K_M` to **Unsloth Dynamic v3.5 `UD-Q4_K_XL`** (`unsloth/Qwen4-35B-A3B-GGUF`, updated 2026-12-28). The old `UD-Q4_K_M` was removed from this machine; the engine stays Splash-fast 1.1.3, draft RadixArk DFlash2, KV `nvfp4`, 24G budget. The new-model measurements are at the top of section 4; Q4_K_M results are kept as history.
 >
@@ -14,7 +16,7 @@ This is the current daily configuration on this machine.
 
 | Part | Choice | Link |
 |---|---|---|
-| Engine | Splash-fast 1.1.3 (based on 1.1.2 / upstream Splash 1.9.2; adds PM1 copy drafting from Sparrow, `SPLASH_COPY_TRACK` default 2; default-off ANE GDN prefill; [Splash-fast runtime](splash-fast-m4-air.md)) | <https://github.com/flying1574/splash-fast/releases/tag/1.1.3> |
+| Engine | Splash-fast 1.1.4 (based on 1.1.3 / upstream Splash 1.9.3; keeps PM1 copy drafting from Sparrow (`SPLASH_COPY_TRACK` default 2), default-off ANE GDN prefill, and adds Glimmer/Pixtral support; [Splash-fast runtime](splash-fast-m4-air.md)) | <https://github.com/flying1574/splash-fast/releases/tag/1.1.4> |
 | Main model | `unsloth/Qwen4-35B-A3B-GGUF` · `UD-Q4_K_XL` (Unsloth Dynamic v3.5, 2 shards, ~36.62 GB) | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> (the ModelScope mirror has no v3.5 update yet) |
 | Draft | `RadixArk/Qwen4-35B-A3B-Dflash2` (753 MiB) | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4` (trained 4-bit KV) | — |
@@ -26,8 +28,8 @@ The current main model is Unsloth Dynamic v3.5 GGUF `UD-Q4_K_XL`: `Qwen4-35B-A3B
 ## 2. Install and download
 
 ```bash
-# Default Plan A engine: download/extract 1.1.3 into engines/splash-1.1.3/ first (see splash-fast-m4-air.md)
-# 1.1.3 = 1.1.2 + Sparrow PM1 copy drafting (SPLASH_COPY_TRACK default 2); model/KV/persistent cache format unchanged.
+# Default Plan A engine: download/extract 1.1.4 into engines/splash-1.1.4/ first (see splash-fast-m4-air.md)
+# 1.1.4 = 1.1.3 + upstream Splash 1.9.3 (PM1 copy drafting and default-off ANE GDN prefill kept; persistent cache format upgraded and rebuilt once).
 # 1.0.x / 1.1.x use persistent cache format v3; the old 23-25G v2 cache is not reused and the first long session needs a rebuild.
 # Fallback to 1.1.2: SPLASH_PROFILE=m4air112 ./scripts/start-plan-a.sh; fallback 1.1.1: m4air111, 1.0.1: m4air101, 1.0.0: m4air100
 # Official Homebrew 1.8.2 is only needed for the stock fallback:
@@ -50,7 +52,7 @@ ModelScope mirrors are usually faster in mainland China, but as of 2026-12-29 th
 SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 ```
 
-The launcher defaults to `SPLASH_PROFILE=m4air` (Splash-fast 1.1.3: 1.1.2 + Sparrow PM1 copy drafting, ANE off; default `--activations auto` still runs BF16 prefill on this M4); fall back to `1.1.2` with `SPLASH_PROFILE=m4air112`, `1.1.1` with `SPLASH_PROFILE=m4air111`, `1.0.1` with `m4air101`, `1.0.0` with `m4air100`, or official Homebrew 1.8.2 with `SPLASH_PROFILE=stock`. Turn on the ANE prefill with `ANE=p3` (on 1.1.1, 8K/32K cold TTFT about −12% / −20%; on 1.1.2-rc.1, 8K cold TTFT 17.68 → 14.51 s, resident KV down to about 114,688 tokens; see [ANE prefill port design](ane-prefill-design.md) and [Splash-fast notes](splash-fast-m4-air.md)). Optional runtime LoRA uses `SPLASH_LORA=omp` (off by default, separate cache directory; see [alternatives section 9.1](alternatives.md)). Note that `1.0.1` moves to persistent cache format v3, so the old v2 cache in `cache/splash` is not reused; upstream 1.9.2 (`1.1.2`) empties every persistent cache once, so the first long session needs a rebuild.
+The launcher defaults to `SPLASH_PROFILE=m4air` (Splash-fast 1.1.4: 1.1.3 / upstream Splash 1.9.3 + PM1 copy drafting, ANE off; default `--activations auto` still runs BF16 prefill on this M4); fall back to `1.1.3` with `SPLASH_PROFILE=m4air113`, `1.1.2` with `SPLASH_PROFILE=m4air112`, `1.1.1` with `SPLASH_PROFILE=m4air111`, `1.0.1` with `m4air101`, `1.0.0` with `m4air100`, or official Homebrew 1.8.2 with `SPLASH_PROFILE=stock`. Turn on the ANE prefill with `ANE=p3` (on 1.1.1, 8K/32K cold TTFT about −12% / −20%; on 1.1.2-rc.1, 8K cold TTFT 17.68 → 14.51 s, resident KV down to about 114,688 tokens; see [ANE prefill port design](ane-prefill-design.md) and [Splash-fast notes](splash-fast-m4-air.md)). Optional runtime LoRA uses `SPLASH_LORA=omp` (off by default, separate cache directory; see [alternatives section 9.1](alternatives.md)). Note that `1.0.1` moves to persistent cache format v3, so the old v2 cache in `cache/splash` is not reused; upstream 1.9.2 (`1.1.2`) empties every persistent cache once, so the first long session needs a rebuild.
 
 Equivalent core command:
 
@@ -80,22 +82,25 @@ Note: when `bench-daily.sh` constructs a 128K input, its actual prompt is about 
 
 ## 4. Results (512 output, temperature 0)
 
-### Current model: Unsloth UD-Q4_K_XL (Dynamic v3.5) + Splash-fast 1.1.3 (2026-12-29, single-round smoke)
+### Current model: Unsloth UD-Q4_K_XL (Dynamic v3.5) + Splash-fast 1.1.4 (2027-01-01, single round)
 
-Configuration: Splash-fast 1.1.3 (PM1 copy drafting on by default, ANE off), `unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_XL` (Dynamic v3.5, updated 2026-12-28), RadixArk DFlash2, `--max-memory 24G`, `--kv-format nvfp4`, `--cached-states exact`, `--language-only --offline`, 128K context, 512 output, `temperature=0`. The old `UD-Q4_K_M` was removed.
+Configuration: Splash-fast 1.1.4 (PM1 copy drafting on by default, ANE off), `unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_XL` (Dynamic v3.5, updated 2026-12-28), RadixArk DFlash2, `--max-memory 24G`, `--kv-format nvfp4`, `--cached-states exact`, `--language-only --offline`, 128K context, 512 output, `temperature=0`. The old `UD-Q4_K_M` was removed.
 
 | Input | Actual prompt tokens | Cold TTFT | Cold prefill | Cold decode | Cold acceptance | Hot TTFT | Hot decode | Hot acceptance |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 8K | 8,325 | 21.64 s | 385 tok/s | 49.6 tok/s | 0.547 | 0.12 s | 46.8 tok/s | 0.457 |
-| 32K | 32,994 | 81.77 s | 403 tok/s | 40.1 tok/s | 0.413 | 0.24 s | 42.0 tok/s | 0.418 |
+| 8K | 8,325 | 19.95 s | 417 tok/s | 49.5 tok/s | 0.584 | 0.10 s | 46.3 tok/s | 0.475 |
+| 32K | 32,994 | 86.80 s | 380 tok/s | 36.1 tok/s | 0.386 | 0.24 s | 38.0 tok/s | 0.421 |
 
-Raw data: `results/plan-a-fast113-q4kxl-8-32k-1r.tsv`. Startup log: resident routed experts **8,807 / 10,240 (86%)** at 128K context, PLE `per_layer_token_embd.weight` 10,986 MiB streams from local storage, `memory_governor.headroom` about 648–874 MiB, `system_pressure=normal`, swap about 201.69 MB; prefill expert read hit rate about 86.7%.
+Raw data: `results/plan-a-fast114-q4kxl-8-32k-1r.tsv`. Startup log: resident routed experts **8,807 / 10,240 (86%)** at 128K context, PLE `per_layer_token_embd.weight` 10,986 MiB streams from local storage, `memory_governor.headroom` about 648–874 MiB, `system_pressure=normal`, swap about 201.69 MB; prefill expert read hit rate about 86.7%.
 
-This is a **single-round** cold/hot smoke, not a three-round baseline; pressure after the run was about 12–18%. Against the old `UD-Q4_K_M` (1.1.2 three-round 8K/32K cold TTFT 18.15/76.48 s, cold decode 55.2/48.7 tok/s), the new model is currently slower in this single round; the visible difference is the larger Q4_K_XL file (36.62 GB vs 35.18 GB), with resident experts dropping from about 9,460 to 8,807. Unsloth's v3.5 claim is quality/reasoning length (Terminal Bench 4.1 etc.); this machine has not run a full Coding/Agent quality regression, so that claim is not a local measurement.
+This is a **single-round** cold/hot smoke, not a three-round baseline; pressure after the run was about 11–13%. Against the old `UD-Q4_K_M` (1.1.2 three-round 8K/32K cold TTFT 18.15/76.48 s, cold decode 55.2/48.7 tok/s), the new model is currently slower in this single round; the visible difference is the larger Q4_K_XL file (36.62 GB vs 35.18 GB), with resident experts dropping from about 9,460 to 8,807. Unsloth's v3.5 claim is quality/reasoning length (Terminal Bench 4.1 etc.); this machine has not run a full Coding/Agent quality regression, so that claim is not a local measurement.
+
+- `ANE=p3` 8K single round: cold TTFT **16.90 s**, Prefill **493 tok/s**, cold Decode **48.2 tok/s**, accept **0.536**; hot TTFT 0.13 s, hot Decode **54.6 tok/s**, accept 0.567; `/status` `ane_gdn.state=on`, pipelined true, 2 commands, 120 evaluations, 0 reruns. Raw data: `results/plan-a-fast114-ane-p3-8k-1r.tsv`.
+- The 1.1.3 single-round smoke (8K/32K cold TTFT 21.64/81.77 s, cold Decode 49.6/40.1 tok/s) is kept in `results/plan-a-fast113-q4kxl-8-32k-1r.tsv`; 1.1.4 adds upstream 1.9.3 fixes, and single-round numbers are not evidence of a stable version gain.
 
 ### 1.1.2 baseline: Unsloth UD-Q4_K_M + Splash-fast 1.1.2 (2026-12-27, 3 rounds)
 
-> The daily engine is now **1.1.3** (1.1.2 + Sparrow PM1 copy drafting); on the pure rename coding task, PM1 measured mean decode **+18.0%** with **6/6 identical** final output — see [Splash-fast section 3.12](splash-fast-m4-air.md). The table below keeps the 1.1.2 8K–128K long-context baseline.
+> The daily engine is now **1.1.4** (1.1.2 + Sparrow PM1 copy drafting); on the pure rename coding task, PM1 measured mean decode **+18.0%** with **6/6 identical** final output — see [Splash-fast section 3.12](splash-fast-m4-air.md). The table below keeps the 1.1.2 8K–128K long-context baseline.
 
 Configuration: Splash-fast `1.1.2-rc.1` (same engine code as the final `1.1.2`), `unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_M`, RadixArk DFlash2, `--max-memory 24G`, `--kv-format nvfp4`, `--cached-states exact`, `--language-only --offline`, 512 output, `temperature=0`. 8K/32K/64K used the default 128K context; the 128K input (131,651 tokens) used 256K context. Three cold requests (unique nonce) and an immediately replayed hot request per round; TTFT, decode and acceptance are medians; prefill is the three-round mean.
 

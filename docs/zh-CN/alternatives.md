@@ -464,9 +464,12 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 重启后的 128K 近失追问：同一 131,659-token prompt 只改最后一句问题，重启服务后发送。官方 1.9.1 启动恢复 `6 restore points / 7464 KV blocks / 2948 MiB`，但请求仍报 `KV matched 131,616 tokens past the last state`、`cached_tokens=0`，做完整 Prefill（TTFT 430.52 s / Decode 30.1）；1.0.0 启动恢复 `0 restore points / 0 KV blocks`、`nothing matched`，也做完整 Prefill（427.88 s / 39.5）。两者在该场景都没有可用的状态边界，不能把近失追问当作已提速；真正的多轮消息边界前缀复用尚未测试。原始行：`results/plan-b-atomicchat-v6-191-abba.tsv`、`results/plan-b-atomicchat-v6-191-restart-128k.tsv`。
 - 结论：官方 1.9.1 是方案 B 上可见的 Prefill 更新，尤其 8K（约 −12% 冷 TTFT），但还不足以单独判定替换方案 A；它支持在 1.9.1 基础上做下一轮方案 A 候选验证。方案 B 的无审查 GGUF 权重与方案 A 的 QAT 5.2-bit 质量/安全属性不同，保留为独立备选与接入测试对象，不改默认运行时。
 
-### 17.0 当前默认运行时：Splash-fast 1.1.3（1.1.2 实测保留；ANE 关闭，2026-12-27）
+### 17.0 当前默认运行时：Splash-fast 1.1.4（1.1.3 / 上游 1.9.3；ANE 关闭，2027-01-01）
 
-- `start-B.sh` 默认引擎从 1.1.2 改为 1.1.3，与方案 A 一致；`SPLASH_PROFILE=m4air112` 回退 1.1.2，`m4air111` 回退 1.1.1，`m4air101` 回退 1.0.1。
+- `start-B.sh` 与方案 A 默认同为 1.1.4；`SPLASH_PROFILE=m4air113` 回退 1.1.3，`m4air112` 回退 1.1.2，`m4air111` 回退 1.1.1，`m4air101` 回退 1.0.1。1.9.3 起持久缓存格式升级并加密，1.1.4 首次启动会重建一次持久缓存。
+- 1.1.4 = 1.1.3 + 上游 Splash 1.9.3（Qwen GDN 对齐、专家预取、ANE FFN 启动修复、Glimmer/Pixtral 支持、严格工具 Schema、加密持久缓存）；保留 PM1 Copy Drafting 与默认关闭的 ANE GDN Prefill。方案 A 1.1.4 单轮 8K/32K：冷 TTFT **19.95 / 86.80 s**，冷 Decode **49.5 / 36.1 tok/s**，接受率 0.584 / 0.386；`ANE=p3` 8K 冷 TTFT **16.90 s**、Prefill **493 tok/s**、Decode **48.2 tok/s**，`/status` `ane_gdn.state=on`、pipelined true、120 次评估、0 次重算。原始数据：`results/plan-a-fast114-q4kxl-8-32k-1r.tsv`、`results/plan-a-fast114-ane-p3-8k-1r.tsv`。
+- 方案 B 1.1.4 烟测（AtomicChat v6，128K/24G/nvfp4，ANE 关闭）：`schema_version=9`、`ane_gdn/ane_ffn=off`、`system_pressure=normal`；短请求返回 `2`，Decode **54.72 tok/s**，接受 18/48。未跑 8K/32K 正式基准。
+- 同运行时 Muse Glimmer 1.5 30B（Dense）：2K/8K/32K 冷 Decode 15.4 / 12.2 / 10.9 tok/s，工具调用与视觉正常；见 [Glimmer 实测](glimmer-1.5-test.md)。不作为方案 A/B 默认。
 - 方案 B 不提供 `ANE` 开关：ANE GDN Prefill 只在方案 A 的模型上验证过。脚本启动前会 `unset SPLASH_ANE_GDN SPLASH_ANE_GDN_PIPELINE`，环境里残留这两个变量也不会打开 ANE。
 - 1.1.2 = 1.1.1 + 上游 Splash 1.9.2。方案 A 的同热态 ABBA（[Splash-fast 说明](splash-fast-m4-air.md) 3.11 节）显示 1.1.2 与 1.1.1、官方 1.9.2 单请求速度等价；1.1.1 在 ANE 关闭时又与 1.0.1 逐位一致（3.9 节），所以下面 17.1 节在 1.0.1 上测的草稿对照结论不变。
 - 1.1.3 = 1.1.2 + 来自 Sparrow 的 PM1 Copy Drafting（`SPLASH_COPY_TRACK` 默认 2）。方案 A 的高复制编码任务验证 Decode +18.0%、输出 6/6 一致（[Splash-fast 说明](splash-fast-m4-air.md) 3.12 节）；方案 B 未另行复测 PM1，默认跟随同一引擎。
