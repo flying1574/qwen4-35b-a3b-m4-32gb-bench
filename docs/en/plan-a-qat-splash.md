@@ -6,6 +6,8 @@
 >
 > **2027-01-01 1.1.5 update:** adds upstream PR #1633 Streamed MoE Chained Execution on top of 1.1.4. ABBA cold decode 8K/32K/64K 42.20→50.50 / 43.40→47.10 / 47.50→50.30 tok/s (+19.7% / +8.5% / +5.9%); `--verify-rows all` outputs are bit-identical; 1.1.4 falls back via `m4air114`. See [Splash-fast 3.15/3.16](splash-fast-m4-air.md).
 >
+> **2027-01-02:** follow-up upstream PR #1617 / #1693 / #1627 / #1684 tested on 1.1.5 showed no stable gain and were not promoted; PR #1609 and the Muse Glimmer direction were cancelled. See [Splash-fast section 3.17](splash-fast-m4-air.md).
+>
 > **2026-12-29 update:** Plan A's main model switched from `UD-Q4_K_M` to **Unsloth Dynamic v3.5 `UD-Q4_K_XL`** (`unsloth/Qwen4-35B-A3B-GGUF`, updated 2026-12-28). The old `UD-Q4_K_M` was removed from this machine; the engine stays Splash-fast 1.1.3, draft RadixArk DFlash2, KV `nvfp4`, 24G budget. The new-model measurements are at the top of section 4; Q4_K_M results are kept as history.
 >
 > **2026-12-27 update:** the engine is upgraded to **Splash-fast 1.1.3** (1.1.2 / upstream Splash 1.9.2 plus PM1 copy drafting ported from Sparrow; default-off ANE GDN prefill kept; model weights, KV and persistent cache format unchanged). Section 4 keeps the 1.1.2 8K–128K three-round baseline; see [Splash-fast section 3.12](splash-fast-m4-air.md) for the PM1 coding measurements.

@@ -456,11 +456,29 @@ off 时每遍只有约 1,500 次专家需要从 SSD 读，所以 macOS 文件缓
 - MoE `gate_up + down` 在 8K/32K/64K 为 **26.2 / 39.9 / 21.3 ms**，`moe_expert_load` 为 **1.06 / 6.35 / 11.50 ms**；Dense `gguf_decode_sg_*` 仍是最大单项，不能只优化 GEMV 或只看 TPS。
 - 草稿 ABBA（同一 1.1.4 + UD-Q4_K_XL，RadixArk vs Inco，8K/32K/64K 各 1 轮冷热）：冷 Decode 均值 RadixArk/Inco 为 8K 35.95/35.35、32K 33.00/30.15、64K 39.75/34.65 tok/s；冷 TTFT Inco 慢约 4–18%。单遍接受率波动大，但当前没有证据支持替换 RadixArk，继续保留 RadixArk 默认。原始数据：`results/plan-a-fast114-draft-abba.tsv`。
 - **后续候选评估**（均未改变当前默认）：
-  1. **PR #1617（Vectorized GGUF Repack + Coalesced Expert Load）**：diff 786 行，仅改 `runtime/metal/kernels/shared/gguf_repack.metal`；在当前 1.1.5 上 `git apply --check` 干净通过，是最低风险的下一项。应重点测 8K/32K/64K 冷 Prefill，而不是只看 Repack kernel 时间；若 `moe_expert_load` 已被 GPU 计算覆盖，端到端收益会小。
+  1. **PR #1617（Vectorized GGUF Repack + Coalesced Expert Load）**：diff 786 行，仅改 `runtime/metal/kernels/shared/gguf_repack.metal`；在当前 1.1.5 上 `git apply --check` 干净通过，是最低风险的下一项。应重点测 8K/32K/64K 冷 Prefill，而不是只看 Repack kernel 时间；若 `moe_expert_load` 已被 GPU 计算覆盖，端到端收益会小。（后续已在 3.17 节实测，未转正。）
   2. **PR #1539 / #1607（ANE 读 MoE prompt / 动态 ANE mixer share）**：diff 分别约 6,524 / 8,623 行，且在当前树 `git apply --check` 均在 `Makefile` 失败，需要手工 rebase；M4 Air 只有单颗 16 核 ANE，不能套用 M3 Ultra 双 ANE 的 21–22% 数据；等 #1617 后再做，并保留默认关闭的 ANE GDN P3。
   3. **PR #1595（Speculative Expert Dropping）**：diff 944 行、可干净应用，但属于 opt-in 近似优化，会丢弃 speculative verify rows 的低权重专家，不保证与原模型等价；只适合单独质量实验，不进入默认方案。
   4. **inferd 的 GG_LIVE / GG_NOGATHER / 2048-row Prefill chunk**：作为设计参考；需要改 MoE Gather/GEMM 结构，优先级低于 #1617；可在后续单独测 chunk 2048/3072/4096 对 Prefill 与 p99 Decode 的影响。
   5. **QDA-Qwen4-35B-A3B-Q4-GGUF**：约 36.2 GB 的质量对照模型，作者 LiveCodeBench 数据未经 M4 Metal 原生验证，暂不替换 UD-Q4_K_XL。
+
+### 3.17 1.1.5 后续 PR 验证（2027-01-02）：#1617 / #1693 / #1627 / #1684 均无稳定收益；#1609 取消
+
+在 Splash-fast 1.1.5 上依次构建并测试了 4 个上游候选，全部未改动方案 A/B 默认引擎、模型和启动脚本。统一配置：Unsloth UD-Q4_K_XL、RadixArk DFlash2、128K、24G、nvfp4、ANE 关闭、512 输出、`temperature=0`；ABBA 顺序 `1.1.5 → 候选 → 候选 → 1.1.5`，每遍独立启动和缓存，8K/32K/64K 各 1 轮冷/热。
+
+| 候选 | 改动 | 8K 冷 TTFT | 32K 冷 TTFT | 64K 冷 TTFT | 冷 Decode 变化（8K / 32K / 64K） | 判定 |
+|---|---|---:|---:|---:|---:|---|
+| PR #1617 | Vectorized GGUF Repack + Coalesced Expert Load | +0.9% | +3.7% | +4.3% | +7.9% / −0.8% / +9.9% | No-Go；Prefill 均值反而慢 2.1–5.0%，Decode 差异在接受率波动内 |
+| PR #1693（含 #1690） | 与 #1690 堆叠的调度改动 | +12.8% | +11.9% | +3.4% | −3.6% / −6.7% / +6.7% | No-Go；8K/32K 冷 TTFT 与 Decode 均变差，64K 不显著 |
+| PR #1627 | 需手工 rebase（与 #1633 在 `moe_gguf.metal:646` 冲突） | +4.0% | +3.7% | +7.4% | −12.0% / +3.6% / −17.0% | No-Go；64K 冷 TTFT 慢 7.4%、冷 Decode 低 17%，8K 冷 Decode 也低 12% |
+| PR #1684 | ExpertStore 调度优化 | +21.4% | +12.6% | +0.3% | −7.9% / −9.4% / +5.1% | No-Go；8K/32K 在热态下也慢于基线，64K 冷 TTFT 持平 |
+
+- 原始数据：`results/plan-a-fast115-vs-pr1617-abba.tsv`、`plan-a-fast115-vs-pr1693-abba.tsv`、`plan-a-fast115-vs-pr1627-abba.tsv`、`plan-a-fast115-vs-pr1684-abba.tsv`（均含 `pass`、`engine` 列）。
+- 无风扇 M4 Air 的热漂移依然明显：例如 #1684 的 8K 冷 TTFT 基线两遍为 18.77 → 22.26 s，候选两遍为 24.28 / 25.53 s；64K 两臂均在 187–189 s 内持平。因此这些负结果**不能当作每个候选都造成真实回退**；能确认的是**没有出现可复现的正向收益**，不足以转正。
+- 4 个候选在短请求 + `--verify-rows all` 下的 `content` / `reasoning_content` SHA-256 与 1.1.5 一致；正确性通过不能替代性能门槛。
+- #1617、#1627、#1684 的候选引擎、分支和 tag 已删除；#1693 未转正。当前默认仍为 1.1.5，不再追加这些小补丁。
+- **PR #1609（Muse Glimmer 1.5 30B `--ane-layers`）取消**：该 PR 基于上游 1.9.2，改动 170 个文件（+20,057/−2,889），与 1.1.5 合并有 46 个冲突；计划先以 1.9.2 + PR 独立评估，但按用户决定停止 Glimmer 方向，未生成 `--ane-layers` 预处理文件、没有测试数据，评估分支和 tag 已删除。Muse Glimmer 不再作为后续候选。
+- 其余候选状态：#1539 / #1607 仍需手工 rebase 且 M4 Air 只有单颗 16 核 ANE；#1595 是 opt-in 近似优化；inferd 的 GG_LIVE / GG_NOGATHER 与 QDA 模型仍仅作后续研究，不进入 1.1.5。
 
 ## 4. Prefix Cache 实践
 

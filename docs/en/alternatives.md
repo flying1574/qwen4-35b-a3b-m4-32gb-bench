@@ -464,12 +464,14 @@ Verdict for `omp-preview`: on real omp tasks it saves about 43% of output tokens
 - Restart and 128K near-miss follow-up: the same 131,659-token prompt with only the final question changed, sent after restarting the service. Official 1.9.1 restored `6 restore points / 7464 KV blocks / 2948 MiB` at startup, but the request still reported `KV matched 131,616 tokens past the last state` and `cached_tokens=0`, doing a full prefill (TTFT 430.52 s / decode 30.1). 1.0.0 restored `0 restore points / 0 KV blocks`, reported `nothing matched`, and also did a full prefill (427.88 s / 39.5). Neither had a usable state boundary for this scenario, so this near-miss follow-up is not accelerated; true multi-turn message-boundary prefix reuse remains untested. Raw rows: `results/plan-b-atomicchat-v6-191-abba.tsv`, `results/plan-b-atomicchat-v6-191-restart-128k.tsv`.
 - Verdict: official 1.9.1 brings a measurable prefill update on Plan B, especially at 8K (about −12% cold TTFT), but it is not sufficient on its own to replace Plan A; it supports a next-round candidate evaluation of 1.9.1 on Plan A. Plan B's uncensored GGUF weights differ from Plan A's QAT 5.2-bit in quality and safety properties; keep it as an independent alternative and integration test target, without changing the default runtime.
 
-### 17.0 Current default runtime: Splash-fast 1.1.4 (1.1.3 / upstream 1.9.3; ANE off, 2027-01-01)
+### 17.0 Current default runtime: Splash-fast 1.1.5 (default for both A and B; 2027-01-02)
 
-- `start-B.sh` and Plan A now both default to 1.1.4; `SPLASH_PROFILE=m4air113` falls back to 1.1.3, `m4air112` to 1.1.2, `m4air111` to 1.1.1 and `m4air101` to 1.0.1. Upstream 1.9.3 upgrades and encrypts the persistent cache, so 1.1.4 rebuilds it once on first start.
-- 1.1.4 = 1.1.3 + upstream Splash 1.9.3 (Qwen GDN alignment, expert prefetch, ANE FFN startup fix, Glimmer/Pixtral support, strict tool schemas, encrypted persistent cache), keeping PM1 copy drafting and default-off ANE GDN prefill. Plan A 1.1.4 single round 8K/32K: cold TTFT **19.95 / 86.80 s**, cold decode **49.5 / 36.1 tok/s**, acceptance 0.584 / 0.386; `ANE=p3` 8K cold TTFT **16.90 s**, prefill **493 tok/s**, decode **48.2 tok/s**, `/status` `ane_gdn.state=on`, pipelined true, 120 evaluations, 0 reruns. Raw data: `results/plan-a-fast114-q4kxl-8-32k-1r.tsv`, `results/plan-a-fast114-ane-p3-8k-1r.tsv`.
-- Plan B 1.1.4 smoke (AtomicChat v6, 128K/24G/nvfp4, ANE off): `schema_version=9`, `ane_gdn/ane_ffn=off`, `system_pressure=normal`; short request returned `2`, decode **54.72 tok/s**, accepted 18/48. No full 8K/32K benchmark yet.
-- Muse Glimmer 1.5 30B (dense) on the same runtime: 2K/8K/32K cold decode 15.4 / 12.2 / 10.9 tok/s, tool calling and vision work; see [Glimmer test](glimmer-1.5-test.md). Not the Plan A/B default.
+- Local `start-A.sh` and `start-B.sh` both default to **Splash-fast 1.1.5**; `SPLASH_PROFILE=m4air114` falls back to 1.1.4, `m4air113` to 1.1.3, `m4air112` to 1.1.2, `m4air111` to 1.1.1 and `m4air101` to 1.0.1. Plan B 1.1.5 has only a launch/short-request smoke test; its latest full 8K/32K benchmark is still 1.1.2.
+- 1.1.5 = 1.1.4 + upstream PR #1633 Chained MoE; **1.1.4 = 1.1.3 + upstream Splash 1.9.3** (Qwen GDN alignment, expert prefetch, ANE FFN startup fix, Glimmer/Pixtral support, strict tool schemas, encrypted persistent cache), keeping PM1 copy drafting and default-off ANE GDN prefill. The first launch after 1.9.3+ rebuilds the persistent cache once. See [Splash-fast notes](splash-fast-m4-air.md) sections 3.15/3.17 for Plan A 1.1.5 ABBA results.
+- Plan A 1.1.4 single round 8K/32K: cold TTFT **19.95 / 86.80 s**, cold decode **49.5 / 36.1 tok/s**, acceptance 0.584 / 0.386; `ANE=p3` 8K cold TTFT **16.90 s**, prefill **493 tok/s**, decode **48.2 tok/s**, `/status` `ane_gdn.state=on`, pipelined true, 120 evaluations, 0 reruns. Raw data: `results/plan-a-fast114-q4kxl-8-32k-1r.tsv`, `results/plan-a-fast114-ane-p3-8k-1r.tsv`.
+- Plan B 1.1.4 smoke (AtomicChat v6, 128K/24G/nvfp4, ANE off): `schema_version=9`, `ane_gdn/ane_ffn=off`, `system_pressure=normal`; short request returned `2`, decode **54.72 tok/s**, accepted 18/48. No full 8K/32K benchmark yet. Plan B 1.1.5 smoke passed; no formal benchmark yet.
+- 2027-01-02: upstream PR #1617 / #1693 / #1627 / #1684 tested on 1.1.5 showed no stable gain and were not promoted; PR #1609 and the Muse Glimmer direction were cancelled by decision (no prepared layers generated, no measurements). See [Splash-fast notes](splash-fast-m4-air.md) section 3.17.
+- Muse Glimmer 1.5 30B (dense) on the same runtime is kept as historical measurement only: 2K/8K/32K cold decode 15.4 / 12.2 / 10.9 tok/s, tool calling and vision work; see [Glimmer test](glimmer-1.5-test.md). It is no longer a Plan A/B candidate.
 - Plan B has no `ANE` switch: ANE GDN prefill was only validated on Plan A's model. The script runs `unset SPLASH_ANE_GDN SPLASH_ANE_GDN_PIPELINE` before launch, so leftover values in the environment cannot turn the ANE on.
 - 1.1.2 = 1.1.1 + upstream Splash 1.9.2. Matched-thermal ABBA on Plan A ([Splash-fast notes](splash-fast-m4-air.md) section 3.11) shows 1.1.2 is equivalent to 1.1.1 and official 1.9.2 on the single-request path; 1.1.1 is bit-identical to 1.0.1 with the ANE off (section 3.9), so the 1.0.1 draft comparison in 17.1 below still holds.
 - 1.1.3 = 1.1.2 + PM1 copy drafting from Sparrow (`SPLASH_COPY_TRACK` default 2). The high-copy coding task on Plan A measured decode +18.0% with 6/6 identical output ([Splash-fast notes](splash-fast-m4-air.md) section 3.12); PM1 was not separately re-measured on Plan B, which follows the same engine default.
@@ -504,7 +506,12 @@ Verdict for `omp-preview`: on real omp tasks it saves about 43% of output tokens
 - Different from the old QAT result: on Plan B's AD-IQ4_XS, Inco does not show the earlier ~30% decode deficit.
 - Verdict: the two drafts are equivalent on Plan B. `start-B.sh` keeps Inco as the default; RadixArk can be selected with `DRAFT=models/dflash2-radixark`. Raw rows: `results/plan-b-fast101-draft-inco-vs-radixark-abba.tsv`.
 
-## 18. Not tested on this machine
+## 18. Plan B launcher and default version (2027-01-02)
+
+- Local `/Volumes/FXMD87/localai/scripts/start-B.sh` defaults to `engines/splash-1.1.5/bin/splash` (same as Plan A), with the ANE forced off; `SPLASH_PROFILE=m4air114` falls back to 1.1.4.
+- Plan B keeps the AtomicChat Uncensored v6 AD-IQ4_XS model, Inco DFlash2 draft, nvfp4 KV and 24G budget; the full 8K/32K benchmark has not been rerun on 1.1.5 yet; historical data remain above and in 17.1.
+
+## 19. Not tested on this machine
 
 These were considered but not benchmarked, so they are not part of the comparison table:
 
@@ -512,7 +519,7 @@ These were considered but not benchmarked, so they are not part of the compariso
 - EXL3 2.5 bpw, Anionex Hybrid Q4: no auditable runtime for this machine, or evidence only from M5-class hardware.
 - llama.cpp + IQ4_XS: a reasonable low-risk baseline, but the tested ISTA IQ3_XXS already showed the Metal attention bottleneck.
 
-## 19. Common lesson
+## 20. Common lesson
 
 
 

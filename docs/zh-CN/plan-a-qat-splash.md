@@ -5,6 +5,8 @@
 > 2027-01-01 更新：引擎升级为 **Splash-fast 1.1.4**（合并上游 Splash 1.9.3：Qwen4 GDN 对齐、专家预取、ANE FFN 启动修复、Muse Glimmer / Pixtral 支持、严格工具 Schema、加密持久缓存；保留 PM1 Copy Drafting 与默认关闭的 ANE GDN Prefill）。首次启动会重建一次持久缓存；1.1.3 通过 `SPLASH_PROFILE=m4air113` 回退。第 4 节顶部为 1.1.4 实测，1.1.3 单轮结果保留作历史。
 > 2027-01-01 1.1.5：在 1.1.4 上合入上游 PR #1633 Streamed MoE Chained Execution；ABBA 冷 Decode 8K/32K/64K 42.20→50.50 / 43.40→47.10 / 47.50→50.30 tok/s（+19.7% / +8.5% / +5.9%），`--verify-rows all` 输出逐字一致；1.1.4 通过 `m4air114` 回退。详见 [Splash-fast 3.15/3.16](splash-fast-m4-air.md)。
 >
+> 2027-01-02：在 1.1.5 上继续验证的 PR #1617 / #1693 / #1627 / #1684 均无稳定收益，未转正；PR #1609 与 Muse Glimmer 方向取消。详见 [Splash-fast 第 3.17 节](splash-fast-m4-air.md)。
+>
 > 2026-12-29 更新：方案 A 主模型从 `UD-Q4_K_M` 切换为 **Unsloth Dynamic v3.5 的 `UD-Q4_K_XL`**（`unsloth/Qwen4-35B-A3B-GGUF`，2026-12-28 更新）。旧的 `UD-Q4_K_M` 已从本机删除；引擎仍为 Splash-fast 1.1.3，草稿 RadixArk DFlash2，KV `nvfp4`，24G 预算。新模型实测见第 4 节开头，旧 Q4_K_M 数据保留作历史对照。
 >
 > 2026-12-27 更新：引擎升级为 **Splash-fast 1.1.3**（在 1.1.2 / 上游 Splash 1.9.2 之上加入从 Sparrow 移植的 PM1 Copy Drafting，保留默认关闭的 ANE GDN Prefill；不改变模型、KV 和持久缓存格式）。第 4 节保留 1.1.2 的 8K–128K 三轮基线，PM1 编码实测见 [Splash-fast 第 3.12 节](splash-fast-m4-air.md)。

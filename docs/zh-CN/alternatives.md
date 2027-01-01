@@ -464,12 +464,14 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 重启后的 128K 近失追问：同一 131,659-token prompt 只改最后一句问题，重启服务后发送。官方 1.9.1 启动恢复 `6 restore points / 7464 KV blocks / 2948 MiB`，但请求仍报 `KV matched 131,616 tokens past the last state`、`cached_tokens=0`，做完整 Prefill（TTFT 430.52 s / Decode 30.1）；1.0.0 启动恢复 `0 restore points / 0 KV blocks`、`nothing matched`，也做完整 Prefill（427.88 s / 39.5）。两者在该场景都没有可用的状态边界，不能把近失追问当作已提速；真正的多轮消息边界前缀复用尚未测试。原始行：`results/plan-b-atomicchat-v6-191-abba.tsv`、`results/plan-b-atomicchat-v6-191-restart-128k.tsv`。
 - 结论：官方 1.9.1 是方案 B 上可见的 Prefill 更新，尤其 8K（约 −12% 冷 TTFT），但还不足以单独判定替换方案 A；它支持在 1.9.1 基础上做下一轮方案 A 候选验证。方案 B 的无审查 GGUF 权重与方案 A 的 QAT 5.2-bit 质量/安全属性不同，保留为独立备选与接入测试对象，不改默认运行时。
 
-### 17.0 当前默认运行时：Splash-fast 1.1.4（1.1.3 / 上游 1.9.3；ANE 关闭，2027-01-01）
+### 17.0 当前默认运行时：Splash-fast 1.1.5（A/B 均默认；2027-01-02）
 
-- `start-B.sh` 与方案 A 默认同为 1.1.4；`SPLASH_PROFILE=m4air113` 回退 1.1.3，`m4air112` 回退 1.1.2，`m4air111` 回退 1.1.1，`m4air101` 回退 1.0.1。1.9.3 起持久缓存格式升级并加密，1.1.4 首次启动会重建一次持久缓存。
-- 1.1.4 = 1.1.3 + 上游 Splash 1.9.3（Qwen GDN 对齐、专家预取、ANE FFN 启动修复、Glimmer/Pixtral 支持、严格工具 Schema、加密持久缓存）；保留 PM1 Copy Drafting 与默认关闭的 ANE GDN Prefill。方案 A 1.1.4 单轮 8K/32K：冷 TTFT **19.95 / 86.80 s**，冷 Decode **49.5 / 36.1 tok/s**，接受率 0.584 / 0.386；`ANE=p3` 8K 冷 TTFT **16.90 s**、Prefill **493 tok/s**、Decode **48.2 tok/s**，`/status` `ane_gdn.state=on`、pipelined true、120 次评估、0 次重算。原始数据：`results/plan-a-fast114-q4kxl-8-32k-1r.tsv`、`results/plan-a-fast114-ane-p3-8k-1r.tsv`。
-- 方案 B 1.1.4 烟测（AtomicChat v6，128K/24G/nvfp4，ANE 关闭）：`schema_version=9`、`ane_gdn/ane_ffn=off`、`system_pressure=normal`；短请求返回 `2`，Decode **54.72 tok/s**，接受 18/48。未跑 8K/32K 正式基准。
-- 同运行时 Muse Glimmer 1.5 30B（Dense）：2K/8K/32K 冷 Decode 15.4 / 12.2 / 10.9 tok/s，工具调用与视觉正常；见 [Glimmer 实测](glimmer-1.5-test.md)。不作为方案 A/B 默认。
+- 本地方案 A 与方案 B 的 `start-A.sh` / `start-B.sh` 当前都默认 **Splash-fast 1.1.5**；`SPLASH_PROFILE=m4air114` 回退 1.1.4，`m4air113` 回退 1.1.3，`m4air112` 回退 1.1.2，`m4air111` 回退 1.1.1，`m4air101` 回退 1.0.1。方案 B 1.1.5 只做了启动/短请求烟测，最近完整 8K/32K 基准仍是 1.1.2。
+- 1.1.5 = 1.1.4 + 上游 PR #1633 Chained MoE；**1.1.4 = 1.1.3 + 上游 Splash 1.9.3**（Qwen GDN 对齐、专家预取、ANE FFN 启动修复、Glimmer/Pixtral 支持、严格工具 Schema、加密持久缓存），保留 PM1 Copy Drafting 与默认关闭的 ANE GDN Prefill。首次启动 1.9.3+ 缓存格式会重建一次持久缓存。方案 A 1.1.5 的 ABBA 结果见 [Splash-fast 说明](splash-fast-m4-air.md) 3.15/3.17 节。
+- 方案 A 1.1.4 单轮 8K/32K：冷 TTFT **19.95 / 86.80 s**，冷 Decode **49.5 / 36.1 tok/s**，接受率 0.584 / 0.386；`ANE=p3` 8K 冷 TTFT **16.90 s**、Prefill **493 tok/s**、Decode **48.2 tok/s**，`/status` `ane_gdn.state=on`、pipelined true、120 次评估、0 次重算。原始数据：`results/plan-a-fast114-q4kxl-8-32k-1r.tsv`、`results/plan-a-fast114-ane-p3-8k-1r.tsv`。
+- 方案 B 1.1.4 烟测（AtomicChat v6，128K/24G/nvfp4，ANE 关闭）：`schema_version=9`、`ane_gdn/ane_ffn=off`、`system_pressure=normal`；短请求返回 `2`，Decode **54.72 tok/s**，接受 18/48。未跑 8K/32K 正式基准。1.1.5 方案 B 烟测通过，未做正式基准。
+- 2027-01-02：在 1.1.5 上测试的上游 PR #1617 / #1693 / #1627 / #1684 均无稳定收益，未转正；PR #1609 与 Muse Glimmer 方向已按决定取消（未生成 prepared layers、无测试数据）。详见 [Splash-fast 说明](splash-fast-m4-air.md) 3.17 节。
+- 同运行时 Muse Glimmer 1.5 30B（Dense）仅保留历史测试：2K/8K/32K 冷 Decode 15.4 / 12.2 / 10.9 tok/s，工具调用与视觉正常；见 [Glimmer 实测](glimmer-1.5-test.md)。不再作为方案 A/B 候选。
 - 方案 B 不提供 `ANE` 开关：ANE GDN Prefill 只在方案 A 的模型上验证过。脚本启动前会 `unset SPLASH_ANE_GDN SPLASH_ANE_GDN_PIPELINE`，环境里残留这两个变量也不会打开 ANE。
 - 1.1.2 = 1.1.1 + 上游 Splash 1.9.2。方案 A 的同热态 ABBA（[Splash-fast 说明](splash-fast-m4-air.md) 3.11 节）显示 1.1.2 与 1.1.1、官方 1.9.2 单请求速度等价；1.1.1 在 ANE 关闭时又与 1.0.1 逐位一致（3.9 节），所以下面 17.1 节在 1.0.1 上测的草稿对照结论不变。
 - 1.1.3 = 1.1.2 + 来自 Sparrow 的 PM1 Copy Drafting（`SPLASH_COPY_TRACK` 默认 2）。方案 A 的高复制编码任务验证 Decode +18.0%、输出 6/6 一致（[Splash-fast 说明](splash-fast-m4-air.md) 3.12 节）；方案 B 未另行复测 PM1，默认跟随同一引擎。
@@ -504,7 +506,12 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - 和旧 QAT 结论不同：在方案 B 的 AD-IQ4_XS 上，Inco 没有出现之前约 30% 的 Decode 劣势。
 - 结论：两种草稿在方案 B 上等价，`start-B.sh` 默认保持 Inco，RadixArk 可以用 `DRAFT=models/dflash2-radixark` 切换。原始行：`results/plan-b-fast101-draft-inco-vs-radixark-abba.tsv`。
 
-## 18. 本机未实测
+## 18. 方案 B 的启动与默认版本（2027-01-02）
+
+- 本地 `/Volumes/FXMD87/localai/scripts/start-B.sh` 默认使用 `engines/splash-1.1.5/bin/splash`（与方案 A 相同），ANE 保持强制关闭；`SPLASH_PROFILE=m4air114` 可回退 1.1.4。
+- 方案 B 的模型（AtomicChat Uncensored v6 AD-IQ4_XS）、草稿（Inco DFlash2）、KV（nvfp4）和 24G 预算未变；1.1.5 的完整 8K/32K 基准尚未重跑，历史数据见上表与 17.1 节。
+
+## 19. 本机未实测
 
 以下路线只做过资料评估，没有进入对比表：
 
@@ -512,7 +519,7 @@ Prefill 177–291 tok/s（方案 A 294–384）。热 TTFT 慢 3–6 倍，Swap 
 - EXL3 2.5 bpw、Anionex Hybrid Q4：本机没有可审计的 runtime，或只有 M5 级别硬件的证据。
 - llama.cpp + IQ4_XS：低风险对照值得做，但已测的 ISTA IQ3_XXS 已经暴露了 Metal 注意力瓶颈。
 
-## 19. 共同结论
+## 20. 共同结论
 
 
 在 32 GB M4 Air 上，Decode 更多受内存带宽和草稿接受率限制，而不是标称 bit 数。更小/更低比特的模型只有在草稿仍匹配目标模型时才可能赢；否则接受率下降的损失大于省下的字节。

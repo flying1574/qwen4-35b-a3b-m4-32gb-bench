@@ -456,11 +456,29 @@ Main kernels (ms per cycle):
 - MoE `gate_up + down` costs **26.2 / 39.9 / 21.3 ms** at 8K/32K/64K; `moe_expert_load` costs **1.06 / 6.35 / 11.50 ms**. Dense `gguf_decode_sg_*` is still the largest single block; do not optimize only GEMV or look only at TPS.
 - Draft ABBA (same 1.1.4 + UD-Q4_K_XL, RadixArk vs Inco, 8K/32K/64K one cold/hot round each): mean cold decode RadixArk/Inco was 8K 35.95/35.35, 32K 33.00/30.15, 64K 39.75/34.65 tok/s; Inco cold TTFT was 4–18% slower. Per-pass acceptance varies substantially, but there is no evidence to replace RadixArk; RadixArk remains the default. Raw data: `results/plan-a-fast114-draft-abba.tsv`.
 - **Next candidates** (none changes the current default):
-  1. **PR #1617 (Vectorized GGUF Repack + Coalesced Expert Load)**: 786-line diff, only `runtime/metal/kernels/shared/gguf_repack.metal`; `git apply --check` passes cleanly on current 1.1.5 — lowest-risk next step. Focus on 8K/32K/64K cold Prefill rather than repack kernel time; if `moe_expert_load` is already hidden behind GPU work, end-to-end gain will be small.
+  1. **PR #1617 (Vectorized GGUF Repack + Coalesced Expert Load)**: 786-line diff, only `runtime/metal/kernels/shared/gguf_repack.metal`; `git apply --check` passes cleanly on current 1.1.5 — lowest-risk next step. Focus on 8K/32K/64K cold Prefill rather than repack kernel time; if `moe_expert_load` is already hidden behind GPU work, end-to-end gain will be small. (Tested later in section 3.17; not promoted.)
   2. **PR #1539 / #1607 (ANE MoE prompt read / dynamic ANE mixer share)**: ~6,524 / 8,623-line diffs; both fail `git apply --check` at `Makefile` on current tree and need manual rebase; M4 Air has one 16-core ANE and cannot reuse M3 Ultra dual-ANE 21–22% claims; wait until after #1617 and keep default-off ANE GDN P3.
   3. **PR #1595 (Speculative Expert Dropping)**: 944-line diff, applies cleanly, but opt-in approximate optimization that drops low-weight experts on speculative verify rows and does not guarantee equivalence; quality experiment only, not default.
   4. **inferd GG_LIVE / GG_NOGATHER / 2048-row Prefill chunk**: design reference; needs MoE gather/GEMM changes, lower priority than #1617; later test chunk 2048/3072/4096 for Prefill and p99 Decode.
   5. **QDA-Qwen4-35B-A3B-Q4-GGUF**: ~36.2 GB quality-control model; author LiveCodeBench numbers not validated natively on M4 Metal; do not replace UD-Q4_K_XL yet.
+
+### 3.17 Follow-up PR validation on 1.1.5 (2027-01-02): #1617 / #1693 / #1627 / #1684 show no stable gain; #1609 cancelled
+
+Four upstream candidates were built and tested on Splash-fast 1.1.5 without changing the Plan A/B default engine, model or launcher. Common configuration: Unsloth UD-Q4_K_XL, RadixArk DFlash2, 128K, 24G, nvfp4, ANE off, 512 output, `temperature=0`; ABBA order `1.1.5 → candidate → candidate → 1.1.5`, fresh server and cache per pass, one cold/hot round at 8K/32K/64K.
+
+| Candidate | Change | 8K cold TTFT | 32K cold TTFT | 64K cold TTFT | Cold decode change (8K / 32K / 64K) | Verdict |
+|---|---|---:|---:|---:|---:|---|
+| PR #1617 | Vectorized GGUF Repack + Coalesced Expert Load | +0.9% | +3.7% | +4.3% | +7.9% / −0.8% / +9.9% | No-Go; mean Prefill was 2.1–5.0% slower and decode differences sat in acceptance noise |
+| PR #1693 (includes #1690) | stacked scheduler change | +12.8% | +11.9% | +3.4% | −3.6% / −6.7% / +6.7% | No-Go; 8K/32K cold TTFT and decode both worse, 64K not significant |
+| PR #1627 | required manual rebase (conflict with #1633 at `moe_gguf.metal:646`) | +4.0% | +3.7% | +7.4% | −12.0% / +3.6% / −17.0% | No-Go; 64K cold TTFT 7.4% slower and cold decode 17% lower; 8K cold decode also 12% lower |
+| PR #1684 | ExpertStore scheduling | +21.4% | +12.6% | +0.3% | −7.9% / −9.4% / +5.1% | No-Go; 8K/32K slower even in the hot baseline comparison, 64K cold TTFT flat |
+
+- Raw data: `results/plan-a-fast115-vs-pr1617-abba.tsv`, `plan-a-fast115-vs-pr1693-abba.tsv`, `plan-a-fast115-vs-pr1627-abba.tsv`, `plan-a-fast115-vs-pr1684-abba.tsv` (each includes `pass` and `engine` columns).
+- Fanless thermal drift remains large: for #1684, 8K cold TTFT was 18.77 → 22.26 s across the two baseline passes and 24.28 / 25.53 s across the two candidate passes, while 64K stayed flat at 187–189 s. These negative results therefore **do not prove every candidate caused a real regression**; what is established is **no reproducible positive gain**, so none is promoted.
+- All four candidates matched 1.1.5's `content` / `reasoning_content` SHA-256 on a short request under `--verify-rows all`; correctness alone does not meet the performance bar.
+- Candidate engines, branches and tags for #1617, #1627 and #1684 were deleted; #1693 was not promoted. The current default remains 1.1.5 and these small patches are not being added.
+- **PR #1609 (Muse Glimmer 1.5 30B `--ane-layers`) cancelled**: it is based on upstream 1.9.2, touches 170 files (+20,057/−2,889) and has 46 conflicts against 1.1.5. A standalone 1.9.2 + PR evaluation was planned, but the Glimmer direction was stopped by user decision; no `--ane-layers` files were generated, no measurements exist, and the evaluation branch/tag were deleted. Muse Glimmer is no longer a candidate.
+- Remaining candidates: #1539 / #1607 still need manual rebasing and M4 Air has a single 16-core ANE; #1595 is an opt-in approximate optimization; inferd's GG_LIVE / GG_NOGATHER and the QDA model remain research items and are not part of 1.1.5.
 
 ## 4. Prefix-cache practice
 

@@ -4,6 +4,8 @@
 
 Tested on 2027-01-01 on the M4 MacBook Air 32GB with **Splash-fast 1.1.4**. `Muse-Glimmer-1.5-30B` is a **30B dense** model, not Qwen4's MoE; it is much slower than Plan A, but tool calling and vision both work.
 
+> **Later decision (2027-01-02):** the Muse Glimmer direction was stopped; evaluation of PR #1609 (`--ane-layers`) was cancelled with no prepared layers generated and no measurements. This page keeps the historical 1.1.4 measurements only; Muse Glimmer is not a Plan A/B candidate.
+
 ## 1. Configuration
 
 - Engine: Splash-fast `1.1.4` (upstream Splash 1.9.3, ANE GDN prefill off by default)

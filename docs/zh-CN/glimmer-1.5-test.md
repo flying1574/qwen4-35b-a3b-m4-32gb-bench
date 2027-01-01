@@ -4,6 +4,8 @@
 
 2027-01-01 在 M4 MacBook Air 32GB 上，用 **Splash-fast 1.1.4** 实测了 `Muse-Glimmer-1.5-30B`。这是 **30B Dense** 模型，不是 Qwen4 的 MoE；速度明显慢于方案 A，但工具调用和视觉路径都正常。
 
+> **后续决定（2027-01-02）：** 已停止 Muse Glimmer 方向；PR #1609（`--ane-layers`）的评估取消，未生成 prepared layers、无测试数据。本页仅保留 1.1.4 的历史实测，Muse Glimmer 不作为方案 A/B 候选。
+
 ## 1. 配置与下载
 
 - 引擎：Splash-fast `1.1.4`（上游 Splash 1.9.3，默认关闭 ANE GDN Prefill）
