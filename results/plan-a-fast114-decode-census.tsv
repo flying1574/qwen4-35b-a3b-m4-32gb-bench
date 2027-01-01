@@ -1,0 +1,201 @@
+prompt_tokens	row_type	name	kernel	K	N	dispatches	gpu_ms_per_cycle	share_of_sum_pct	mib_read_per_cycle	gb_s
+8192	cycle	prefill				1	18996.200
+8192	cycle	timed_cycle_median				1	73.980
+8192	cycle	captured_cycle				1	71.390
+8192	cycle	pipeline_alone_sum				1	71.760
+8192	cycle	tokens_per_cycle				1	2.480
+8192	cycle	wall_ms_per_token				1	29.950
+8192	cycle	resident_experts				1	8018.000
+8192	cycle	total_experts				1	10240.000
+8192	cycle	not_resident_per_cycle				1	6.800
+8192	cycle	expert_read_mib_per_cycle				1	31.350
+8192	kernel	gguf_decode_sg_q80_l1	gguf_decode_sg_q80_l1			205	18.791	26.2
+8192	kernel	moe_expert_gguf_m8_gate_up ~	moe_expert_gguf_m8_gate_up ~			80	16.084	22.4
+8192	kernel	gguf_decode_sg_fused_l1	gguf_decode_sg_fused_l1			40	12.291	17.1
+8192	kernel	moe_expert_gguf_m8_down ~	moe_expert_gguf_m8_down ~			80	10.118	14.1
+8192	kernel	gguf_decode_sg_af4g64_l1	gguf_decode_sg_af4g64_l1			42	2.559	3.6
+8192	kernel	verify_gdn_fused_table16_vh32_f32	verify_gdn_fused_table16_vh32_f32			30	2.002	2.8
+8192	kernel	attention_nvfp4_sparse_kv2_g8_vt	attention_nvfp4_sparse_kv2_g8_vt			10	1.933	2.7
+8192	kernel	gguf_float_bf16_f32	gguf_float_bf16_f32			89	1.596	2.2
+8192	kernel	moe_expert_load ~	moe_expert_load ~			40	1.061	1.5
+8192	kernel	hyper_connection_combine_norm_streams1_2048_f32	hyper_connection_combine_norm_streams1_2048_f32			79	0.645	0.9
+8192	kernel	gguf_decode_sg_bf16_l1	gguf_decode_sg_bf16_l1			2	0.464	0.6
+8192	kernel	draft_attention_bf16_split_q16kv2_causal	draft_attention_bf16_split_q16kv2_causal			5	0.404	0.6
+8192	kernel	moe_route_select_f32	moe_route_select_f32			79	0.356	0.5
+8192	kernel	decode_linear_gguf_prepare	decode_linear_gguf_prepare			104	0.330	0.5
+8192	kernel	block_indexer_score_tree	block_indexer_score_tree			10	0.226	0.3
+8192	kernel	moe_combine	moe_combine			40	0.220	0.3
+8192	kernel	hyper_connection_mix_table16	hyper_connection_mix_table16			41	0.142	0.2
+8192	kernel	attention_sparse_reduce_kv2_g8_vt_table16	attention_sparse_reduce_kv2_g8_vt_table16			10	0.140	0.2
+8192	kernel	hyper_connection_mix	hyper_connection_mix			40	0.125	0.2
+8192	kernel	moe_group_routes_verified	moe_group_routes_verified			40	0.123	0.2
+8192	kernel	hyper_connection_low_table16	hyper_connection_low_table16			81	0.110	0.2
+8192	kernel	block_indexer_select_tree	block_indexer_select_tree			10	0.070	0.1
+8192	kernel	draft_select_top16_sharded	draft_select_top16_sharded			1	0.063	0.1
+8192	kernel	draft_attention_bf16_reduce_q16kv2	draft_attention_bf16_reduce_q16kv2			5	0.062	0.1
+8192	kernel	draft_conv	draft_conv			20	0.059	0.1
+8192	kernel	decode_sample_argmax_sharded	decode_sample_argmax_sharded			1	0.058	0.1
+8192	kernel	attention_nvfp4_qkv_kv2_g8_vt_f32	attention_nvfp4_qkv_kv2_g8_vt_f32			10	0.058	0.1
+8192	kernel	ngram_embedding_gate_f32	ngram_embedding_gate_f32			1	0.057	0.1
+8192	kernel	draft_attention_qkv_q16kv2	draft_attention_qkv_q16kv2			5	0.054	0.1
+8192	kernel	draft_select_tree	draft_select_tree			1	0.054	0.1
+8192	kernel	norm_rms_table16_decode	norm_rms_table16_decode			12	0.052	0.1
+8192	kernel	attention_block_lists	attention_block_lists			10	0.041	0.1
+8192	kernel	block_indexer_project_pool_tree	block_indexer_project_pool_tree			10	0.038	0.1
+8192	kernel	ngram_embedding_hash	ngram_embedding_hash			1	0.031	0.0
+8192	kernel	draft_select_edges	draft_select_edges			1	0.017	0.0
+8192	kernel	hyper_connection_norm_streams1_2048_f32	hyper_connection_norm_streams1_2048_f32			2	0.016	0.0
+8192	kernel	copy_rows_bf16	copy_rows_bf16			6	0.014	0.0
+8192	kernel	gguf_embed_iq4nl	gguf_embed_iq4nl			1	0.014	0.0
+8192	kernel	ngram_embedding_conv_f32	ngram_embedding_conv_f32			1	0.012	0.0
+8192	kernel	draft_context_kv_commit_kv2	draft_context_kv_commit_kv2			5	0.011	0.0
+8192	kernel	draft_verify_rows	draft_verify_rows			1	0.006	0.0
+8192	kernel	ngram_embedding_commit	ngram_embedding_commit			1	0.006	0.0
+8192	kernel	hyper_connection_combine_f32	hyper_connection_combine_f32			1	0.006	0.0
+8192	kernel	gguf_embed_q80	gguf_embed_q80			2	0.005	0.0
+8192	kernel	decode_accept_tree	decode_accept_tree			1	0.005	0.0
+8192	kernel	rope_build_tree_tables	rope_build_tree_tables			1	0.004	0.0
+8192	kernel	block_indexer_commit	block_indexer_commit			1	0.004	0.0
+8192	kernel	draft_context_window_commit	draft_context_window_commit			1	0.004	0.0
+8192	kernel	hyper_connection_init_f32	hyper_connection_init_f32			1	0.003	0.0
+8192	kernel	attention_nvfp4_commit_kv2_vt	attention_nvfp4_commit_kv2_vt			1	0.003	0.0
+8192	kernel	rope_build_tables	rope_build_tables			1	0.003	0.0
+8192	kernel	decode_sample_argmax_reduce	decode_sample_argmax_reduce			1	0.002	0.0
+32768	cycle	prefill				1	93027.340
+32768	cycle	timed_cycle_median				1	87.800
+32768	cycle	captured_cycle				1	84.070
+32768	cycle	pipeline_alone_sum				1	97.670
+32768	cycle	tokens_per_cycle				1	2.720
+32768	cycle	wall_ms_per_token				1	33.260
+32768	cycle	resident_experts				1	8336.000
+32768	cycle	total_experts				1	10240.000
+32768	cycle	not_resident_per_cycle				1	6.500
+32768	cycle	expert_read_mib_per_cycle				1	28.930
+32768	kernel	gguf_decode_sg_q80_l2	gguf_decode_sg_q80_l2			203	24.017	24.6
+32768	kernel	moe_expert_gguf_m8_gate_up ~	moe_expert_gguf_m8_gate_up ~			80	23.682	24.2
+32768	kernel	gguf_decode_sg_q80_l1	gguf_decode_sg_q80_l1			205	19.654	20.1
+32768	kernel	moe_expert_gguf_m8_down ~	moe_expert_gguf_m8_down ~			80	16.227	16.6
+32768	kernel	gguf_decode_sg_fused_l2	gguf_decode_sg_fused_l2			40	15.113	15.5
+32768	kernel	gguf_decode_sg_fused_l1	gguf_decode_sg_fused_l1			40	12.490	12.8
+32768	kernel	moe_expert_load ~	moe_expert_load ~			40	6.352	6.5
+32768	kernel	gguf_decode_sg_af4g64_l1	gguf_decode_sg_af4g64_l1			42	3.040	3.1
+32768	kernel	attention_nvfp4_sparse_kv2_g8_vt	attention_nvfp4_sparse_kv2_g8_vt			10	2.830	2.9
+32768	kernel	verify_gdn_fused_table16_vh32_f32_r16	verify_gdn_fused_table16_vh32_f32_r16			30	2.577	2.6
+32768	kernel	verify_gdn_fused_table16_vh32_f32	verify_gdn_fused_table16_vh32_f32			30	2.178	2.2
+32768	kernel	gguf_float_bf16_f32	gguf_float_bf16_f32			89	1.901	1.9
+32768	kernel	block_indexer_score_tree16	block_indexer_score_tree16			10	0.970	1.0
+32768	kernel	hyper_connection_combine_norm_streams1_2048_f32	hyper_connection_combine_norm_streams1_2048_f32			79	0.907	0.9
+32768	kernel	gguf_decode_sg_bf16_l2	gguf_decode_sg_bf16_l2			2	0.571	0.6
+32768	kernel	draft_attention_bf16_split_q16kv2_causal	draft_attention_bf16_split_q16kv2_causal			5	0.568	0.6
+32768	kernel	moe_route_select_f32	moe_route_select_f32			79	0.563	0.6
+32768	kernel	block_indexer_score_tree	block_indexer_score_tree			10	0.534	0.5
+32768	kernel	gguf_decode_sg_af4g64_l2	gguf_decode_sg_af4g64_l2			6	0.526	0.5
+32768	kernel	gguf_decode_sg_bf16_l1	gguf_decode_sg_bf16_l1			2	0.485	0.5
+32768	kernel	decode_linear_gguf_prepare	decode_linear_gguf_prepare			104	0.468	0.5
+32768	kernel	moe_combine	moe_combine			40	0.299	0.3
+32768	kernel	attention_sparse_reduce_kv2_g8_vt_table16	attention_sparse_reduce_kv2_g8_vt_table16			10	0.213	0.2
+32768	kernel	hyper_connection_mix_table16	hyper_connection_mix_table16			41	0.209	0.2
+32768	kernel	moe_gather_rows	moe_gather_rows			40	0.207	0.2
+32768	kernel	moe_group_routes_verified	moe_group_routes_verified			40	0.183	0.2
+32768	kernel	block_indexer_select_tree	block_indexer_select_tree			10	0.170	0.2
+32768	kernel	hyper_connection_mix	hyper_connection_mix			40	0.164	0.2
+32768	kernel	hyper_connection_low_table16	hyper_connection_low_table16			81	0.148	0.2
+32768	kernel	attention_nvfp4_qkv_kv2_g8_vt_f32	attention_nvfp4_qkv_kv2_g8_vt_f32			10	0.099	0.1
+32768	kernel	draft_select_tree	draft_select_tree			1	0.094	0.1
+32768	kernel	decode_sample_argmax_sharded	decode_sample_argmax_sharded			1	0.093	0.1
+32768	kernel	attention_block_lists	attention_block_lists			10	0.089	0.1
+32768	kernel	draft_conv	draft_conv			20	0.087	0.1
+32768	kernel	norm_rms_table16_decode	norm_rms_table16_decode			12	0.081	0.1
+32768	kernel	draft_select_top16_sharded	draft_select_top16_sharded			1	0.081	0.1
+32768	kernel	block_indexer_project_pool_tree	block_indexer_project_pool_tree			10	0.059	0.1
+32768	kernel	ngram_embedding_gate_f32	ngram_embedding_gate_f32			1	0.047	0.0
+32768	kernel	ngram_embedding_hash	ngram_embedding_hash			1	0.046	0.0
+32768	kernel	hyper_connection_norm_streams1_2048_f32	hyper_connection_norm_streams1_2048_f32			2	0.029	0.0
+32768	kernel	draft_attention_qkv_q16kv2	draft_attention_qkv_q16kv2			5	0.027	0.0
+32768	kernel	ngram_embedding_conv_f32	ngram_embedding_conv_f32			1	0.026	0.0
+32768	kernel	draft_select_edges	draft_select_edges			1	0.025	0.0
+32768	kernel	draft_attention_bf16_reduce_q16kv2	draft_attention_bf16_reduce_q16kv2			5	0.024	0.0
+32768	kernel	ngram_embedding_commit	ngram_embedding_commit			1	0.021	0.0
+32768	kernel	copy_rows_bf16	copy_rows_bf16			6	0.019	0.0
+32768	kernel	gguf_embed_iq4nl	gguf_embed_iq4nl			1	0.018	0.0
+32768	kernel	draft_context_kv_commit_kv2	draft_context_kv_commit_kv2			5	0.017	0.0
+32768	kernel	draft_verify_rows	draft_verify_rows			1	0.009	0.0
+32768	kernel	hyper_connection_combine_f32	hyper_connection_combine_f32			1	0.009	0.0
+32768	kernel	attention_nvfp4_commit_kv2_vt	attention_nvfp4_commit_kv2_vt			1	0.008	0.0
+32768	kernel	gguf_embed_q80	gguf_embed_q80			2	0.008	0.0
+32768	kernel	decode_accept_tree	decode_accept_tree			1	0.007	0.0
+32768	kernel	block_indexer_commit	block_indexer_commit			1	0.006	0.0
+32768	kernel	hyper_connection_init_f32	hyper_connection_init_f32			1	0.006	0.0
+32768	kernel	draft_context_window_commit	draft_context_window_commit			1	0.006	0.0
+32768	kernel	rope_build_tree_tables	rope_build_tree_tables			1	0.005	0.0
+32768	kernel	rope_build_tables	rope_build_tables			1	0.004	0.0
+32768	kernel	decode_sample_argmax_reduce	decode_sample_argmax_reduce			1	0.004	0.0
+65536	cycle	prefill				1	232183.580
+65536	cycle	timed_cycle_median				1	94.270
+65536	cycle	captured_cycle				1	79.070
+65536	cycle	pipeline_alone_sum				1	88.110
+65536	cycle	tokens_per_cycle				1	2.540
+65536	cycle	wall_ms_per_token				1	40.570
+65536	cycle	resident_experts				1	8521.000
+65536	cycle	total_experts				1	10240.000
+65536	cycle	not_resident_per_cycle				1	6.400
+65536	cycle	expert_read_mib_per_cycle				1	26.080
+65536	kernel	gguf_decode_sg_q80_l2	gguf_decode_sg_q80_l2			203	23.259	26.4
+65536	kernel	gguf_decode_sg_q80_l1	gguf_decode_sg_q80_l1			205	20.908	23.7
+65536	kernel	gguf_decode_sg_fused_l2	gguf_decode_sg_fused_l2			40	16.230	18.4
+65536	kernel	gguf_decode_sg_fused_l1	gguf_decode_sg_fused_l1			40	12.981	14.7
+65536	kernel	moe_expert_gguf_m8_gate_up ~	moe_expert_gguf_m8_gate_up ~			80	12.209	13.9
+65536	kernel	moe_expert_load ~	moe_expert_load ~			40	11.504	13.1
+65536	kernel	moe_expert_gguf_m8_down ~	moe_expert_gguf_m8_down ~			80	9.084	10.3
+65536	kernel	gguf_decode_sg_af4g64_l1	gguf_decode_sg_af4g64_l1			42	3.219	3.7
+65536	kernel	attention_nvfp4_sparse_kv2_g8_vt	attention_nvfp4_sparse_kv2_g8_vt			10	3.083	3.5
+65536	kernel	verify_gdn_fused_table16_vh32_f32	verify_gdn_fused_table16_vh32_f32			30	2.341	2.7
+65536	kernel	verify_gdn_fused_table16_vh32_f32_r16	verify_gdn_fused_table16_vh32_f32_r16			30	2.183	2.5
+65536	kernel	gguf_float_bf16_f32	gguf_float_bf16_f32			89	2.177	2.5
+65536	kernel	block_indexer_score_tree16	block_indexer_score_tree16			10	2.025	2.3
+65536	kernel	block_indexer_score_tree	block_indexer_score_tree			10	1.336	1.5
+65536	kernel	hyper_connection_combine_norm_streams1_2048_f32	hyper_connection_combine_norm_streams1_2048_f32			79	1.036	1.2
+65536	kernel	decode_linear_gguf_prepare	decode_linear_gguf_prepare			104	0.736	0.8
+65536	kernel	draft_attention_bf16_split_q16kv2_causal	draft_attention_bf16_split_q16kv2_causal			5	0.620	0.7
+65536	kernel	gguf_decode_sg_bf16_l2	gguf_decode_sg_bf16_l2			2	0.590	0.7
+65536	kernel	moe_route_select_f32	moe_route_select_f32			79	0.584	0.7
+65536	kernel	gguf_decode_sg_bf16_l1	gguf_decode_sg_bf16_l1			2	0.561	0.6
+65536	kernel	gguf_decode_sg_af4g64_l2	gguf_decode_sg_af4g64_l2			6	0.435	0.5
+65536	kernel	hyper_connection_mix_table16	hyper_connection_mix_table16			41	0.363	0.4
+65536	kernel	hyper_connection_low_table16	hyper_connection_low_table16			81	0.309	0.4
+65536	kernel	moe_combine	moe_combine			40	0.298	0.3
+65536	kernel	attention_sparse_reduce_kv2_g8_vt_table16	attention_sparse_reduce_kv2_g8_vt_table16			10	0.214	0.2
+65536	kernel	block_indexer_select_tree	block_indexer_select_tree			10	0.201	0.2
+65536	kernel	moe_group_routes_verified	moe_group_routes_verified			40	0.169	0.2
+65536	kernel	moe_gather_rows	moe_gather_rows			40	0.163	0.2
+65536	kernel	hyper_connection_mix	hyper_connection_mix			40	0.158	0.2
+65536	kernel	attention_block_lists	attention_block_lists			10	0.127	0.1
+65536	kernel	attention_nvfp4_qkv_kv2_g8_vt_f32	attention_nvfp4_qkv_kv2_g8_vt_f32			10	0.126	0.1
+65536	kernel	draft_select_top16_sharded	draft_select_top16_sharded			1	0.108	0.1
+65536	kernel	block_indexer_project_pool_tree	block_indexer_project_pool_tree			10	0.094	0.1
+65536	kernel	draft_conv	draft_conv			20	0.091	0.1
+65536	kernel	norm_rms_table16_decode	norm_rms_table16_decode			12	0.090	0.1
+65536	kernel	draft_select_tree	draft_select_tree			1	0.073	0.1
+65536	kernel	decode_sample_argmax_sharded	decode_sample_argmax_sharded			1	0.049	0.1
+65536	kernel	ngram_embedding_hash	ngram_embedding_hash			1	0.041	0.0
+65536	kernel	copy_rows_bf16	copy_rows_bf16			6	0.039	0.0
+65536	kernel	draft_attention_qkv_q16kv2	draft_attention_qkv_q16kv2			5	0.038	0.0
+65536	kernel	ngram_embedding_gate_f32	ngram_embedding_gate_f32			1	0.038	0.0
+65536	kernel	draft_attention_bf16_reduce_q16kv2	draft_attention_bf16_reduce_q16kv2			5	0.028	0.0
+65536	kernel	draft_select_edges	draft_select_edges			1	0.024	0.0
+65536	kernel	hyper_connection_norm_streams1_2048_f32	hyper_connection_norm_streams1_2048_f32			2	0.020	0.0
+65536	kernel	ngram_embedding_conv_f32	ngram_embedding_conv_f32			1	0.018	0.0
+65536	kernel	draft_context_kv_commit_kv2	draft_context_kv_commit_kv2			5	0.016	0.0
+65536	kernel	ngram_embedding_commit	ngram_embedding_commit			1	0.011	0.0
+65536	kernel	draft_verify_rows	draft_verify_rows			1	0.010	0.0
+65536	kernel	gguf_embed_iq4nl	gguf_embed_iq4nl			1	0.010	0.0
+65536	kernel	decode_accept_tree	decode_accept_tree			1	0.010	0.0
+65536	kernel	gguf_embed_q80	gguf_embed_q80			2	0.008	0.0
+65536	kernel	attention_nvfp4_commit_kv2_vt	attention_nvfp4_commit_kv2_vt			1	0.007	0.0
+65536	kernel	hyper_connection_combine_f32	hyper_connection_combine_f32			1	0.007	0.0
+65536	kernel	draft_context_window_commit	draft_context_window_commit			1	0.006	0.0
+65536	kernel	block_indexer_commit	block_indexer_commit			1	0.005	0.0
+65536	kernel	hyper_connection_init_f32	hyper_connection_init_f32			1	0.005	0.0
+65536	kernel	rope_build_tables	rope_build_tables			1	0.004	0.0
+65536	kernel	rope_build_tree_tables	rope_build_tree_tables			1	0.004	0.0
+65536	kernel	decode_sample_argmax_reduce	decode_sample_argmax_reduce			1	0.004	0.0

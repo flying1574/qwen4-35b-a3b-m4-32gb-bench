@@ -1,8 +1,9 @@
-# 方案 A：Splash-fast 1.1.4 + RadixArk DFlash2（当前模型 Unsloth UD-Q4_K_XL）
+# 方案 A：Splash-fast 1.1.5 + RadixArk DFlash2（当前模型 Unsloth UD-Q4_K_XL）
 
 > English: [Plan A deployment & results](../en/plan-a-qat-splash.md)
 >
 > 2027-01-01 更新：引擎升级为 **Splash-fast 1.1.4**（合并上游 Splash 1.9.3：Qwen4 GDN 对齐、专家预取、ANE FFN 启动修复、Muse Glimmer / Pixtral 支持、严格工具 Schema、加密持久缓存；保留 PM1 Copy Drafting 与默认关闭的 ANE GDN Prefill）。首次启动会重建一次持久缓存；1.1.3 通过 `SPLASH_PROFILE=m4air113` 回退。第 4 节顶部为 1.1.4 实测，1.1.3 单轮结果保留作历史。
+> 2027-01-01 1.1.5：在 1.1.4 上合入上游 PR #1633 Streamed MoE Chained Execution；ABBA 冷 Decode 8K/32K/64K 42.20→50.50 / 43.40→47.10 / 47.50→50.30 tok/s（+19.7% / +8.5% / +5.9%），`--verify-rows all` 输出逐字一致；1.1.4 通过 `m4air114` 回退。详见 [Splash-fast 3.15/3.16](splash-fast-m4-air.md)。
 >
 > 2026-12-29 更新：方案 A 主模型从 `UD-Q4_K_M` 切换为 **Unsloth Dynamic v3.5 的 `UD-Q4_K_XL`**（`unsloth/Qwen4-35B-A3B-GGUF`，2026-12-28 更新）。旧的 `UD-Q4_K_M` 已从本机删除；引擎仍为 Splash-fast 1.1.3，草稿 RadixArk DFlash2，KV `nvfp4`，24G 预算。新模型实测见第 4 节开头，旧 Q4_K_M 数据保留作历史对照。
 >
@@ -16,7 +17,7 @@
 
 | 部分 | 选择 | 链接 |
 |---|---|---|
-| 引擎 | Splash-fast 1.1.4（基于 1.1.3 / 上游 Splash 1.9.3；保留来自 Sparrow 的 PM1 Copy Drafting（`SPLASH_COPY_TRACK` 默认 2）和默认关闭的 ANE GDN Prefill，并整合 Glimmer/Pixtral 支持；[Splash-fast 运行时](splash-fast-m4-air.md)） | <https://github.com/flying1574/splash-fast/releases/tag/1.1.4> |
+| 引擎 | Splash-fast 1.1.5（基于 1.1.4 / 上游 Splash 1.9.3 + 上游 PR #1633 Chained MoE；保留来自 Sparrow 的 PM1 Copy Drafting（`SPLASH_COPY_TRACK` 默认 2）、默认关闭的 ANE GDN Prefill 与 Glimmer/Pixtral 支持；[Splash-fast 运行时](splash-fast-m4-air.md)） | <https://github.com/flying1574/splash-fast/releases/tag/1.1.5> |
 | 主模型 | `unsloth/Qwen4-35B-A3B-GGUF` · `UD-Q4_K_XL`（Unsloth Dynamic v3.5，2 个分片，约 36.62 GB） | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF>（ModelScope 镜像暂无 v3.5 更新） |
 | 草稿 | `RadixArk/Qwen4-35B-A3B-Dflash2`（753 MiB） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | KV | `nvfp4`（训练时的 4-bit KV） | — |
@@ -28,8 +29,8 @@
 ## 2. 安装与下载
 
 ```bash
-# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.1.4 到 engines/splash-1.1.4/
-# 1.1.4 = 1.1.3 + 上游 Splash 1.9.3（保留 PM1 Copy Drafting 与默认关闭的 ANE GDN Prefill；持久缓存格式升级，首次启动重建）。
+# 方案 A 默认引擎：先按 splash-fast-m4-air.md 下载并解压 1.1.5 到 engines/splash-1.1.5/
+# 1.1.5 = 1.1.4 + 上游 PR #1633（Streamed MoE Chained Execution；保留 PM1 Copy Drafting、默认关闭的 ANE GDN Prefill、Glimmer/Pixtral）。
 # 1.0.x / 1.1.x 使用持久缓存格式 v3；旧的 23-25G v2 缓存不会复用，首次长会话需重建。
 # 回退 1.1.2：SPLASH_PROFILE=m4air112 ./scripts/start-plan-a.sh；回退 1.1.1 用 m4air111，1.0.1 用 m4air101，1.0.0 用 m4air100
 # 仅回退官方 Homebrew 1.8.2 时需要：
@@ -52,7 +53,7 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 \
 SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 ```
 
-启动脚本默认 `SPLASH_PROFILE=m4air`（splash-fast 1.1.4：1.1.3 / 上游 Splash 1.9.3 + PM1 Copy Drafting，ANE 关闭；默认 `--activations auto` 在本机 M4 仍走 BF16 Prefill）；回退 `1.1.3` 用 `SPLASH_PROFILE=m4air113`，回退 `1.1.2` 用 `SPLASH_PROFILE=m4air112`，回退 `1.1.1` 用 `SPLASH_PROFILE=m4air111`，`1.0.1` 用 `m4air101`，`1.0.0` 用 `m4air100`，官方 Homebrew 1.8.2 用 `SPLASH_PROFILE=stock`。打开 ANE Prefill 用 `ANE=p3`（1.1.1 上 8K/32K 冷 TTFT 约 −12% / −20%；1.1.2-rc.1 上 8K 冷 TTFT 17.68 → 14.51 s，常驻 KV 降到约 114,688 tokens，见 [ANE Prefill 移植设计](ane-prefill-design.md) 与 [Splash-fast 实测](splash-fast-m4-air.md)）。可选运行时 LoRA 用 `SPLASH_LORA=omp`（默认关闭，使用独立缓存目录，见 [其他方案 9.1 节](alternatives.md)）。注意 `1.0.1` 升级到持久缓存格式 v3，旧的 `cache/splash` 中 v2 缓存不再复用；上游 1.9.2（`1.1.2`）还会先清空一次持久缓存，首次长会话需重建。
+启动脚本默认 `SPLASH_PROFILE=m4air`（splash-fast 1.1.5：1.1.4 / 上游 Splash 1.9.3 + PM1 Copy Drafting + PR #1633，ANE 关闭；默认 `--activations auto` 在本机 M4 仍走 BF16 Prefill）；回退 `1.1.4` 用 `SPLASH_PROFILE=m4air114`，回退 `1.1.3` 用 `SPLASH_PROFILE=m4air113`，回退 `1.1.2` 用 `SPLASH_PROFILE=m4air112`，回退 `1.1.1` 用 `SPLASH_PROFILE=m4air111`，`1.0.1` 用 `m4air101`，`1.0.0` 用 `m4air100`，官方 Homebrew 1.8.2 用 `SPLASH_PROFILE=stock`。打开 ANE Prefill 用 `ANE=p3`（1.1.1 上 8K/32K 冷 TTFT 约 −12% / −20%；1.1.2-rc.1 上 8K 冷 TTFT 17.68 → 14.51 s，常驻 KV 降到约 114,688 tokens，见 [ANE Prefill 移植设计](ane-prefill-design.md) 与 [Splash-fast 实测](splash-fast-m4-air.md)）。可选运行时 LoRA 用 `SPLASH_LORA=omp`（默认关闭，使用独立缓存目录，见 [其他方案 9.1 节](alternatives.md)）。注意 `1.0.1` 升级到持久缓存格式 v3，旧的 `cache/splash` 中 v2 缓存不再复用；上游 1.9.2（`1.1.2`）还会先清空一次持久缓存，首次长会话需重建。
 
 等价的核心命令：
 
@@ -82,7 +83,19 @@ splash serve \
 
 ## 4. 结果（512 输出，temperature 0）
 
-### 当前模型：Unsloth UD-Q4_K_XL（Dynamic v3.5）+ Splash-fast 1.1.4（2027-01-01，单轮）
+### 1.1.5：Unsloth UD-Q4_K_XL + Splash-fast 1.1.5（2027-01-01，ABBA）
+
+配置：Splash-fast 1.1.5（1.1.4 + PR #1633 Chained MoE，默认 PM1 Copy Drafting，ANE 关闭）、`unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_XL`（Dynamic v3.5）、RadixArk DFlash2、`--max-memory 24G`、`--kv-format nvfp4`、`--cached-states exact`、`--language-only --offline`、128K 上下文、512 输出、`temperature=0`。ABBA 顺序 `1.1.4 → 1.1.5 → 1.1.5 → 1.1.4`，每遍独立服务/缓存。
+
+| 输入 | 冷 Decode 1.1.4 → 1.1.5 | 冷变化 | 热 Decode 1.1.4 → 1.1.5 | 热变化 |
+|---:|---:|---:|---:|---:|
+| 8K | 42.20 → 50.50 tok/s | **+19.7%** | 52.35 → 55.70 tok/s | +6.4% |
+| 32K | 43.40 → 47.10 tok/s | **+8.5%** | 44.85 → 38.40 tok/s | −14.4% |
+| 64K | 47.50 → 50.30 tok/s | **+5.9%** | 39.40 → 48.90 tok/s | +24.1% |
+
+冷 TTFT 均值：8K 20.13 → 20.39 s、32K 82.03 → 84.77 s、64K 169.43 → 176.62 s（热漂移内，需复测）；`--verify-rows all` 输出与 1.1.4 逐字一致。原始数据：`results/plan-a-fast114-vs-pr1633-abba.tsv`。
+
+### 1.1.4 单轮基线：Unsloth UD-Q4_K_XL + Splash-fast 1.1.4（2027-01-01，单轮）
 
 配置：Splash-fast 1.1.4（默认 PM1 Copy Drafting，ANE 关闭）、`unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_XL`（Dynamic v3.5，2026-12-28 更新）、RadixArk DFlash2、`--max-memory 24G`、`--kv-format nvfp4`、`--cached-states exact`、`--language-only --offline`、128K 上下文、512 输出、`temperature=0`。旧 `UD-Q4_K_M` 已删除。
 
@@ -100,7 +113,7 @@ splash serve \
 
 ### 1.1.2 基线：Unsloth UD-Q4_K_M + Splash-fast 1.1.2（2026-12-27，3 轮）
 
-> 日常引擎现已升级为 **1.1.4**（1.1.2 + Sparrow PM1 Copy Drafting）；PM1 在纯重命名编码任务上 Decode 均值 **+18.0%**、最终输出 **6/6 一致**，见 [Splash-fast 第 3.12 节](splash-fast-m4-air.md)。下表保留 1.1.2 的 8K–128K 长上下文基线。
+> 日常引擎现已升级为 **1.1.5**（1.1.4 + PR #1633）（1.1.2 + Sparrow PM1 Copy Drafting）；PM1 在纯重命名编码任务上 Decode 均值 **+18.0%**、最终输出 **6/6 一致**，见 [Splash-fast 第 3.12 节](splash-fast-m4-air.md)。下表保留 1.1.2 的 8K–128K 长上下文基线。
 
 配置：Splash-fast `1.1.2-rc.1`（与正式 `1.1.2` 引擎代码相同）、`unsloth/Qwen4-35B-A3B-GGUF` `UD-Q4_K_M`、RadixArk DFlash2、`--max-memory 24G`、`--kv-format nvfp4`、`--cached-states exact`、`--language-only --offline`、512 输出、`temperature=0`。8K/32K/64K 使用默认 128K 上下文；128K 输入（131,651 tokens）使用 256K 上下文。每档 3 轮冷请求（唯一 nonce）和紧接着的热请求；TTFT、Decode、接受率取中位数，Prefill 取 3 轮平均。
 

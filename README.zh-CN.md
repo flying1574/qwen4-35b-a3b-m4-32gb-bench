@@ -4,11 +4,13 @@
 
 > English: [README.md](README.md)
 >
-> **当前状态（2027-01-01）：** 方案 A 主模型为 **Unsloth Dynamic v3.5 `UD-Q4_K_XL`**（旧 `UD-Q4_K_M` 已删除），日常引擎为 **Splash-fast 1.1.4**（1.1.3 / 上游 Splash 1.9.3 + 来自 Sparrow 的 PM1 Copy Drafting，ANE GDN Prefill 默认关闭；并整合 Glimmer/Pixtral 支持）。1.1.4 单轮 8K/32K：冷 TTFT **19.95 / 86.80 s**、冷 Decode **49.5 / 36.1 tok/s**、接受率 0.584 / 0.386；`ANE=p3` 8K 冷 Decode **48.2 tok/s**。128K 上下文常驻路由专家 **8,807 / 10,240（86%）**；旧 Q4_K_M / 1.1.2/1.1.3 结果保留作历史。
+> **当前状态（2027-01-01）：** 方案 A 主模型为 **Unsloth Dynamic v3.5 `UD-Q4_K_XL`**，日常引擎升级为 **Splash-fast 1.1.5**（1.1.4 / 上游 Splash 1.9.3 + PM1 Copy Drafting + 上游 PR #1633 Chained MoE；ANE GDN Prefill 默认关闭）。1.1.5 ABBA 冷 Decode 8K/32K/64K **42.20→50.50 / 43.40→47.10 / 47.50→50.30 tok/s（+19.7% / +8.5% / +5.9%）**；1.1.4 单轮 8K/32K 冷 TTFT **19.95 / 86.80 s**、冷 Decode **49.5 / 36.1 tok/s** 保留为上一版基线；`ANE=p3` 8K 冷 Decode **48.2 tok/s**。128K 上下文常驻路由专家 **8,807 / 10,240（86%）**；旧 Q4_K_M 与 1.1.2/1.1.3/1.1.4 结果保留作历史。
 
 **结论：方案 A 胜出。** Splash 1.8.x + QAT 5.2-bit MLX + RadixArk DFlash2 + nvfp4 KV。1.8.0/1.8.1/1.8.2 多轮结果：**8K 冷 Decode 39.8–51.1 tok/s，16K 37.3–47.4 tok/s**（512 输出）。最新 Splash 1.8.2 三轮复测（256K 手动模式，从 16K 起处于 thermal `fair`）：8K 冷 **22.3 s TTFT / 49.6 tok/s**、16K **53.4 s / 45.7 tok/s**、32K **121.7 s / 34.7 tok/s**、64K **259.9 s / 36.7 tok/s**。本机实测过的其他路线都更慢。
 
-**日常引擎是 Splash-fast 1.1.4（2027-01-01）。** [`1.1.4`](https://github.com/flying1574/splash-fast/releases/tag/1.1.4) = `1.1.3`（上游 Splash 1.9.2 + PM1）合入 **上游 Splash 1.9.3**，保留 Sparrow PM1 Copy Drafting、默认关闭的 ANE GDN Prefill，并整合 Muse Glimmer / Pixtral 支持；首次启动会重建一次加密持久缓存。本机 1.1.4 单轮（Unsloth `UD-Q4_K_XL`，128K/24G/nvfp4）：8K/32K 冷 TTFT **19.95/86.80 s**、冷 Decode **49.5/36.1 tok/s**、冷接受率 0.584/0.386；`ANE=p3` 8K 冷 TTFT **16.90 s**、冷 Decode **48.2 tok/s**。`1.1.3` 用 `SPLASH_PROFILE=m4air113` 回退。
+**日常引擎是 Splash-fast 1.1.5（2027-01-01）。** [`1.1.5`](https://github.com/flying1574/splash-fast/releases/tag/1.1.5) = `1.1.4` + 上游 PR [#1633](https://github.com/incoai/splash/pull/1633) Streamed MoE Chained Execution；不改变模型、草稿、KV 或缓存格式。冷 Decode 均值 8K/32K/64K：42.20→50.50、43.40→47.10、47.50→50.30 tok/s；冷 TTFT 略慢（热漂移内，需复测），`--verify-rows all` 输出逐字一致。
+
+**上一版日常引擎是 Splash-fast 1.1.4（2027-01-01）。** [`1.1.4`](https://github.com/flying1574/splash-fast/releases/tag/1.1.4) = `1.1.3`（上游 Splash 1.9.2 + PM1）合入 **上游 Splash 1.9.3**，保留 Sparrow PM1 Copy Drafting、默认关闭的 ANE GDN Prefill，并整合 Muse Glimmer / Pixtral 支持；首次启动会重建一次加密持久缓存。本机 1.1.4 单轮（Unsloth `UD-Q4_K_XL`，128K/24G/nvfp4）：8K/32K 冷 TTFT **19.95/86.80 s**、冷 Decode **49.5/36.1 tok/s**、冷接受率 0.584/0.386；`ANE=p3` 8K 冷 TTFT **16.90 s**、冷 Decode **48.2 tok/s**。`1.1.3` 用 `SPLASH_PROFILE=m4air113` 回退。
 
 **上一版日常引擎是 Splash-fast 1.1.3（2026-12-27）。** [`1.1.3`](https://github.com/flying1574/splash-fast/releases/tag/1.1.3) = `1.1.2`（上游 Splash 1.9.2）+ 从 [Sparrow](https://github.com/YanTianlong-01/sparrow) 移植的 **PM1 Copy Drafting**（`SPLASH_COPY_TRACK=0/1/2`，默认 2；引用与技术要点见 splash-fast README）。纯重命名编码任务（2980 字符，6 遍独立启动/缓存）：Decode **91.37 → 107.80 tok/s（+18.0%，中位数 +14.7%）**，接受率 **77.3% → 85.7%**，最终输出 **6/6 完全一致**；较早 4 遍同类任务 +20.7%、4/4 一致。通用 8K 单轮对照：56.6→56.9 冷 / 60.5→61.5 热 tok/s，无回归（冷 TTFT 19.15→20.16 s 是单轮热漂移，Prefill 代码未改）。回退：`m4air112`→1.1.2、`m4air111`→1.1.1、`m4air101`→1.0.1。详见 [Splash-fast 第 3.12 节](docs/zh-CN/splash-fast-m4-air.md)；原始 TSV 为 `results/plan-a-fast113-*`。
 
@@ -20,7 +22,7 @@
 
 **方案 B（无审查 GGUF）** 也已建立并测量：AtomicChat Uncensored v6 AD-IQ4_XS + Inco DFlash2。2026-12-22 在 256K、24G、nvfp4 下对照官方 Splash 1.9.1 与 splash-fast 1.0.0（8K/32K/64K/128K，ABBA 各 2 轮，512 输出）：官方 1.9.1 冷 TTFT 中位数为 **19.45 / 92.80 / 190.66 / 401.73 s**，冷 Decode 为 **50.6 / 47.3 / 39.9 / 36.4 tok/s**；相对 1.0.0，8K 冷 TTFT 低约 11.8%、128K 低 3.7%，32K/64K 在无风扇热漂移内。重启后的 128K 近失追问两边都仍做完整 Prefill。它是无审查 GGUF 备选，权重质量和安全属性与方案 A 的 QAT 5.2-bit 不同，**不改变方案 A 默认**。2026-12-23 在 Splash-fast 1.0.1 上对照 Inco 与 RadixArk 草稿（ABBA 4 遍，8K/32K/64K）：每 token GPU 时间 18.17 vs 17.91 ms，在热漂移范围内，判定等价，默认保持 Inco。2026-12-27 起 `start-B.sh` 默认引擎切到 Splash-fast 1.1.3，与方案 A 一致，ANE 固定关闭；`SPLASH_PROFILE=m4air112` 回退 1.1.2，`m4air111` 回退 1.1.1，`m4air101` 回退 1.0.1。1.1.2 上 8K/32K 单轮冷 TTFT **18.38 / 78.50 s**，冷 Decode **69.9 / 62.0 tok/s**。详情：[方案 B（其他方案第 17 节）](docs/zh-CN/alternatives.md)。
 
-**方案 A 1.1.2 基线（2026-12-27）：Unsloth UD-Q4_K_M + Splash-fast 1.1.2（日常引擎现已升级为 1.1.4）。** 主模型为 `unsloth/Qwen4-35B-A3B-GGUF` 的 `UD-Q4_K_M` 两个 GGUF 分片，草稿 RadixArk DFlash2，KV nvfp4，24G 预算，ANE 默认关闭；引擎为 Splash-fast `1.1.2-rc.1`（与正式 `1.1.2` 引擎代码相同，对应上游 Splash 1.9.2）。8K/32K/64K 使用默认 128K 上下文，128K 输入使用 256K 上下文；每档 3 轮冷/热、512 输出、`temperature=0`：
+**方案 A 1.1.2 基线（2026-12-27）：Unsloth UD-Q4_K_M + Splash-fast 1.1.2（日常引擎现已升级为 1.1.5）。** 主模型为 `unsloth/Qwen4-35B-A3B-GGUF` 的 `UD-Q4_K_M` 两个 GGUF 分片，草稿 RadixArk DFlash2，KV nvfp4，24G 预算，ANE 默认关闭；引擎为 Splash-fast `1.1.2-rc.1`（与正式 `1.1.2` 引擎代码相同，对应上游 Splash 1.9.2）。8K/32K/64K 使用默认 128K 上下文，128K 输入使用 256K 上下文；每档 3 轮冷/热、512 输出、`temperature=0`：
 
 | 输入 | 实际 prompt tokens | 冷 TTFT | 冷 Prefill | 冷 Decode | 冷接受率 | 热 TTFT | 热 Decode | 热接受率 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -60,7 +62,7 @@
 
 ### 从哪里开始
 - **直接部署推荐方案：** [方案 A](docs/zh-CN/plan-a-qat-splash.md)
-- **看为什么日常引擎用 Splash-fast：** [Splash-fast 1.1.4（1.1.3 / 上游 1.9.3 + PM1 Copy Drafting；默认关闭的 ANE Prefill；Glimmer/Pixtral 支持；1.1.3 / 1.1.2 / 1.1.1 / 1.0.1 为回退）](docs/zh-CN/splash-fast-m4-air.md)
+- **看为什么日常引擎用 Splash-fast：** [Splash-fast 1.1.5（1.1.4 / 上游 1.9.3 + PR #1633 + PM1 Copy Drafting；默认关闭的 ANE Prefill；Glimmer/Pixtral 支持；1.1.4 通过 `m4air114`，1.1.3 / 1.1.2 / 1.1.1 / 1.0.1 为回退）](docs/zh-CN/splash-fast-m4-air.md)
 - **先看为什么是它：** [一眼对比](#一眼对比) 和 [为什么是 A](#为什么是-a)
 - **看已经排除的路线：** [其他方案](docs/zh-CN/alternatives.md)
 - **看 Strata（Mac Metal）实测：** [能加载，但 8K 卡死 — No-Go](docs/zh-CN/alternatives.md)
@@ -79,7 +81,7 @@
 
 | 方案 | 组合 | 8K 冷 / 热 Decode | 16K 冷 / 热 Decode | 运行内存 | 结论 |
 |---|---|---|---:|---:|---|
-| **A（当前，2027-01-01）** | Unsloth Dynamic v3.5 UD-Q4_K_XL（GGUF）+ Splash-fast 1.1.4（1.1.3 / 上游 Splash 1.9.3 + PM1；ANE 默认关闭；Glimmer/Pixtral 支持）+ RadixArk DFlash2 | **49.5 / 46.3**（单轮；ANE p3 8K 48.2） | 未测（32K 冷 36.1；见上） | 24G 预算 | ✅ 当前使用（旧 Q4_K_M 已删除；1.1.4 为单轮/烟测，未跑完整质量回归） |
+| **A（当前，2027-01-01）** | Unsloth Dynamic v3.5 UD-Q4_K_XL（GGUF）+ Splash-fast 1.1.5（1.1.4 / 上游 Splash 1.9.3 + PR #1633 + PM1；ANE 默认关闭；Glimmer/Pixtral 支持）+ RadixArk DFlash2 | **50.5 / 55.7**（1.1.5 ABBA 均值；1.1.4 单轮 49.5/46.3；ANE p3 8K 48.2） | 未测（32K 冷 47.1；见上） | 24G 预算 | ✅ 当前使用（旧 Q4_K_M 已删除；1.1.5 为单轮 ABBA，未跑完整质量回归） |
 | A（历史 QAT 5.2-bit，已删除） | QAT 5.2-bit MLX + Splash 1.9.1 / splash-fast 1.0.1 + RadixArk DFlash2 | **39.8–51.1 / 38.2–57.4** | **37.3–47.4 / 39.1–53.7** | 23.7 GiB | 历史对照 |
 | 旧 B | mlx-community 4-bit + Splash + DFlash2 | 36.2–32.9 / 38.3–30.1 | 34.3 / 32.2 | 21.1 GiB | ❌ 更慢，已删除 |
 | **B（无审查版）** | AtomicChat Uncensored v6 AD-IQ4_XS（GGUF）+ 官方 Splash 1.9.1 / splash-fast 1.0.0 + Inco DFlash2 | **50.6 / 56.0**（官方 1.9.1） | —（未测） | 22.7 GiB 固定运行时（24G 预算） | ⚠️ 8K 冷 Prefill 有收益；无审查 GGUF，仅作备选，未做质量/安全回归 |
@@ -135,8 +137,8 @@ A 的区间包含原始 1.8.0 基准、1.8.1 复测和 1.8.2 三轮复测；这�
 git clone https://github.com/YOUR_GITHUB_NAME/qwen4-35b-a3b-m4-32gb-bench.git
 cd qwen4-35b-a3b-m4-32gb-bench
 
-# 方案 A 默认运行时：splash-fast 1.1.4（1.1.3 / 上游 Splash 1.9.3 + 来自 Sparrow 的 PM1 Copy Drafting，默认关闭的 ANE GDN Prefill；包含 Glimmer/Pixtral 支持）
-VER=1.1.4
+# 方案 A 默认运行时：splash-fast 1.1.5（1.1.4 / 上游 Splash 1.9.3 + PR #1633 + PM1 Copy Drafting，默认关闭的 ANE GDN Prefill；包含 Glimmer/Pixtral 支持）
+VER=1.1.5
 DL=splash-$VER-arm64-macos26.tar.gz
 mkdir -p engines/splash-$VER
 curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/$VER/$DL"
@@ -158,7 +160,7 @@ SPLASH_API_KEY='change-me' ./scripts/start-plan-a.sh 128K
 
 任何 OpenAI 兼容客户端指向 `http://127.0.0.1:18800/v1`，模型名 `qwen4`。
 
-- 日常 128K：`./scripts/start-plan-a.sh`；默认 `SPLASH_PROFILE=m4air`（splash-fast 1.1.4，ANE 关闭；1.1.3 用 `SPLASH_PROFILE=m4air113` 回退），`1.1.2` 回退用 `SPLASH_PROFILE=m4air112`，`1.1.1` 回退用 `SPLASH_PROFILE=m4air111`，`1.0.1` 用 `m4air101`，`1.0.0` 用 `m4air100`，官方 Homebrew 1.8.2 用 `SPLASH_PROFILE=stock`。1.9.3 起持久缓存格式升级并加密，1.1.4 首次启动会重建一次持久缓存
+- 日常 128K：`./scripts/start-plan-a.sh`；默认 `SPLASH_PROFILE=m4air`（splash-fast 1.1.5，ANE 关闭；1.1.4 用 `SPLASH_PROFILE=m4air114` 回退，1.1.3 用 `SPLASH_PROFILE=m4air113` 回退），`1.1.2` 回退用 `SPLASH_PROFILE=m4air112`，`1.1.1` 回退用 `SPLASH_PROFILE=m4air111`，`1.0.1` 用 `m4air101`，`1.0.0` 用 `m4air100`，官方 Homebrew 1.8.2 用 `SPLASH_PROFILE=stock`。1.9.3 起持久缓存格式升级并加密，1.1.4 首次启动会重建一次持久缓存
 - 打开 ANE Prefill：`ANE=p3 ./scripts/start-plan-a.sh`（1.1.1 上 8K/32K 冷 TTFT 约 −12% / −20%；1.1.2-rc.1 上 8K 17.68 → 14.51 s；常驻 KV 降到约 114,688 tokens；`/status` 的 `ane_gdn.state` 为 `on` 才表示已启用）。见 [ANE Prefill 移植设计](docs/zh-CN/ane-prefill-design.md)
 - 大上下文临时模式：`./scripts/start-plan-a.sh 256K`；256K 冷 prefill 约 16 分钟，必须依赖前缀缓存。
 - 可选 LoRA：`SPLASH_LORA=omp ./scripts/start-plan-a.sh`（默认关闭；适配器放在 `models/lora/`，启用后使用独立缓存 `cache/splash-lora-*`，见 [其他方案 9.1 节](docs/zh-CN/alternatives.md)）。
@@ -197,7 +199,7 @@ scripts/bench-daily.sh        冷/热基准脚本
 | 当前方案 A 主模型（2026-12-23） | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> |
 | DFlash2 草稿（RadixArk） | <https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2> |
 | Splash（上游） | <https://github.com/incoai/splash> |
-| Splash-fast（方案 A 默认运行时） | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.1.4> |
+| Splash-fast（方案 A 默认运行时） | <https://github.com/flying1574/splash-fast> · <https://github.com/flying1574/splash-fast/releases/tag/1.1.5> |
 | PolyStrata 引擎（已测替代方案） | <https://github.com/simplexai-labs/PolyStrata> |
 | 方案 B（无审查版）模型 | <https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF> |
 | 旧方案 B 模型（已删除） | <https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit> |

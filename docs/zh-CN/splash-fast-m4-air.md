@@ -7,12 +7,13 @@
 **Splash-fast** 是独立版本化维护的运行时（不是上游官方构建）：
 
 - 仓库：<https://github.com/flying1574/splash-fast>
-- 长期分支：`main` / `m4-air-qwen4`（`m4-air-qwen4-1.9.2` 保留 1.9.2 / 1.1.2 构建；`1.1.3` 在 `main` 上基于 1.1.2 加入 PM1；`1.1.4` 在 `main` 上合并上游 1.9.3；`m4-air-qwen4-1.9.1` 保留 1.9.1 候选构建）
-- 当前发布：`1.1.4`（基于 `1.1.3` / 上游 Splash 1.9.3：合并 Qwen GDN 对齐、专家预取、ANE FFN 启动修复、Muse Glimmer / Pixtral 支持、严格工具 Schema、加密持久缓存；保留来自 Sparrow 的 PM1 Copy Drafting 与默认关闭的 ANE GDN Prefill；`1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` 保留作回退）
-- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.1.4>
-- 归档：`splash-1.1.4-arm64-macos26.tar.gz`
-- SHA-256：`9e15f83d8c25174d5a66255de231dd0eba7487707db76b1e7151bd5039a8bf70`
-- Commit：`126659a7`
+- 长期分支：`main` / `m4-air-qwen4`（`m4-air-qwen4-1.9.2` 保留 1.9.2 / 1.1.2 构建；`1.1.3` 在 `main` 上基于 1.1.2 加入 PM1；`1.1.4` 在 `main` 上合并上游 1.9.3；`1.1.5` 在 `main` 上加入 PR #1633；`m4-air-qwen4-1.9.1` 保留 1.9.1 候选构建）
+- 当前发布：`1.1.5`（基于 `1.1.4` / 上游 Splash 1.9.3 + PR #1633 Chained MoE；保留 PM1 Copy Drafting、M4 Air 调优、默认关闭的 ANE GDN Prefill、Glimmer/Pixtral 支持；`1.1.4` / `1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` 保留作回退）
+- 发布页：<https://github.com/flying1574/splash-fast/releases/tag/1.1.5>
+- 归档：`splash-1.1.5-arm64-macos26.tar.gz`
+- SHA-256：`dc9b2de08936c9da08a5d33e201489199c2f93ac51f361638c2e1a314206f623`
+- Commit：`398b12f8`
+- 上一版 `1.1.4`：SHA-256 `9e15f83d8c25174d5a66255de231dd0eba7487707db76b1e7151bd5039a8bf70`，Commit `126659a7`
 - 上一版 `1.1.3`：SHA-256 `316fafa132795b3c2fdcc152a201ecbf7c4a6ebb57cd795a2d5104abad83c2ec`，Commit `36199691469023460a37e29ff62ce2baaab288e9`
 - 上一版 `1.1.2`：SHA-256 `17215736c65d27a3e1d53ff831e52145b0745a44287cd89728640ffaa496a06c`，Commit `5046e746c664ef0f4cae9133ae08be2e7f052ed1`
 - `1.1.1`：SHA-256 `e468d7cd0779426be9ce3e4a0d023b17a8ea7e0dba5b240b3c9774fa59429be6`，Commit `99bfc29285bac68624ab14d31dc36ece25be942b`
@@ -407,6 +408,60 @@ off 时每遍只有约 1,500 次专家需要从 SSD 读，所以 macOS 文件缓
 - 同一 1.1.4 运行时还测了 Muse Glimmer 1.5 30B（UD-Q4_K_XL + mmproj Q8_0 + BF16 assistant draft）：2K/8K/32K 冷 Decode 15.4 / 12.2 / 10.9 tok/s；见 [Glimmer 实测](glimmer-1.5-test.md)。Glimmer 是 Dense 30B，速度不能与 Qwen4 MoE 直接比较。
 - 局限：本轮为单轮冷/热与烟测，不是三档三轮 ABBA；Glimmer/Pixtral 已完成代码整合，但未做完整质量回归。原始数据：`results/plan-a-fast114-q4kxl-8-32k-1r.tsv`、`results/plan-a-fast114-ane-p3-8k-1r.tsv`、`results/glimmer-1.5-fast114-2-8-32k-1r.tsv`。
 
+### 3.15 `1.1.5`：上游 PR #1633 Chained MoE（2027-01-01）
+
+`1.1.5` 在 `1.1.4` 之上合入上游开放 PR [#1633](https://github.com/incoai/splash/pull/1633)（提交 `303d981d`，仅修改 `MoE.h`、`MoE.cpp`、`moe.metal`、`moe_gguf.metal` 及相关测试/golden）：`MOE_TILES_ALL`、`MOE_TILES_RESIDENT`、`MOE_TILES_LOADED` 三种范围全部使用 Chained MoE，链式 kernel 按 `first..end` 处理选中专家。候选 `1.1.4-rc.pr1633` 的 CI run `53129359820` 全部通过；正式 `1.1.5` 的 CI run `53137075444` 也全部通过。
+
+同机 ABBA（1.1.4 vs 1.1.5；Unsloth `UD-Q4_K_XL`、RadixArk DFlash2、128K/24G/nvfp4、ANE off、512 输出、`temperature=0`；顺序 `1.1.4 → 1.1.5 → 1.1.5 → 1.1.4`，每遍独立启动与临时缓存）：
+
+| 场景 | 1.1.4 均值 | 1.1.5 均值 | 变化 |
+|---|---:|---:|---:|
+| 8K 冷 Decode | 42.20 tok/s | 50.50 tok/s | **+19.7%** |
+| 8K 热 Decode | 52.35 tok/s | 55.70 tok/s | +6.4% |
+| 32K 冷 Decode | 43.40 tok/s | 47.10 tok/s | **+8.5%** |
+| 32K 热 Decode | 44.85 tok/s | 38.40 tok/s | −14.4% |
+| 64K 冷 Decode | 47.50 tok/s | 50.30 tok/s | **+5.9%** |
+| 64K 热 Decode | 39.40 tok/s | 48.90 tok/s | +24.1% |
+
+- 冷 TTFT 均值：8K 20.13 → 20.39 s、32K 82.03 → 84.77 s、64K 169.43 → 176.62 s（Prefill 约 −1.9% / −3.8% / −4.4%；两次基线自身 TTFT 跨轮波动约 10–20%，目前不能区分热漂移与真实 Prefill 代价）。
+- `--verify-rows all` 精确性对照：同一请求下基线与 #1633 的 `content`（186 字符）与 `reasoning_content`（10 字符）SHA-256 完全一致；#1633 不改变输出。
+- 冷请求三档均为正收益；热 32K 较低主要伴随接受率下降（0.415 vs 0.464）。这是每档 1 轮的 ABBA，热 32K 和 Prefill 数字应视为噪声，不是定论。
+- 原始数据：`results/plan-a-fast114-vs-pr1633-abba.tsv`；精确性 JSON 见 `/Volumes/FXMD87/localai/experiments/pr1633-114/`（本机实验目录，未纳入仓库）。
+
+### 3.16 1.1.4/1.1.5 Decode census 与后续候选评估（2027-01-01）
+
+在 **Splash-fast 1.1.4 + Unsloth UD-Q4_K_XL + RadixArk DFlash2 + nvfp4** 上重跑 Decode census（B1、256 cycles、8 个 census cycle、fp32 state、ANE off），用于替代旧的 QAT/1.1.1 带宽估算：
+
+| 输入 | Prefill | 周期中位数 | 捕获周期 | pipeline 单独合计 | tokens/cycle | ms/token |
+|---|---:|---:|---:|---:|---:|---:|
+| 8K | 18.996 s | 73.98 ms | 71.39 ms | 71.76 ms | 2.48 | 29.95 |
+| 32K | 93.027 s | 87.80 ms | 84.07 ms | 97.67 ms | 2.72 | 33.26 |
+| 64K | 232.184 s | 94.27 ms | 79.07 ms | 88.11 ms | 2.54 | 40.57 |
+
+主要 kernel（每周期 ms）：
+
+| Kernel | 8K | 32K | 64K |
+|---|---:|---:|---:|
+| `gguf_decode_sg_q80_l1` | 18.79 | 19.65 | 20.91 |
+| `gguf_decode_sg_q80_l2` | — | 24.02 | 23.26 |
+| `gguf_decode_sg_fused_l1` | 12.29 | 12.49 | 12.98 |
+| `gguf_decode_sg_fused_l2` | — | 15.11 | 16.23 |
+| `moe_expert_gguf_m8_gate_up` | 16.08 | 23.68 | 12.21 |
+| `moe_expert_gguf_m8_down` | 10.12 | 16.23 | 9.08 |
+| `moe_expert_load` | 1.06 | 6.35 | 11.50 |
+| `gguf_decode_sg_af4g64_l1` | 2.56 | 3.04 | 3.22 |
+| `attention_nvfp4_sparse_kv2_g8_vt` | 1.93 | 2.83 | 3.08 |
+
+- 专家驻留：8K 8,018/10,240、32K 8,336/10,240、64K 8,521/10,240；每周期非驻留约 6.4–6.8 个专家，读取约 26–31 MiB。
+- MoE `gate_up + down` 在 8K/32K/64K 为 **26.2 / 39.9 / 21.3 ms**，`moe_expert_load` 为 **1.06 / 6.35 / 11.50 ms**；Dense `gguf_decode_sg_*` 仍是最大单项，不能只优化 GEMV 或只看 TPS。
+- 草稿 ABBA（同一 1.1.4 + UD-Q4_K_XL，RadixArk vs Inco，8K/32K/64K 各 1 轮冷热）：冷 Decode 均值 RadixArk/Inco 为 8K 35.95/35.35、32K 33.00/30.15、64K 39.75/34.65 tok/s；冷 TTFT Inco 慢约 4–18%。单遍接受率波动大，但当前没有证据支持替换 RadixArk，继续保留 RadixArk 默认。原始数据：`results/plan-a-fast114-draft-abba.tsv`。
+- **后续候选评估**（均未改变当前默认）：
+  1. **PR #1617（Vectorized GGUF Repack + Coalesced Expert Load）**：diff 786 行，仅改 `runtime/metal/kernels/shared/gguf_repack.metal`；在当前 1.1.5 上 `git apply --check` 干净通过，是最低风险的下一项。应重点测 8K/32K/64K 冷 Prefill，而不是只看 Repack kernel 时间；若 `moe_expert_load` 已被 GPU 计算覆盖，端到端收益会小。
+  2. **PR #1539 / #1607（ANE 读 MoE prompt / 动态 ANE mixer share）**：diff 分别约 6,524 / 8,623 行，且在当前树 `git apply --check` 均在 `Makefile` 失败，需要手工 rebase；M4 Air 只有单颗 16 核 ANE，不能套用 M3 Ultra 双 ANE 的 21–22% 数据；等 #1617 后再做，并保留默认关闭的 ANE GDN P3。
+  3. **PR #1595（Speculative Expert Dropping）**：diff 944 行、可干净应用，但属于 opt-in 近似优化，会丢弃 speculative verify rows 的低权重专家，不保证与原模型等价；只适合单独质量实验，不进入默认方案。
+  4. **inferd 的 GG_LIVE / GG_NOGATHER / 2048-row Prefill chunk**：作为设计参考；需要改 MoE Gather/GEMM 结构，优先级低于 #1617；可在后续单独测 chunk 2048/3072/4096 对 Prefill 与 p99 Decode 的影响。
+  5. **QDA-Qwen4-35B-A3B-Q4-GGUF**：约 36.2 GB 的质量对照模型，作者 LiveCodeBench 数据未经 M4 Metal 原生验证，暂不替换 UD-Q4_K_XL。
+
 ## 4. Prefix Cache 实践
 
 Splash 已经内置 `--persistent-cache` 和 `--cached-states exact`，不需要改代码。用约 35.8K prompt、固定前缀、只改末尾问题，在独立缓存下实测：
@@ -444,7 +499,7 @@ ABBA 实测（8K/32K，各 2 轮冷/热）与 `--activations bf16` 无系统性�
 在本机 `localai` 目录：
 
 ```bash
-# 默认：1.1.4，ANE 关闭（1.1.3 / 上游 Splash 1.9.3 + PM1 Copy Drafting；SPLASH_COPY_TRACK 默认 2）
+# 默认：1.1.5，ANE 关闭（1.1.4 / 上游 Splash 1.9.3 + PM1 Copy Drafting + PR #1633 Chained MoE；SPLASH_COPY_TRACK 默认 2）
 ./scripts/start-A.sh
 
 # 打开 ANE GDN Prefill（1.1.1 起效）：p3 = 跨 chunk 流水线（8K 冷 TTFT 约 −12%，32K 约 −20%），p1 = 顺序执行
@@ -452,7 +507,8 @@ ABBA 实测（8K/32K，各 2 轮冷/热）与 `--activations bf16` 无系统性�
 ANE=p3 ./scripts/start-A.sh
 ANE=p1 ./scripts/start-A.sh
 
-# 回退 1.1.3、1.1.2、1.1.1、1.0.1、1.0.0（旧 1.8.2 基线）以及更早的 1.8.2-m4air.3/.2/.1
+# 回退 1.1.4、1.1.3、1.1.2、1.1.1、1.0.1、1.0.0（旧 1.8.2 基线）以及更早的 1.8.2-m4air.3/.2/.1
+SPLASH_PROFILE=m4air114 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air113 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air112 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air111 ./scripts/start-A.sh
@@ -474,10 +530,10 @@ VERIFY_ROWS=all ./scripts/start-A.sh
 
 `EXPERT_FILE_CACHE`、`VERIFY_ROWS`、`PLE_MEMORY`、`PLE_FILE_CACHE`、`STATE_FORMAT`、`MAX_CONC` 都是可选环境变量，不设置时启动脚本不传对应参数，使用引擎默认值。本机实测这些参数都没有稳定收益（见 3.7 节和方案 A 文档第 6 节），日常保持不设置。
 
-公开仓库的 `scripts/start-plan-a.sh` 支持同样的 profile（`m4air`、`m4air113`、`m4air112`、`m4air111`、`m4air101`、`m4air100`、`m4air3`、`m4air2`、`m4air1`、`stock`）和 `ANE=off|p1|p3`；先下载并解压 release 到 `engines/splash-1.1.4/`：
+公开仓库的 `scripts/start-plan-a.sh` 支持同样的 profile（`m4air`、`m4air113`、`m4air112`、`m4air111`、`m4air101`、`m4air100`、`m4air3`、`m4air2`、`m4air1`、`stock`；`1.1.4` 通过 `m4air114` 回退）和 `ANE=off|p1|p3`；先下载并解压 release 到 `engines/splash-1.1.5/`：
 
 ```bash
-VER=1.1.4
+VER=1.1.5
 DL=splash-$VER-arm64-macos26.tar.gz
 mkdir -p engines/splash-$VER
 curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/$VER/$DL"
@@ -498,8 +554,8 @@ tar -xzf "/tmp/$DL" -C engines/splash-$VER --strip-components=1
 
 2026-12-22 的方案 A 验证（第 3.6 节）已完成：1.9.1 候选相对 `1.0.0` 在 64K/128K 冷 TTFT 约 −8.9% / −7.2%，但相对官方 1.9.1 没有独立增益；移除 PR #1308 后以 **`1.0.1`** 转正。后续规则：
 
-1. `1.1.4` 作为方案 A 日常默认（`SPLASH_PROFILE=m4air`，ANE 默认关闭，PM1 Copy Drafting 默认开启），`1.1.3` 保留为 `m4air113` 回退，`1.1.2` 保留为 `m4air112` 回退，`1.1.1` 为 `m4air111`，`1.0.1` 为 `m4air101`，`1.0.0` 为 `m4air100`；旧的 `1.8.2-m4air.3/.2/.1` 和官方 1.8.2 继续保留。
+1. `1.1.5` 作为方案 A 日常默认（`SPLASH_PROFILE=m4air`，ANE 默认关闭，PM1 Copy Drafting 默认开启），`1.1.4` 通过 `m4air114` 回退，`1.1.3` 保留为 `m4air113` 回退，`1.1.2` 保留为 `m4air112` 回退，`1.1.1` 为 `m4air111`，`1.0.1` 为 `m4air101`，`1.0.0` 为 `m4air100`；旧的 `1.8.2-m4air.3/.2/.1` 和官方 1.8.2 继续保留。
 2. ANE 默认打开的条件：日常用 `ANE=p3` 一段时间（约一周）没有出现方括号短答或 ANE 重算；之后再改 `start-A.sh` 的默认值，并在这里记录。
 3. 新上游版本（1.9.x 后续）必须在本机做同热态 ABBA（32K/64K/128K，记录缓存重建、专家数、Decode、接受率、内存压力）；冷 TTFT 稳定快 3–5% 且无回归才进入新版本。
-4. 1.1.4 为单轮/烟测；正式日常使用前建议补一次工具调用 / IAM JSON / Go 修复 / 真实 Coding 回归，以及 1.9.3 加密持久缓存首次重建验证。
+4. 1.1.5 为单轮 ABBA；正式日常使用前建议补一次工具调用 / IAM JSON / Go 修复 / 真实 Coding 回归，以及 1.9.3 加密持久缓存首次重建验证。
 5. 后续优先做局部微基准（例如按每专家行数选择 MoE Prefill `m64/m128` tile），不再仅因上游版本号升级而切换引擎。

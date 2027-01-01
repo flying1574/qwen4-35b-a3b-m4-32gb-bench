@@ -7,12 +7,13 @@
 **Splash-fast** is an independently versioned runtime (not an official upstream build):
 
 - Repository: <https://github.com/flying1574/splash-fast>
-- Long-lived branches: `main` / `m4-air-qwen4` (`m4-air-qwen4-1.9.2` keeps the 1.9.2 / 1.1.2 build; `1.1.3` builds on `main` from 1.1.2 plus PM1; `1.1.4` merges upstream 1.9.3 on `main`; `m4-air-qwen4-1.9.1` keeps the 1.9.1 candidate build)
-- Current release: `1.1.4` (based on `1.1.3` / upstream Splash 1.9.3: Qwen GDN alignment, expert prefetch, ANE FFN startup fix, Muse Glimmer / Pixtral support, strict tool schemas, encrypted persistent cache; keeps PM1 copy drafting from Sparrow and the default-off ANE GDN prefill; `1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` remain as fallbacks)
-- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.1.4>
-- Archive: `splash-1.1.4-arm64-macos26.tar.gz`
-- SHA-256: `9e15f83d8c25174d5a66255de231dd0eba7487707db76b1e7151bd5039a8bf70`
-- Commit: `126659a7`
+- Long-lived branches: `main` / `m4-air-qwen4` (`m4-air-qwen4-1.9.2` keeps the 1.9.2 / 1.1.2 build; `1.1.3` builds on `main` from 1.1.2 plus PM1; `1.1.4` merges upstream 1.9.3 on `main`; `1.1.5` adds PR #1633 on `main`; `m4-air-qwen4-1.9.1` keeps the 1.9.1 candidate build)
+- Current release: `1.1.5` (based on `1.1.4` / upstream Splash 1.9.3 + PR #1633 chained MoE; keeps PM1 copy drafting, M4 Air tuning, default-off ANE GDN prefill and Glimmer/Pixtral support; `1.1.4` / `1.1.3` / `1.1.2` / `1.1.1` / `1.0.1` remain as fallbacks)
+- Release page: <https://github.com/flying1574/splash-fast/releases/tag/1.1.5>
+- Archive: `splash-1.1.5-arm64-macos26.tar.gz`
+- SHA-256: `dc9b2de08936c9da08a5d33e201489199c2f93ac51f361638c2e1a314206f623`
+- Commit: `398b12f8`
+- Previous release `1.1.4`: SHA-256 `9e15f83d8c25174d5a66255de231dd0eba7487707db76b1e7151bd5039a8bf70`, commit `126659a7`
 - Previous release `1.1.3`: SHA-256 `316fafa132795b3c2fdcc152a201ecbf7c4a6ebb57cd795a2d5104abad83c2ec`, commit `36199691469023460a37e29ff62ce2baaab288e9`
 - Previous release `1.1.2`: SHA-256 `17215736c65d27a3e1d53ff831e52145b0745a44287cd89728640ffaa496a06c`, commit `5046e746c664ef0f4cae9133ae08be2e7f052ed1`
 - `1.1.1`: SHA-256 `e468d7cd0779426be9ce3e4a0d023b17a8ea7e0dba5b240b3c9774fa59429be6`, commit `99bfc29285bac68624ab14d31dc36ece25be942b`
@@ -407,6 +408,60 @@ Local M4 Air result (Unsloth UD-Q4_K_XL, RadixArk DFlash2, 128K, 24G, nvfp4, ANE
 - Muse Glimmer 1.5 30B was also tested on the same 1.1.4 runtime (UD-Q4_K_XL + mmproj Q8_0 + BF16 assistant draft): 2K/8K/32K cold decode 15.4 / 12.2 / 10.9 tok/s; see [Glimmer test](glimmer-1.5-test.md). Glimmer is dense 30B and is not comparable to Qwen4 MoE on speed.
 - Limitation: single cold/hot round and smoke, not a three-size three-round ABBA; Glimmer/Pixtral code is integrated but no full quality regression yet. Raw data: `results/plan-a-fast114-q4kxl-8-32k-1r.tsv`, `results/plan-a-fast114-ane-p3-8k-1r.tsv`, `results/glimmer-1.5-fast114-2-8-32k-1r.tsv`.
 
+### 3.15 `1.1.5`: upstream PR #1633 Chained MoE (2027-01-01)
+
+`1.1.5` adds upstream open PR [#1633](https://github.com/incoai/splash/pull/1633) (commit `303d981d`; changes `MoE.h`, `MoE.cpp`, `moe.metal`, `moe_gguf.metal` and related tests/golden) on top of `1.1.4`: Chained MoE is used for `MOE_TILES_ALL`, `MOE_TILES_RESIDENT`, and `MOE_TILES_LOADED`, with chained kernels addressing the selected `first..end` range. Candidate `1.1.4-rc.pr1633` CI run `53129359820` passed; final `1.1.5` CI run `53137075444` passed.
+
+On-machine ABBA (1.1.4 vs 1.1.5; Unsloth `UD-Q4_K_XL`, RadixArk DFlash2, 128K/24G/nvfp4, ANE off, 512 output, `temperature=0`; order `1.1.4 → 1.1.5 → 1.1.5 → 1.1.4`, fresh server/cache per pass):
+
+| Case | 1.1.4 mean | 1.1.5 mean | Change |
+|---|---:|---:|---:|
+| 8K cold decode | 42.20 tok/s | 50.50 tok/s | **+19.7%** |
+| 8K hot decode | 52.35 tok/s | 55.70 tok/s | +6.4% |
+| 32K cold decode | 43.40 tok/s | 47.10 tok/s | **+8.5%** |
+| 32K hot decode | 44.85 tok/s | 38.40 tok/s | −14.4% |
+| 64K cold decode | 47.50 tok/s | 50.30 tok/s | **+5.9%** |
+| 64K hot decode | 39.40 tok/s | 48.90 tok/s | +24.1% |
+
+- Cold TTFT means: 8K 20.13 → 20.39 s, 32K 82.03 → 84.77 s, 64K 169.43 → 176.62 s (prefill about −1.9% / −3.8% / −4.4%; the two baseline passes alone vary by ~10–20% TTFT, so this is not yet separated from thermal drift).
+- Under `--verify-rows all`, the same request produced identical `content` (186 chars) and `reasoning_content` (10 chars) SHA-256 on 1.1.4 and #1633; #1633 does not change outputs.
+- Cold requests were positive at all three sizes; hot 32K was lower together with lower acceptance (0.415 vs 0.464). This is a one-round-per-size ABBA; treat hot 32K and prefill as noisy, not definitive.
+- Raw data: `results/plan-a-fast114-vs-pr1633-abba.tsv`.
+
+### 3.16 1.1.4/1.1.5 decode census and next-candidate review (2027-01-01)
+
+Decode census was rerun on **Splash-fast 1.1.4 + Unsloth UD-Q4_K_XL + RadixArk DFlash2 + nvfp4** (B1, 256 cycles, 8 census cycles, fp32 state, ANE off) to replace the old QAT/1.1.1 bandwidth estimates:
+
+| Input | Prefill | Cycle median | Captured cycle | Pipeline alone sum | Tokens/cycle | ms/token |
+|---|---:|---:|---:|---:|---:|---:|
+| 8K | 18.996 s | 73.98 ms | 71.39 ms | 71.76 ms | 2.48 | 29.95 |
+| 32K | 93.027 s | 87.80 ms | 84.07 ms | 97.67 ms | 2.72 | 33.26 |
+| 64K | 232.184 s | 94.27 ms | 79.07 ms | 88.11 ms | 2.54 | 40.57 |
+
+Main kernels (ms per cycle):
+
+| Kernel | 8K | 32K | 64K |
+|---|---:|---:|---:|
+| `gguf_decode_sg_q80_l1` | 18.79 | 19.65 | 20.91 |
+| `gguf_decode_sg_q80_l2` | — | 24.02 | 23.26 |
+| `gguf_decode_sg_fused_l1` | 12.29 | 12.49 | 12.98 |
+| `gguf_decode_sg_fused_l2` | — | 15.11 | 16.23 |
+| `moe_expert_gguf_m8_gate_up` | 16.08 | 23.68 | 12.21 |
+| `moe_expert_gguf_m8_down` | 10.12 | 16.23 | 9.08 |
+| `moe_expert_load` | 1.06 | 6.35 | 11.50 |
+| `gguf_decode_sg_af4g64_l1` | 2.56 | 3.04 | 3.22 |
+| `attention_nvfp4_sparse_kv2_g8_vt` | 1.93 | 2.83 | 3.08 |
+
+- Expert residency: 8K 8,018/10,240, 32K 8,336/10,240, 64K 8,521/10,240; about 6.4–6.8 non-resident experts per cycle, reading 26–31 MiB.
+- MoE `gate_up + down` costs **26.2 / 39.9 / 21.3 ms** at 8K/32K/64K; `moe_expert_load` costs **1.06 / 6.35 / 11.50 ms**. Dense `gguf_decode_sg_*` is still the largest single block; do not optimize only GEMV or look only at TPS.
+- Draft ABBA (same 1.1.4 + UD-Q4_K_XL, RadixArk vs Inco, 8K/32K/64K one cold/hot round each): mean cold decode RadixArk/Inco was 8K 35.95/35.35, 32K 33.00/30.15, 64K 39.75/34.65 tok/s; Inco cold TTFT was 4–18% slower. Per-pass acceptance varies substantially, but there is no evidence to replace RadixArk; RadixArk remains the default. Raw data: `results/plan-a-fast114-draft-abba.tsv`.
+- **Next candidates** (none changes the current default):
+  1. **PR #1617 (Vectorized GGUF Repack + Coalesced Expert Load)**: 786-line diff, only `runtime/metal/kernels/shared/gguf_repack.metal`; `git apply --check` passes cleanly on current 1.1.5 — lowest-risk next step. Focus on 8K/32K/64K cold Prefill rather than repack kernel time; if `moe_expert_load` is already hidden behind GPU work, end-to-end gain will be small.
+  2. **PR #1539 / #1607 (ANE MoE prompt read / dynamic ANE mixer share)**: ~6,524 / 8,623-line diffs; both fail `git apply --check` at `Makefile` on current tree and need manual rebase; M4 Air has one 16-core ANE and cannot reuse M3 Ultra dual-ANE 21–22% claims; wait until after #1617 and keep default-off ANE GDN P3.
+  3. **PR #1595 (Speculative Expert Dropping)**: 944-line diff, applies cleanly, but opt-in approximate optimization that drops low-weight experts on speculative verify rows and does not guarantee equivalence; quality experiment only, not default.
+  4. **inferd GG_LIVE / GG_NOGATHER / 2048-row Prefill chunk**: design reference; needs MoE gather/GEMM changes, lower priority than #1617; later test chunk 2048/3072/4096 for Prefill and p99 Decode.
+  5. **QDA-Qwen4-35B-A3B-Q4-GGUF**: ~36.2 GB quality-control model; author LiveCodeBench numbers not validated natively on M4 Metal; do not replace UD-Q4_K_XL yet.
+
 ## 4. Prefix-cache practice
 
 Splash already has `--persistent-cache` and `--cached-states exact`; no code change is needed. With a ~35.8K prompt, a fixed prefix and different suffixes, using an isolated cache:
@@ -444,7 +499,7 @@ Raw data: `results/plan-a-activations-auto.tsv`
 In the local `localai` directory:
 
 ```bash
-# Default: 1.1.4 with the ANE off (1.1.3 / upstream Splash 1.9.3 + PM1 copy drafting; SPLASH_COPY_TRACK defaults to 2)
+# Default: 1.1.5 with the ANE off (1.1.4 / upstream Splash 1.9.3 + PM1 copy drafting + PR #1633 chained MoE; SPLASH_COPY_TRACK defaults to 2)
 ./scripts/start-A.sh
 
 # Turn on the ANE GDN prefill (available since 1.1.1): p3 = pipelined across chunks (8K cold TTFT about −12%, 32K about −20%), p1 = serial
@@ -452,7 +507,8 @@ In the local `localai` directory:
 ANE=p3 ./scripts/start-A.sh
 ANE=p1 ./scripts/start-A.sh
 
-# Fall back to 1.1.3, 1.1.2, 1.1.1, 1.0.1, 1.0.0 (old 1.8.2 baseline) and older 1.8.2-m4air.3/.2/.1
+# Fall back to 1.1.4, 1.1.3, 1.1.2, 1.1.1, 1.0.1, 1.0.0 (old 1.8.2 baseline) and older 1.8.2-m4air.3/.2/.1
+SPLASH_PROFILE=m4air114 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air113 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air112 ./scripts/start-A.sh
 SPLASH_PROFILE=m4air111 ./scripts/start-A.sh
@@ -474,10 +530,10 @@ VERIFY_ROWS=all ./scripts/start-A.sh
 
 `EXPERT_FILE_CACHE`, `VERIFY_ROWS`, `PLE_MEMORY`, `PLE_FILE_CACHE`, `STATE_FORMAT` and `MAX_CONC` are optional environment variables; when unset the launcher passes no flag and the engine default applies. None gave a stable gain on this machine (section 3.7 and Plan A section 6), so leave them unset for daily use.
 
-The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air113`, `m4air112`, `m4air111`, `m4air101`, `m4air100`, `m4air3`, `m4air2`, `m4air1`, `stock`) and `ANE=off|p1|p3`. Download and extract the release into `engines/splash-1.1.4/` first:
+The public repository's `scripts/start-plan-a.sh` supports the same profiles (`m4air`, `m4air113`, `m4air112`, `m4air111`, `m4air101`, `m4air100`, `m4air3`, `m4air2`, `m4air1`, `stock`; `1.1.4` falls back via `m4air114`) and `ANE=off|p1|p3`. Download and extract the release into `engines/splash-1.1.5/` first:
 
 ```bash
-VER=1.1.4
+VER=1.1.5
 DL=splash-$VER-arm64-macos26.tar.gz
 mkdir -p engines/splash-$VER
 curl -fL -o "/tmp/$DL" "https://github.com/flying1574/splash-fast/releases/download/$VER/$DL"
@@ -497,8 +553,8 @@ Keep Splash-fast only while:
 
 The Plan A verification on 2026-12-22 (section 3.6) is complete: the 1.9.1 candidate was about −8.9% / −7.2% cold TTFT at 64K/128K versus `1.0.0`, but had no independent gain over official 1.9.1; after removing PR #1308 it was promoted as **`1.0.1`**. Rules going forward:
 
-1. `1.1.4` is the Plan A daily default (`SPLASH_PROFILE=m4air`, ANE off, PM1 copy drafting on by default); `1.1.3` remains as `m4air113` fallback, `1.1.2` as `m4air112` fallback, `1.1.1` as `m4air111`, `1.0.1` as `m4air101` and `1.0.0` as `m4air100`; legacy `1.8.2-m4air.3/.2/.1` and official 1.8.2 remain available.
+1. `1.1.5` is the Plan A daily default (`SPLASH_PROFILE=m4air`, ANE off, PM1 copy drafting on by default); `1.1.4` falls back via `m4air114`, `1.1.3` remains as `m4air113` fallback, `1.1.2` as `m4air112` fallback, `1.1.1` as `m4air111`, `1.0.1` as `m4air101` and `1.0.0` as `m4air100`; legacy `1.8.2-m4air.3/.2/.1` and official 1.8.2 remain available.
 2. The ANE becomes the default only after about a week of daily use with `ANE=p3` without a bracket-only answer or an ANE rerun; then `start-A.sh`'s default changes and is recorded here.
 3. Any future upstream version (later 1.9.x) must pass same-thermal ABBA on this machine (32K/64K/128K, recording cache rebuild, experts, decode, acceptance and memory pressure); promote only if cold TTFT is stably 3–5% faster with no regression.
-4. 1.1.4 is a single-round/smoke result; before relying on it daily, run the tool-call / IAM JSON / Go-fix / real coding regression and verify the first encrypted persistent-cache rebuild under 1.9.3.
+4. 1.1.5 is a one-round ABBA; before relying on it daily, run the tool-call / IAM JSON / Go-fix / real coding regression and verify the first encrypted persistent-cache rebuild under 1.9.3.
 5. Prefer focused microbenchmarks (for example choosing MoE prefill `m64/m128` tiles by rows per expert) instead of switching engines only because upstream bumps a version number.
